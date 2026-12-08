@@ -83,6 +83,12 @@ if(NOT _gbarecomp_runtime_h MATCHES "builtin_bios")
         "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
         "../patches/gbarecomp/0008-runtime-builtin-bios.patch (see patches/README.md)")
 endif()
+file(READ "${GBARECOMP_ROOT}/src/runtime/runtime_bus_bridge.h" _gbarecomp_bus_bridge_h)
+if(NOT _gbarecomp_bus_bridge_h MATCHES "runtime_session_tick_local_devices")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0009-session-lazy-local-devices.patch (see patches/README.md)")
+endif()
 
 # ── GBA BIOS (DESIGN section 8.2) ──
 # Default: the recompiled code of a freely licensed replacement BIOS is linked

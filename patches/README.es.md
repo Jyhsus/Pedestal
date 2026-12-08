@@ -18,6 +18,7 @@ git -C gbarecomp apply ../patches/gbarecomp/0005-ppu-wide-candidate-init.patch
 git -C gbarecomp apply ../patches/gbarecomp/0006-ppu-wide-bg-tile-rows.patch
 git -C gbarecomp apply ../patches/gbarecomp/0007-host-window-host-ui.patch
 git -C gbarecomp apply ../patches/gbarecomp/0008-runtime-builtin-bios.patch
+git -C gbarecomp apply ../patches/gbarecomp/0009-session-lazy-local-devices.patch
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 ```
@@ -46,6 +47,10 @@ en las revisiones fijadas el 2 dic 2026; compilaron las fuentes propias del
 programa y las pruebas fs_*, y las 8 pruebas fs_* pasaron. El ejecutable
 completo no se enlazó en esa copia.
 
+0009 solo cambia `multiplayer_session.cpp` y `runtime_bus_bridge.*`, que no toca
+ningún otro parche; se aplica por sí solo a las fuentes fijadas (comprobado el 8
+dic 2026).
+
 CMake se detiene con un mensaje si falta un parche necesario. No hagas commits
 dentro de `gbarecomp`; es normal que `git status` muestre `m gbarecomp` (el paso
 de la BIOS también cambia un archivo allí).
@@ -59,6 +64,7 @@ de la BIOS también cambia un archivo allí).
 | `gbarecomp/0006-ppu-wide-bg-tile-rows.patch` | En las 240 columnas nativas de un fondo que ningún proveedor de coordenadas cubre, el compositor ampliado lee cada entrada de mapa y cada fila de tile una sola vez y salta las filas transparentes, en lugar de repetir la búsqueda en cada píxel; mismos píxeles, mismas llamadas a los proveedores y menos CPU en cualquier vista ampliada | Sin enviar. Aceptado por el responsable el 27 nov 2026 dentro de las condiciones probadas. 27 nov 2026: salida idéntica en 6.052 escenas construidas, 20.000 estados aleatorios y repeticiones; cerca de 1,7–2,0 ms menos por frame en juego y menú con cuatro vistas 16:9; p99 sin medir; tiempos de un árbol con el 0004 sin publicar (docs/DESIGN.es.md §10) |
 | `gbarecomp/0007-host-window-host-ui.patch` | `HostWindow::set_host_ui()` permite a un juego recibir antes los eventos de la ventana y dibujar sobre la imagen, y `set_screen_model()` cambia el color de pantalla de una ventana abierta; lo usa el menú de pausa del juego local, que además evita que Esc termine la sesión (docs/DESIGN.es.md §12). Sin una interfaz registrada no cambia nada | Sin enviar (28 nov 2026) |
 | `gbarecomp/0008-runtime-builtin-bios.patch` | `RunOptions::builtin_bios` permite que un juego incorpore al programa una BIOS de sustitución con licencia libre: no se pide, lee ni recuerda ningún archivo de BIOS, el launcher no muestra la fila de BIOS y el juego local acepta la imagen (docs/DESIGN.md §8.2). Sin él nada cambia; el ejecutor en línea no se modifica | Sin enviar (30 nov 2026) |
+| `gbarecomp/0009-session-lazy-local-devices.patch` | Una sesión multijugador avanzaba todos los dispositivos de todas las GBA en cada pasada del planificador (unas 13 000 pasadas por fotograma con cuatro GBA). Ahora solo los puertos serie avanzan en cada pasada; los demás dispositivos de cada GBA se ponen al día cuando les toca un evento, antes de que esa GBA ejecute y al final del fotograma. Mismos instantes de evento, así que la misma emulación (docs/DESIGN.es.md §10) | Sin enviar. 8 dic 2026: un build instrumentado con la misma lógica dio hashes de estado, imagen y audio idénticos en dos repeticiones de 4 GBA (7800 y 11 500 fotogramas); este parche, en el build del juego, recorrió la repetición de 11 500 fotogramas con las mismas líneas de estado cada 600 fotogramas (sin hashes). Mediana de 0,8–1,6 ms menos por fotograma con 4 GBA (builds instrumentados), más rápido en 5 de 6 pares por escenario, medido con el PC en uso; sin medir con el equipo quieto ni con 2–3 GBA |
 | `recomp-ui/0001-launcher-host-ui.patch` | `launcher_backend_set_host_ui()` permite a un juego dibujar la cabecera, las páginas y el pie del launcher, fijar su tema y sus fuentes, y arrancar la partida con las comprobaciones del propio botón PLAY; `launcher_backend_browse_rom()` (30 nov 2026) abre el selector de ROM original desde un botón del juego; la usan las páginas Sala (docs/DESIGN.es.md §12). Además, dos ganchos de prueba: las teclas de guion llegan al backend SDL2, y un mando virtual, que puede declarar los identificadores USB de un fabricante. Un juego que no se registre conserva el launcher original | Sin enviar (27 nov 2026) |
 | `recomp-ui/0002-launcher-gl-init-check.patch` | El launcher ignoraba el valor que devuelve `ImGui_ImplOpenGL3_Init()`: en una ventana sin OpenGL 3 (sin controlador, una máquina virtual) la siguiente carga de textura se cerraba con `0xC0000005`. Ahora el fallo se registra con el renderizador y la versión, se avisa al anfitrión con el nuevo callback `LauncherHostUi.gl_failed` (sin él, un cuadro de mensaje simple en inglés), el launcher se cierra antes de cargar ninguna textura y `launcher_backend_gl_failed()` dice al anfitrión que salga con un código de error. Se aplica después del 0001 (3 dic 2026; comprobado en Windows Sandbox, PROGRESS) | Sin enviar (3 dic 2026) |
 

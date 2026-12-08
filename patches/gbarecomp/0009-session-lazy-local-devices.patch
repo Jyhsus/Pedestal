@@ -1,0 +1,233 @@
+Subject: [PATCH] session: advance each machine's local devices only when needed
+
+A multiplayer session advanced every device of every machine on every
+scheduler pass. In an instrumented Four Swords build with four GBAs, a frame
+had about 13,000 passes (95 % of them ending at a CPU edge) and about 55,000
+device ticks of some 20 cycles each, plus a bind and capture per machine per
+pass.
+
+Now only the serial ports advance on every pass, because the link hub needs
+all ports at the same cycle. A machine's other devices (video, audio, timers,
+DMA, RTC) stay at the cycle they reached and are brought to the session cycle
+when one of their events is due, before that machine executes, at the end of
+run_until, and before an exception leaves run_until. Pass and slice limits use
+the same absolute event times as before, so the emulation should not change.
+Checked on Four Swords, 4 GBAs, 8 Dec 2026: an instrumented build with the same
+logic gave identical state, frame and audio hashes every 50 frames over two
+replays (7,800 and 11,500 frames, cable in use); this patch, in the game's
+build, ran the 11,500-frame replay with the same game-state lines every 600
+frames.
+
+Timing, same instrumented builds, 6 interleaved pairs per replay on a busy
+desktop: median 0.8 ms (dungeon) and 1.6 ms (tutorial) less per frame, faster
+in 5 of 6 pairs each; the two other pairs had isolated host spikes. Not
+measured on a quiet machine, with 2-3 GBAs or with wireless.
+
+runtime_session_tick_local_devices() is tick_devices without the serial port.
+GBA_SESSION_PROFILE counts catch-up ticks under devices_ms; device binding is
+no longer counted under binding_ms.
+---
+diff --git a/src/runtime/multiplayer_session.cpp b/src/runtime/multiplayer_session.cpp
+index 9068d6d..7c57d99 100644
+--- a/src/runtime/multiplayer_session.cpp
++++ b/src/runtime/multiplayer_session.cpp
+@@ -5,8 +5,10 @@
+ #include <chrono>
+ #include <cstdio>
+ #include <cstdlib>
++#include <exception>
+ #include <limits>
+ #include <stdexcept>
++#include <vector>
+ 
+ namespace gbarecomp {
+ namespace {
+@@ -145,11 +147,61 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+     std::chrono::nanoseconds cpu_time{0}, schedule_time{0}, device_time{0}, binding_time{0};
+     std::uint64_t dispatches = 0, passes = 0;
+     unsigned zero_cycle_passes = 0;
++    // Lazy local devices. Every machine's serial port advances on each pass,
++    // because the link hub needs all ports at the same cycle. A machine's
++    // other devices (video, audio, timers, DMA, RTC) stay at dev[i] and are
++    // brought to cycle_ only when one of their events is due, before that
++    // machine executes, and at the end of run_until. Pass and slice limits
++    // use the same absolute event times as advancing every device on every
++    // pass, so the emulation is the same, with far fewer device ticks.
++    const std::size_t count = machines_.size();
++    std::vector<std::uint64_t> dev(count, cycle_);
++    auto local_event = [&](std::size_t i) -> std::uint64_t {
++        auto& m = *machines_[i];
++        const std::uint64_t distance = std::min({m.ppu.cycles_until_next_event(),
++            m.bus.audio().cycles_until_next_sample(), m.bus.io().cycles_until_next_timer_event()});
++        return dev[i] + distance;
++    };
++    auto catch_up = [&](std::size_t i) {
++        if (dev[i] >= cycle_) return;
++        const auto catch_up_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
++        auto& instance = *machines_[i];
++        const auto lag = static_cast<std::uint32_t>(cycle_ - dev[i]);
++        bind(instance);
++        runtime_session_tick_local_devices(lag);
++        instance.bus.rtc().advance_emulated_clock(lag);
++        capture(instance);
++        instance.timing.cycles += instance.bus.io().take_dma_steal_cycles();
++        dev[i] = cycle_;
++        if (profile) device_time += ProfileClock::now() - catch_up_start;
++    };
++    // If anything below throws, bring every machine's devices to cycle_
++    // before the exception leaves, so no machine is left more than the
++    // current pass behind (dev[] does not outlive this call).
++    struct CatchUpOnThrow {
++        decltype(catch_up)& catch_up;
++        std::size_t count;
++        int exceptions = std::uncaught_exceptions();
++        ~CatchUpOnThrow() {
++            if (std::uncaught_exceptions() <= exceptions) return;
++            try { for (std::size_t i = 0; i < count; ++i) catch_up(i); } catch (...) {}
++        }
++    } catch_up_on_throw{catch_up, count};
+     while (cycle_ < target) {
++        // A machine whose device event is due, or that is about to execute,
++        // is brought to cycle_ first: the same order as before (devices to
++        // cycle_, then CPUs), only skipping quiet intervals.
++        for (std::size_t i = 0; i < count; ++i) {
++            auto& m = *machines_[i];
++            if (dev[i] < cycle_ && (local_event(i) <= cycle_ ||
++                (m.timing.cycles <= cycle_ && !m.bus.io().halted())))
++                catch_up(i);
++        }
+         const auto cpu_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+-        // Simultaneous CPU edges have stable manifest order. Every device is
+-        // already at cycle_, so even a transfer begun by either CPU sees the
+-        // peer's state at that same time, never a host scheduling artifact.
++        // Simultaneous CPU edges have stable manifest order. Every serial
++        // port is at cycle_, and so are the devices of any machine that
++        // executes, so even a transfer begun by either CPU sees the peer's
++        // state at that same time, never a host scheduling artifact.
+         for (auto& ptr : machines_) {
+             auto& instance = *ptr;
+             auto& io = instance.bus.io();
+@@ -175,12 +227,10 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+                 // lookahead (normal 8-bit fast clock takes 64 cycles).
+                 // Existing device events and the caller's boundary shorten it.
+                 auto deadline=cycle_+std::min<std::uint64_t>(target-cycle_,63);
+-                for (const auto& machine : machines_) {
+-                    const auto& device_io=machine->bus.io();
+-                    auto distance=std::min({machine->ppu.cycles_until_next_event(),
+-                        machine->bus.audio().cycles_until_next_sample(),
+-                        device_io.cycles_until_next_timer_event(),device_io.cycles_until_next_sio_event()});
+-                    deadline=std::min(deadline,cycle_+distance);
++                for (std::size_t j = 0; j < count; ++j) {
++                    deadline=std::min(deadline,local_event(j));
++                    deadline=std::min<std::uint64_t>(deadline,
++                        cycle_+machines_[j]->bus.io().cycles_until_next_sio_event());
+                 }
+                 runtime_session_begin_slice(deadline);
+             } else runtime_session_begin_instruction();
+@@ -197,14 +247,12 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+         if (profile) cpu_time += ProfileClock::now() - cpu_start;
+         const auto schedule_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+         std::uint64_t next = target;
+-        for (auto& ptr : machines_) {
+-            auto& instance = *ptr;
++        for (std::size_t i = 0; i < count; ++i) {
++            auto& instance = *machines_[i];
+             auto& io = instance.bus.io();
+             if (!io.halted()) next = std::min(next, instance.timing.cycles);
+-            const auto event = std::min({instance.ppu.cycles_until_next_event(),
+-                instance.bus.audio().cycles_until_next_sample(),
+-                io.cycles_until_next_timer_event(), io.cycles_until_next_sio_event()});
+-            next = std::min(next, cycle_ + event);
++            next = std::min(next, local_event(i));
++            next = std::min<std::uint64_t>(next, cycle_ + io.cycles_until_next_sio_event());
+         }
+         if (profile) schedule_time += ProfileClock::now() - schedule_start;
+         if (next == cycle_) {
+@@ -219,24 +267,14 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+         if (next < cycle_) throw std::logic_error("GBA session lost cycle debt");
+         const auto delta = static_cast<std::uint32_t>(next - cycle_);
+         const auto device_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+-        for (auto& ptr : machines_) {
+-            auto& instance = *ptr;
+-            auto bind_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+-            bind(instance);
+-            if (profile) binding_time += ProfileClock::now() - bind_start;
+-            runtime_session_tick_devices(delta);
+-            instance.bus.rtc().advance_emulated_clock(delta);
+-            bind_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+-            capture(instance);
+-            if (profile) binding_time += ProfileClock::now() - bind_start;
+-            instance.timing.cycles += instance.bus.io().take_dma_steal_cycles();
+-        }
++        for (auto& ptr : machines_) ptr->bus.io().tick_sio(delta);
+         if (profile) {
+             device_time += ProfileClock::now() - device_start;
+             ++passes;
+         }
+         cycle_ = next;
+     }
++    for (std::size_t i = 0; i < count; ++i) catch_up(i);
+     if (profile) {
+         const auto ms = [](auto duration) {
+             return std::chrono::duration<double, std::milli>(duration).count();
+diff --git a/src/runtime/runtime_bus_bridge.cpp b/src/runtime/runtime_bus_bridge.cpp
+index ea8d57f..499f94c 100644
+--- a/src/runtime/runtime_bus_bridge.cpp
++++ b/src/runtime/runtime_bus_bridge.cpp
+@@ -548,7 +548,7 @@ struct DeviceTickGuard {
+     ~DeviceTickGuard() { g_in_device_tick = prev; }
+ };
+ 
+-static void tick_devices(gba::GbaBus* bus, gba::GbaPpu* ppu, uint32_t cycles) {
++static void tick_devices(gba::GbaBus* bus, gba::GbaPpu* ppu, uint32_t cycles, bool with_sio = true) {
+     DeviceTickGuard _dtg;
+     // Stage 2: materializing device state can raise IF, advance the PPU phase,
+     // run timed DMA into watched RAM, etc. Any of these can change a polled
+@@ -559,7 +559,7 @@ static void tick_devices(gba::GbaBus* bus, gba::GbaPpu* ppu, uint32_t cycles) {
+         uint32_t chunk = remaining;
+         uint32_t until_sample = bus->audio().cycles_until_next_sample();
+         uint32_t until_timer = bus->io().cycles_until_next_timer_event();
+-        uint32_t until_sio = bus->io().cycles_until_next_sio_event();
++        uint32_t until_sio = with_sio ? bus->io().cycles_until_next_sio_event() : 0xFFFFFFFFu;
+         uint32_t until_ppu = ppu->cycles_until_next_event();
+         if (until_sample < chunk) chunk = until_sample;
+         if (until_timer < chunk) chunk = until_timer;
+@@ -569,7 +569,7 @@ static void tick_devices(gba::GbaBus* bus, gba::GbaPpu* ppu, uint32_t cycles) {
+ 
+         bus->audio().tick(chunk);
+         bus->io().tick_timers(chunk);
+-        bus->io().tick_sio(chunk);
++        if (with_sio) bus->io().tick_sio(chunk);
+ 
+         uint16_t vc_compare = static_cast<uint16_t>(
+             (bus->io().dispstat() >> 8) & 0xFFu);
+@@ -1265,4 +1265,7 @@ void runtime_session_ram_dispatch_boundary(std::uint32_t pc) {
+ void runtime_session_tick_devices(std::uint32_t cycles) {
+     if (g_active_bus && g_active_ppu) tick_devices(g_active_bus, g_active_ppu, cycles);
+ }
++void runtime_session_tick_local_devices(std::uint32_t cycles) {
++    if (g_active_bus && g_active_ppu) tick_devices(g_active_bus, g_active_ppu, cycles, false);
++}
+ } // namespace gbarecomp
+diff --git a/src/runtime/runtime_bus_bridge.h b/src/runtime/runtime_bus_bridge.h
+index d0bc3be..0cd2e95 100644
+--- a/src/runtime/runtime_bus_bridge.h
++++ b/src/runtime/runtime_bus_bridge.h
+@@ -40,11 +40,16 @@ void runtime_restore_timing_context(const RuntimeTimingContext&);
+ void runtime_restore_timing_values(const RuntimeTimingContext&);
+ // Conservative native execution backend for the local-link qualification
+ // harness. CPU instructions accrue cycle debt; the session advances devices
+-// for every machine on one timeline. No machine's hardware runs ahead.
++// for every machine on one timeline. No machine's hardware runs ahead; within
++// run_until a machine's local devices may lag until they are needed, and all
++// of them are at the session cycle when it returns.
+ void runtime_session_execution(bool enabled);
+ void runtime_session_begin_instruction();
+ void runtime_session_begin_slice(std::uint64_t deadline);
+ void runtime_session_ram_dispatch_boundary(std::uint32_t pc);
+ void runtime_session_tick_devices(std::uint32_t cycles);
++// The same, without the serial port: the session advances every machine's
++// link port on each pass and the other devices only when they are needed.
++void runtime_session_tick_local_devices(std::uint32_t cycles);
+ 
+ }  // namespace gbarecomp

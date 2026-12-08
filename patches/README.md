@@ -18,6 +18,7 @@ git -C gbarecomp apply ../patches/gbarecomp/0005-ppu-wide-candidate-init.patch
 git -C gbarecomp apply ../patches/gbarecomp/0006-ppu-wide-bg-tile-rows.patch
 git -C gbarecomp apply ../patches/gbarecomp/0007-host-window-host-ui.patch
 git -C gbarecomp apply ../patches/gbarecomp/0008-runtime-builtin-bios.patch
+git -C gbarecomp apply ../patches/gbarecomp/0009-session-lazy-local-devices.patch
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 ```
@@ -46,6 +47,10 @@ pinned revisions on 2 Dec 2026; the program's own sources and the fs_* tests
 built, and the 8 fs_* tests passed. The full executable was not linked in that
 copy.
 
+0009 changes only `multiplayer_session.cpp` and `runtime_bus_bridge.*`, which no
+other patch touches; it applies to the pinned sources by itself (checked 8 Dec
+2026).
+
 CMake stops with a message if a required patch is missing. Do not commit
 inside `gbarecomp`; `git status` showing `m gbarecomp` is expected (the BIOS
 step also changes a file there).
@@ -59,6 +64,7 @@ step also changes a file there).
 | `gbarecomp/0006-ppu-wide-bg-tile-rows.patch` | In the native 240 columns of a background that no coordinate provider covers, the expanded compositor reads each map entry and tile row once and skips transparent rows, instead of repeating the lookup for every pixel; same pixels, same provider calls, less CPU in any expanded view | Not sent. Accepted by the maintainer on 27 Nov 2026 within the tested conditions. 27 Nov 2026: identical output on 6,052 built scenes, 20,000 random states and replays; about 1.7–2.0 ms less per frame in stage play and menu with four 16:9 views; p99 not measured; times from a tree with the unpublished 0004 applied (docs/DESIGN.md §10) |
 | `gbarecomp/0007-host-window-host-ui.patch` | `HostWindow::set_host_ui()` lets a game see the window's events first and draw over the picture, and `set_screen_model()` changes the screen colours of an open window; used by local play's pause menu, which also keeps Escape from ending the session (docs/DESIGN.md §12). Without a registered host UI nothing changes | Not sent (28 Nov 2026) |
 | `gbarecomp/0008-runtime-builtin-bios.patch` | `RunOptions::builtin_bios` lets a game build a freely licensed replacement BIOS into the program: no BIOS file is asked for, read or remembered, the launcher shows no BIOS row and local play accepts the image (docs/DESIGN.md §8.2). Without it nothing changes; the online runner is unchanged | Not sent (30 Nov 2026) |
+| `gbarecomp/0009-session-lazy-local-devices.patch` | A multiplayer session advanced every device of every GBA on every scheduler pass (about 13,000 passes per frame with four GBAs). Now only the serial ports advance on every pass; each GBA's other devices catch up when one of their events is due, before that GBA executes and at the end of the frame. Same event times, so the same emulation (docs/DESIGN.md §10) | Not sent. 8 Dec 2026: an instrumented build with the same logic gave identical state, frame and audio hashes on two 4-GBA replays (7,800 and 11,500 frames); this patch in the game's build ran the 11,500-frame replay with the same game-state lines every 600 frames (no hashes). Median 0.8–1.6 ms less per frame with 4 GBAs (instrumented builds), faster in 5 of 6 pairs per scenario, measured on a busy desktop; not measured on a quiet machine or with 2–3 GBAs |
 | `recomp-ui/0001-launcher-host-ui.patch` | `launcher_backend_set_host_ui()` lets a game draw the launcher's header, pages and footer, set its theme and fonts, and start the game with the PLAY button's own checks; `launcher_backend_browse_rom()` (30 Nov 2026) runs the stock ROM picker from a host's button; used by the Sala pages (docs/DESIGN.md §12). Also two test hooks: scripted keys reach the SDL2 backend, and a virtual controller, which may carry a maker's USB ids. A host that does not register keeps the stock launcher | Not sent (27 Nov 2026) |
 | `recomp-ui/0002-launcher-gl-init-check.patch` | The launcher ignored the value returned by `ImGui_ImplOpenGL3_Init()`: on a window without OpenGL 3 (no driver, a virtual machine) the next texture load crashed with `0xC0000005`. Now the failure is logged with the renderer and version, the host is told through the new `LauncherHostUi.gl_failed` callback (a plain English message box without one), the launcher closes before any texture is loaded and `launcher_backend_gl_failed()` tells the host to exit with an error code. Applies after 0001 (3 Dec 2026; checked in Windows Sandbox, docs/DESIGN.md §12 and PROGRESS) | Not sent (3 Dec 2026) |
 
