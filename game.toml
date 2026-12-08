@@ -267,3 +267,382 @@ widescreen = 0
 
 [audio]
 shadow = false
+
+[[extra_func]]
+addr = 0x08003B7E
+mode = "thumb"
+note = "return point set through LR by 0x08003B64 (bx r1 at 0x08003B7C); cand2 stopped here, frame 53316"
+
+[[extra_func]]
+addr = 0x08004DE8
+mode = "thumb"
+note = "return address pushed from a literal before bx r2 at 0x08004DE4; cand2-corregida stopped here, frame 4484"
+
+# ---- Crash 080095f4 (8 Dec 2026): Thumb entries reached only through pointers in ROM tables.
+# 080095F4: cand2-2correcciones stopped there in Vaati's Palace floor 1, frame 150369 (pointer at 0x08009960).
+# The rest: same sweep of aligned Thumb pointers (local evidence, not in the repo); each starts and ends as a function.
+# Accepted by shape; only 080095F4 is known to execute (see PROGRESS.md).
+[[extra_func]]
+addr = 0x080095F4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08009960 (whole function, ends in ldm r13!,{r15})"
+
+[[extra_func]]
+addr = 0x080694EC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0814C7CC (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6A8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08174148 (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6AC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08174148 (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6B0
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08174148 (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6B4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6B8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CF6BC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080CFFAC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D52A4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D5750
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D58B8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D5928
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D61CC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D8314
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D886C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080D9ED8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080DBAA0
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080DBDF0
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080DC7A8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E33A8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E4C00
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E52C8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E5B34
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E5E9C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E688C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E6B00
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E71C0
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E7578
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E7944
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080E91C4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EAAEC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EB300
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EB5C8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EBBD4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EC994
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080ECA0C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080EDB54
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F0334
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F0368
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F0968
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F09B8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F243C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F25F4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F60DC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F74A8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F81B8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F8808
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080F908C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FA264
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FB744
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FB83C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FD6F8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FDA80
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FDDC4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FE120
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FF16C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x080FF684
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08101EAC
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08102B84
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08103BE0
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08103E80
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08104040
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x081064B8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x0810B04C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x0810B42C
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x0810B698
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x0810D938
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x0810FD60
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08111AB4
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08113F64
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 0817452C (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08129AC8
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08180B78 (whole function, ends in bx r14)"
+
+[[extra_func]]
+addr = 0x08135B74
+mode = "thumb"
+note = "fallo-150369 sweep: Thumb pointer in table 08134B6C (whole function, ends in bx r14)"
