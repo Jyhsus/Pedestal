@@ -1366,6 +1366,30 @@ fondo sigue abierta (sección 9).
   mixto. Los fallos plantados no se repitieron y no se midió ningún tiempo: los
   tiempos de arriba son los del árbol mixto.
 
+* **Cuatro jugadores, dispositivos locales perezosos (parche 0009, 8 dic
+  2026).** Un build de medición del planificador multijugador mostró, con
+  cuatro GBA, unas 13 000 pasadas por fotograma (el 95 % termina en un borde
+  de CPU) y unos 55 000 ticks de dispositivos de unos 20 ciclos cada uno, más
+  un bind y un capture por GBA y pasada. 0009 avanza solo los puertos serie en
+  cada pasada (el hub del cable necesita todos los puertos en el mismo ciclo);
+  el vídeo, el audio, los temporizadores, el DMA y el RTC de cada GBA se
+  quedan donde están y se ponen al día cuando les toca un evento, antes de
+  que esa GBA ejecute, al final de `run_until` y antes de que salga de ella
+  una excepción. Los límites de pasada y de tramo usan los mismos instantes
+  absolutos de evento, así que la emulación no debería cambiar: un build
+  instrumentado con la misma lógica dio hashes de estado, imagen y audio
+  idénticos cada 50 fotogramas en las repeticiones del bosque (11 500
+  fotogramas) y del tutorial (7800), y el build del juego recorrió la del
+  bosque con las mismas líneas de estado cada 600 fotogramas (allí sin
+  hashes). Tiempos, builds instrumentados, 6 pares alternados por repetición
+  con el PC en uso (carga sin registrar): mediana de 0,84 ms menos por
+  fotograma en el tramo del bosque y 1,63 ms en el tutorial, más rápido en 5
+  de 6 pares en cada uno; los otros dos pares tuvieron picos aislados del
+  equipo, y por media y dispersión la ganancia queda dentro del ruido. Mejora
+  parcial: cuatro jugadores siguen sin caber en 16,74 ms. Sin medir con el
+  equipo quieto, con 2–3 GBA, con inalámbrico ni con una GBA mucho tiempo en
+  pausa.
+
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,
   `config.ini`, `keybinds.ini`), que nunca se sobrescribe. El registro

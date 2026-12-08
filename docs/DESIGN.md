@@ -1278,6 +1278,26 @@ docs/PLAYTEST.md**).** Without people:
   committed 0005 and of 0006 on the mixed tree. The planted faults were not
   repeated and nothing was timed: the times above are the mixed tree's.
 
+* **Four players, lazy local devices (patch 0009, 8 Dec 2026).** A
+  measurement build of the multiplayer scheduler showed, with four GBAs, about
+  13,000 passes per frame (95 % ending at a CPU edge) and about 55,000 device
+  ticks of some 20 cycles each, plus a bind and capture per GBA per pass.
+  0009 advances only the serial ports on every pass (the link hub needs all
+  ports at the same cycle); each GBA's video, audio, timers, DMA and RTC stay
+  where they are and catch up when one of their events is due, before that
+  GBA executes, at the end of `run_until` and before an exception leaves it.
+  Pass and slice limits use the same absolute event times, so the emulation
+  should not change: an instrumented build with the same logic gave identical
+  state, frame and audio hashes every 50 frames on the forest (11,500 frames)
+  and tutorial (7,800) replays, and the game's build ran the forest replay
+  with the same game-state lines every 600 frames (no hashes there). Timing,
+  instrumented builds, 6 interleaved pairs per replay on a busy desktop (host
+  load not recorded): median 0.84 ms less per frame in the forest stretch and
+  1.63 ms in the tutorial, faster in 5 of 6 pairs each; the other two pairs
+  had isolated host spikes, and by mean and spread the gain is within the
+  noise. A partial gain: four players still miss 16.74 ms. Not measured on a
+  quiet machine, with 2–3 GBAs, with wireless or with a GBA halted for long.
+
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,
   `keybinds.ini`), never overwritten. The log starts with the build's commit
