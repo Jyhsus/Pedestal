@@ -1312,6 +1312,26 @@ docs/PLAYTEST.md**).** Without people:
   82 % of them in the tutorial); raising it changes when cable starts are
   seen, so it is not a hash-identical change.
 
+* **Four players, slice cap from port 0 (patch 0011, 8 Dec 2026).** Only port
+  0 can start a cable transfer, so the 63-cycle slice cap now counts from port
+  0's own clock (the session cycle when a pending interrupt wakes it), port 0
+  itself is uncapped, and nobody is capped while port 0 halts with nothing
+  pending; wireless keeps 63. A check throws if a transfer started in a
+  dispatch would complete before any GBA's slice limit. The check covers
+  transfers started by a CPU dispatch only, not one a DMA might start while
+  devices catch up, and it throws in the game's build too, ending the session.
+  Contrary to the expectation in the 0010 entry, it was hash-identical:
+  instrumented builds gave state, frame and audio hashes identical to 0010
+  every 50 frames on both replays and the check never fired; the game's build
+  ran the forest replay with the same game-state lines as the 0010 build.
+  Slices per frame 18,782 → 8,827 and scheduler passes 13,780 → 6,266
+  (tutorial). Timing, 6 interleaved pairs per window on an idle desktop: mean
+  1.3–1.6 ms less per frame than 0010 (5 of 6 pairs in each window), not above
+  the paired spread because the host switched between a fast (~15 ms/frame)
+  and a slow (~25 ms/frame) state between runs; among runs in the same host
+  state it was faster in all 15 comparisons (5–22 %). Not checked with 2–3
+  GBAs, wireless, the BIOS boot path or in play.
+
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,
   `keybinds.ini`), never overwritten. The log starts with the build's commit

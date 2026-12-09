@@ -1407,6 +1407,31 @@ fondo sigue abierta (sección 9).
   los inicios de transferencia del cable, así que no es un cambio con hashes
   idénticos.
 
+* **Cuatro jugadores, tope de tramo desde el puerto 0 (parche 0011, 8 dic
+  2026).** Solo el puerto 0 puede iniciar una transferencia de cable, así que
+  el tope de 63 ciclos por tramo se cuenta ahora desde el reloj del propio
+  puerto 0 (desde el ciclo de la sesión cuando una interrupción pendiente lo
+  despierta), el puerto 0 no lleva tope, y nadie lo lleva mientras el puerto 0
+  está en espera sin nada pendiente; el inalámbrico sigue con 63. Una
+  comprobación lanza un error si una transferencia iniciada en un despacho
+  fuera a completarse antes del límite del tramo de alguna GBA. La
+  comprobación solo cubre las transferencias iniciadas en un despacho de la
+  CPU, no una que pudiera iniciar un DMA mientras se ponen al día los
+  dispositivos, y también lanza el error en el build del juego, lo que cierra
+  la sesión. Al contrario de lo previsto en la entrada de 0010, dio hashes
+  idénticos: los builds instrumentados dieron hashes de estado, imagen y audio
+  idénticos a 0010 cada 50 fotogramas en las dos repeticiones y la
+  comprobación nunca saltó; el build del juego dio en la repetición del bosque
+  las mismas líneas de estado de juego que el build con 0010. Tramos por
+  fotograma 18 782 → 8827 y pasadas del planificador 13 780 → 6266 (tutorial).
+  Tiempos, 6 pares alternados por ventana con el PC sin usar: media de 1,3–1,6
+  ms menos por fotograma que con 0010 (5 de 6 pares en cada ventana), sin
+  superar la dispersión entre pares porque el equipo alternaba entre un estado
+  rápido (~15 ms/fotograma) y uno lento (~25 ms/fotograma) entre ejecuciones;
+  entre ejecuciones en el mismo estado del equipo fue más rápido en las 15
+  comparaciones (5–22 %). Sin comprobar con 2–3 GBA, inalámbrico, el arranque
+  con BIOS ni jugando.
+
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,
   `config.ini`, `keybinds.ini`), que nunca se sobrescribe. El registro
