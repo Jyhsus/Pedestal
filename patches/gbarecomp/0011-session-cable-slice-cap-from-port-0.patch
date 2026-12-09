@@ -20,13 +20,15 @@ before any machine's last slice limit.
 Checked on Four Swords, 4 GBAs, 8 Dec 2026, instrumented builds on top of
 0010: identical state, frame and audio hashes every 50 frames to the 0010
 build over two replays (7,800 and 11,500 frames, cable in use); the check
-never fired; slices per frame 18,782 -> 8,827 and scheduler passes 13,780 ->
-6,266 (tutorial). Timing, 6 interleaved pairs per window on an idle
+never fired; slices per frame 18,782 -> 8,827 and scheduler passes 13,780
+-> 6,266 (tutorial). Timing, 6 interleaved pairs per window on an idle
 desktop: mean 1.3-1.6 ms less per frame than 0010 (faster in 5 of 6 pairs
 in each window), below the paired spread because the host switched between
 a fast (~15 ms/frame) and a slow (~25 ms/frame) state between runs; among
 runs in the same host state it was faster in all 15 comparisons, by 5-22 %.
-Not checked with 2-3 GBAs, wireless, the BIOS boot path or in play.
+9 Dec 2026: 2- and 3-GBA tutorial replays (7,800 frames) gave hashes
+identical to 0010 and the check never fired. Not checked with wireless, the
+BIOS boot path or in play.
 
 Applies on top of 0010.
 ---

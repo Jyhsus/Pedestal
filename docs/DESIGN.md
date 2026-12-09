@@ -1329,8 +1329,10 @@ docs/PLAYTEST.md**).** Without people:
   1.3–1.6 ms less per frame than 0010 (5 of 6 pairs in each window), not above
   the paired spread because the host switched between a fast (~15 ms/frame)
   and a slow (~25 ms/frame) state between runs; among runs in the same host
-  state it was faster in all 15 comparisons (5–22 %). Not checked with 2–3
-  GBAs, wireless, the BIOS boot path or in play.
+  state it was faster in all 15 comparisons (5–22 %). On 9 Dec 2026, 2- and
+  3-GBA tutorial replays (7,800 frames) also gave hashes identical to 0010 and
+  the check never fired. Not checked with wireless, the BIOS boot path or in
+  play.
 
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,

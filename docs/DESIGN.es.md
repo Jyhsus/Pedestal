@@ -1429,8 +1429,10 @@ fondo sigue abierta (sección 9).
   superar la dispersión entre pares porque el equipo alternaba entre un estado
   rápido (~15 ms/fotograma) y uno lento (~25 ms/fotograma) entre ejecuciones;
   entre ejecuciones en el mismo estado del equipo fue más rápido en las 15
-  comparaciones (5–22 %). Sin comprobar con 2–3 GBA, inalámbrico, el arranque
-  con BIOS ni jugando.
+  comparaciones (5–22 %). El 9 dic 2026, repeticiones del tutorial con 2 y 3
+  GBA (7800 fotogramas) dieron también hashes idénticos a 0010 y la
+  comprobación nunca saltó. Sin comprobar con inalámbrico, el arranque con
+  BIOS ni jugando.
 
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,
