@@ -1,0 +1,121 @@
+Subject: [PATCH] session: count the cable slice cap from port 0's clock
+
+With native slices, every machine's slice ends at most 63 cycles after the
+session cycle, so that no cable transfer started meanwhile can complete
+before another machine has stopped. On a cable only port 0 can start a
+transfer (multiplayer SIOCNT writes and normal-mode starts on other ports
+are ignored), so the earliest start is port 0's own current cycle, not the
+session cycle. In Four Swords with four GBAs the cap was the main cause of
+about 18,700 slices per frame.
+
+The 63 cycles now count from the first cycle at which port 0 could start a
+transfer: its current cycle while it runs, the session cycle when a pending
+interrupt wakes it now. Port 0 itself is not capped, because an IO access
+already ends its slice. While port 0 halts with no interrupt pending, it
+wakes only on a device or serial event, and those still bound every
+deadline, so no cap is needed. Wireless keeps the 63-cycle cap. A check
+throws logic_error if a transfer started in a dispatch would complete
+before any machine's last slice limit.
+
+Checked on Four Swords, 4 GBAs, 8 Dec 2026, instrumented builds on top of
+0010: identical state, frame and audio hashes every 50 frames to the 0010
+build over two replays (7,800 and 11,500 frames, cable in use); the check
+never fired; slices per frame 18,782 -> 8,827 and scheduler passes 13,780 ->
+6,266 (tutorial). Timing, 6 interleaved pairs per window on an idle
+desktop: mean 1.3-1.6 ms less per frame than 0010 (faster in 5 of 6 pairs
+in each window), below the paired spread because the host switched between
+a fast (~15 ms/frame) and a slow (~25 ms/frame) state between runs; among
+runs in the same host state it was faster in all 15 comparisons, by 5-22 %.
+Not checked with 2-3 GBAs, wireless, the BIOS boot path or in play.
+
+Applies on top of 0010.
+---
+diff --git a/src/runtime/multiplayer_session.cpp b/src/runtime/multiplayer_session.cpp
+index a3d6297..046bcdf 100644
+--- a/src/runtime/multiplayer_session.cpp
++++ b/src/runtime/multiplayer_session.cpp
+@@ -156,6 +156,14 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+     // pass, so the emulation is the same, with far fewer device ticks.
+     const std::size_t count = machines_.size();
+     std::vector<std::uint64_t> dev(count, cycle_);
++    // Cable: only port 0 starts transfers (multiplayer SIOCNT writes and
++    // normal-mode starts are ignored on the other ports). slice_limit[i] is
++    // the latest cycle machine i's last slice could reach; it persists
++    // across passes, because a machine may still be ahead from an earlier one.
++    std::size_t p0 = count;
++    if (cable_) for (std::size_t i = 0; i < count; ++i)
++        if (machines_[i]->descriptor.id == config_.links[0].machines[0]) p0 = i;
++    std::vector<std::uint64_t> slice_limit(count, 0);
+     auto local_event = [&](std::size_t i) -> std::uint64_t {
+         auto& m = *machines_[i];
+         const std::uint64_t distance = std::min({m.ppu.cycles_until_next_event(),
+@@ -210,6 +218,7 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+         for (auto& ptr : machines_) {
+             auto& instance = *ptr;
+             auto& io = instance.bus.io();
++            const std::size_t self = static_cast<std::size_t>(&ptr - machines_.data());
+             if (instance.timing.cycles > cycle_) continue;
+             if (io.halted()) {
+                 if (!(io.ie() & io.if_reg())) continue;
+@@ -229,16 +238,35 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+                 !gba::g_rom_read16_override && !gba::g_rom_read32_override;
+             if (native_slices_ && generated && !ram_callback) {
+                 // No newly started cable transfer can complete within this
+-                // lookahead (normal 8-bit fast clock takes 64 cycles).
++                // lookahead (normal 8-bit fast clock takes 64 cycles). On a
++                // cable the 63 cycles count from the first cycle at which
++                // port 0 could start one: its current cycle while it runs,
++                // cycle_ when a pending interrupt wakes it now. Port 0 itself
++                // needs no cap (an IO access ends its slice), nor does anyone
++                // while it halts with nothing pending: it wakes only on a
++                // device or serial event, and those bound every deadline.
+                 // Existing device events and the caller's boundary shorten it.
+-                auto deadline=cycle_+std::min<std::uint64_t>(target-cycle_,63);
++                bool capped = true;
++                std::uint64_t floor = cycle_;
++                if (p0 < count) {
++                    auto& io0 = machines_[p0]->bus.io();
++                    if (self == p0) capped = false;
++                    else if (!io0.halted()) floor = std::max(cycle_, machines_[p0]->timing.cycles);
++                    else if (!(io0.ie() & io0.if_reg())) capped = false;
++                }
++                auto deadline = capped ? std::min<std::uint64_t>(target, floor + 63) : target;
+                 for (std::size_t j = 0; j < count; ++j) {
+                     deadline=std::min(deadline,local_event(j));
+                     deadline=std::min<std::uint64_t>(deadline,
+                         cycle_+machines_[j]->bus.io().cycles_until_next_sio_event());
+                 }
+                 runtime_session_begin_slice(deadline);
+-            } else runtime_session_begin_instruction();
++                slice_limit[self] = deadline;
++            } else {
++                runtime_session_begin_instruction();
++                slice_limit[self] = cycle_ + 1;
++            }
++            const bool sio_idle = io.cycles_until_next_sio_event() == 0xFFFFFFFFu;
+             runtime_set_return_yield(native_slices_ && generated && return_yields_);
+             if (profile) ++dispatches;
+             try { runtime_dispatch(g_cpu.R[15]); }
+@@ -248,6 +276,22 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+             capture(instance);
+             if (profile) binding_time += ProfileClock::now() - bind_start;
+             instance.timing.cycles += io.take_dma_steal_cycles();
++            // Port 0 is uncapped: what bounds it is where its slice ended.
++            if (self == p0) slice_limit[self] = std::min(slice_limit[self], instance.timing.cycles);
++            // A transfer started in this dispatch must not complete before
++            // any machine's slice limit: that machine could have read the
++            // serial registers past the completion without seeing it.
++            if (sio_idle && io.cycles_until_next_sio_event() != 0xFFFFFFFFu) {
++                const std::uint64_t finish = cycle_ + io.cycles_until_next_sio_event();
++                for (std::size_t j = 0; j < count; ++j) if (slice_limit[j] > finish) {
++                    char msg[160];
++                    std::snprintf(msg, sizeof msg,
++                        "GBA slice limit %llu of machine %zu passes cable transfer end %llu",
++                        static_cast<unsigned long long>(slice_limit[j]), j,
++                        static_cast<unsigned long long>(finish));
++                    throw std::logic_error(msg);
++                }
++            }
+         }
+         if (profile) cpu_time += ProfileClock::now() - cpu_start;
+         const auto schedule_start = profile ? ProfileClock::now() : ProfileClock::time_point{};

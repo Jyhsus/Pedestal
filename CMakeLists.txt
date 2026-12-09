@@ -94,6 +94,12 @@ if(NOT _gbarecomp_bus_bridge_h MATCHES "devices without binding that machine")
         "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
         "../patches/gbarecomp/0010-session-light-device-catch-up.patch (see patches/README.md)")
 endif()
+file(READ "${GBARECOMP_ROOT}/src/runtime/multiplayer_session.cpp" _gbarecomp_session_cpp)
+if(NOT _gbarecomp_session_cpp MATCHES "passes cable transfer end")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch (see patches/README.md)")
+endif()
 
 # ── GBA BIOS (DESIGN section 8.2) ──
 # Default: the recompiled code of a freely licensed replacement BIOS is linked
