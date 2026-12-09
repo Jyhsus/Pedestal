@@ -1431,8 +1431,13 @@ fondo sigue abierta (sección 9).
   entre ejecuciones en el mismo estado del equipo fue más rápido en las 15
   comparaciones (5–22 %). El 9 dic 2026, repeticiones del tutorial con 2 y 3
   GBA (7800 fotogramas) dieron también hashes idénticos a 0010 y la
-  comprobación nunca saltó. Sin comprobar con inalámbrico, el arranque con
-  BIOS ni jugando.
+  comprobación nunca saltó. También el 9 dic 2026: Con la BIOS original (un
+  build de referencia local `FSR_FREE_BIOS=OFF`, build del juego sin hashes),
+  la repetición del tutorial con 4 GBA enlazó en la sala y entró en la fase
+  con las mismas líneas de estado de juego que con 0010 y sin errores del
+  cable ni de la comprobación; la repetición del bosque, grabada arrancando
+  con la BIOS de sustitución, terminó en el fotograma 1004 con las dos, así
+  que ahí no comprobó nada. Sin comprobar con inalámbrico ni jugando.
 
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,

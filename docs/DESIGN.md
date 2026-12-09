@@ -1331,8 +1331,12 @@ docs/PLAYTEST.md**).** Without people:
   and a slow (~25 ms/frame) state between runs; among runs in the same host
   state it was faster in all 15 comparisons (5–22 %). On 9 Dec 2026, 2- and
   3-GBA tutorial replays (7,800 frames) also gave hashes identical to 0010 and
-  the check never fired. Not checked with wireless, the BIOS boot path or in
-  play.
+  the check never fired. Also on 9 Dec 2026: With the retail BIOS (a local
+  `FSR_FREE_BIOS=OFF` reference build, game build without hashes), the 4-GBA
+  tutorial replay linked in the lobby and entered the stage with the same
+  game-state lines as with 0010 and no cable or check error; the forest
+  replay, recorded with the replacement BIOS boot, ended at frame 1004 with
+  both, so it checked nothing there. Not checked with wireless or in play.
 
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,
