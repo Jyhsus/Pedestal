@@ -1297,6 +1297,20 @@ docs/PLAYTEST.md**).** Without people:
   had isolated host spikes, and by mean and spread the gain is within the
   noise. A partial gain: four players still miss 16.74 ms. Not measured on a
   quiet machine, with 2–3 GBAs, with wireless or with a GBA halted for long.
+* **Four players, light device catch-up (patch 0010, 8 Dec 2026).** With 0009
+  the measurement build still did about 40,000 binds per frame with four GBAs,
+  most of them to catch devices up, and clearing the (always empty) idle-site
+  map cost about 0.3–0.5 ms per frame. The devices never use the CPU state, so
+  0010 only selects the GBA's bus, video and timing for the catch-up; every
+  GBA is still fully bound before it executes. Instrumented builds gave state,
+  frame and audio hashes identical to 0009 every 50 frames on the same two
+  replays. Timing, 6 interleaved pairs per replay on a desktop in use: median
+  0.65 ms (tutorial, 6 of 6 pairs) and 0.47 ms (forest stretch, 5 of 6; two
+  pairs with host spikes, one of them 1.5 ms slower) less per frame than 0009.
+  Not measured in the game's normal build, on a quiet machine or with 2–3
+  GBAs. The 63-cycle slice cap is now the main reason native slices end (about
+  82 % of them in the tutorial); raising it changes when cable starts are
+  seen, so it is not a hash-identical change.
 
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,

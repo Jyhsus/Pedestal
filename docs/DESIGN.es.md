@@ -1389,6 +1389,23 @@ fondo sigue abierta (sección 9).
   parcial: cuatro jugadores siguen sin caber en 16,74 ms. Sin medir con el
   equipo quieto, con 2–3 GBA, con inalámbrico ni con una GBA mucho tiempo en
   pausa.
+* **Cuatro jugadores, puesta al día ligera de dispositivos (parche 0010, 8 dic
+  2026).** Con 0009 el build de medición seguía haciendo unos 40 000 binds por
+  fotograma con cuatro GBA, casi todos para poner al día dispositivos, y
+  vaciar el mapa de sitios de espera (siempre vacío) costaba unos 0,3–0,5 ms
+  por fotograma. Los dispositivos nunca usan el estado de la CPU, así que 0010
+  solo selecciona el bus, el vídeo y la temporización de la GBA para ponerla
+  al día; cada GBA sigue recibiendo un bind completo antes de ejecutar. Los
+  builds instrumentados dieron hashes de estado, imagen y audio idénticos a
+  0009 cada 50 fotogramas en las mismas dos repeticiones. Tiempos, 6 pares
+  alternados por repetición con el PC en uso: mediana de 0,65 ms (tutorial, 6
+  de 6 pares) y 0,47 ms (tramo del bosque, 5 de 6; dos pares con picos del
+  equipo, uno de ellos 1,5 ms más lento) menos por fotograma que con 0009. Sin
+  medir en el build normal del juego, con el equipo quieto ni con 2–3 GBA. El
+  tope de 63 ciclos por tramo es ahora el principal motivo de que terminen los
+  tramos nativos (cerca del 82 % en el tutorial); subirlo cambia cuándo se ven
+  los inicios de transferencia del cable, así que no es un cambio con hashes
+  idénticos.
 
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,
