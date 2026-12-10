@@ -1556,6 +1556,15 @@ juntas, según el estado del PC. A/B con cuatro jugadores el 10 dic 2026 (PC
 en su estado lento, igual para las dos versiones): 56,9 ticks por segundo la
 versión limpia frente a 52,6 y 55,5 el prototipo.
 
+Con la interpolación activa, la PPU de cada GBA ya no dibuja su propia imagen
+(solo se muestran las imágenes de las vistas; la PPU mantiene sus tiempos y
+todos los registros que lee el juego, como en 16:9). Ese mismo día, cuatro
+jugadores, 3000 frames, versiones antigua y nueva alternadas dos veces: tiempo
+de las GBA por tick 15,2 → 11,1–11,5 ms, ticks que perdieron tiempo 351–353 →
+79–87, líneas de escena aún idénticas. Medido con el juego del mantenedor
+abierto en segundo plano (igual para las dos versiones); el mantenedor aún no
+lo ha jugado.
+
 Sin comprobar: el audio con medidas (solo el oído del mantenedor), pantallas
 que no sean de 144 Hz, una pantalla que no sea la 0, cambios de sala y otros
 cortes frame a frame, inalámbrico, juego en línea (no conectado), Linux, PCs

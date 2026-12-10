@@ -528,6 +528,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         ~InterpDetach() {
             for (unsigned id = 0; id < views.size(); ++id) {
                 session.machine(id).ppu.set_presentation_observer(nullptr);
+                session.machine(id).ppu.set_rasterization_enabled(true);
                 interp_attach(&session.machine(id).bus, nullptr);
             }
         }
@@ -536,6 +537,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         for (unsigned id = 0; id < players; ++id) {
             interp.push_back(std::make_unique<InterpView>());
             session.machine(id).ppu.set_presentation_observer(interp.back().get());
+            // Only the views' own pictures are shown: the GBA's PPU keeps its
+            // timing and every register the game can read, and stops drawing
+            // a picture nobody sees (about 1.3 ms per GBA per tick, 10 Dec
+            // 2026), as the 16:9 view does.
+            session.machine(id).ppu.set_rasterization_enabled(false);
             interp_attach(&session.machine(id).bus, interp.back().get());
         }
         if (const char* hz = std::getenv("FSR_INTERP_HZ"); hz && *hz) interp_hz = std::atof(hz);

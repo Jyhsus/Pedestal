@@ -1447,6 +1447,14 @@ lost time with 2 players (about 97 ms in all), 5 with 3, about 190 with 4
 players on 10 Dec 2026 (PC in its slow state, both builds alike): 56.9 ticks
 per second for the cleaned build against 52.6 and 55.5 for the prototype.
 
+With interpolation on, each GBA's own PPU no longer draws its picture (only
+the views' pictures are shown; the PPU keeps its timing and every register
+the game reads, as in 16:9). Same day, four players, 3,000 frames, old and
+new builds alternated twice: GBA time per tick 15.2 → 11.1–11.5 ms, ticks
+that lost time 351–353 → 79–87, scene lines still identical. Measured with
+the maintainer's game open in the background (both builds alike); not yet
+played by the maintainer.
+
 Not checked: audio by measurement (only the maintainer's ear), displays other
 than 144 Hz, a display other than display 0, room changes and other cuts
 frame by frame, wireless, netplay (not wired), Linux, slower PCs. The occasional
