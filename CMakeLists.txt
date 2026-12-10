@@ -299,7 +299,8 @@ if(GBAGAME_RECOMP_UI)
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
     target_sources(FourSwordsRecomp PRIVATE src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
-        src/fs_pause.cpp)
+        src/fs_pause.cpp
+        src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
         COMPILE_DEFINITIONS GBAGAME_RECOMP_UI)
 endif()

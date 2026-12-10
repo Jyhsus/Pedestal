@@ -1397,6 +1397,62 @@ for 2 or 3 refreshes, unevenly, which may make that 30 Hz blink more
 visible than on the GBA; that is presentation, untested on other refresh
 rates.
 
+**Frame interpolation (9–10 Dec 2026, opt-in).** Goal: on a high-refresh
+display, pictures smoother than the game's 59.73 Hz, **without changing the
+game's speed or what it does**. `src/fs_interp.*`, on with `FSR_INTERP=1`, in
+the 3:2 view only (16:9 is not covered); `FSR_INTERP_HZ` sets the picture rate,
+otherwise the refresh rate of display 0 (below 61 Hz: 120). There is no menu
+option yet. How it works:
+
+* The GBAs' tick runs on a thread of its own while the main thread presents
+  extra pictures on a fixed grid at the display's rate. Every view is drawn
+  again by a private PPU from the newest frame's registers, VRAM, OAM and
+  palette, with each regular background's scroll and each sprite moved part
+  of the way back toward the previous frame, by the time elapsed since that
+  frame was ready. Views are drawn in parallel, one per thread.
+* Sprites move **by entity**. An earlier attempt that paired OAM entries
+  between frames broke characters apart and was dropped (9 Dec 2026). The
+  game draws its entities through ROM routines `0x08000CFC`, `0x08000E6C`
+  (shadows) and `0x08000EFC` (r0 = next OAM slot, r1 = entity), with
+  `0x08000BDE`, `0x08000BE4` and `0x08000BF0` closing the lists; these six are
+  `[[mod_function_hook]]` entries in `game.toml` whose callbacks only read
+  memory and always let the routine run. An entity owns the OAM slots from
+  its r0 + 8 to the next call's; its pieces move by its own 16.16 position
+  (+0x30, +0x34) minus the camera (IWRAM `0x03000470`). Sprites with no entity
+  (the HUD) do not move. Measured 9 Dec 2026, E1: 98.53 % of the visible
+  gameplay sprites belong to an entity.
+* The OAM seen at line 0 shows the draw pass finished before the previous
+  frame's line 159 (the game copies its sprite buffer in vblank; measured).
+  Paired this way, entities checked in replays moved on screen as their
+  position minus the camera predicts in 96–98 % of the cases (x) and
+  93–98 % (y) (10 Dec 2026, 2–4 players); the camera move never disagreed with the background's.
+* Shadows are drawn every other frame (above): shown 2–3 times per tick they
+  strobed, so they are drawn at half strength (the newest frame's shadows and
+  the previous frame's, averaged; only on their lines in mode 0).
+* The tick comes first: a picture that would end more than 0.5 ms past the
+  tick's time waits for the next tick, but never more than one tick passes
+  without a picture. Without that last rule a slow first present in a real
+  window (about 33 ms) inflated the estimate and the screen stayed black
+  (maintainer, 9 Dec 2026).
+
+Checked: replays of the maintainer's recorded sessions with 2, 3 and 4
+players (3,000 frames each, 144 Hz, headless) give scene lines identical to
+the recordings, before and after the clean-up of 10 Dec 2026. The maintainer
+played 2, 3 and 4 players at 144 Hz (9 Dec 2026): picture visible, music at
+normal speed, "todo muy pulido", with an occasional hitch. Their logs: 6 ticks
+lost time with 2 players (about 97 ms in all), 5 with 3, about 190 with 4
+(about 570 ms): with four GBAs the emulation alone takes about 11.4 ms of the
+16.7 ms tick on this PC, so any spike costs a tick. Each picture takes about
+1.3–3.7 ms for all views together, depending on the PC's state. A/B with four
+players on 10 Dec 2026 (PC in its slow state, both builds alike): 56.9 ticks
+per second for the cleaned build against 52.6 and 55.5 for the prototype.
+
+Not checked: audio by measurement (only the maintainer's ear), displays other
+than 144 Hz, a display other than display 0, room changes and other cuts
+frame by frame, wireless, netplay (not wired), Linux, slower PCs. The occasional
+hitch with four players is expected to need the GBAs emulated in parallel
+(an engine change, not started).
+
 **Still open:**
 
 * No 2,800-frame run writes the EEPROM, so only the unit tests check the

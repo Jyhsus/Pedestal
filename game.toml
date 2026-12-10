@@ -257,6 +257,39 @@ addr = 0x08030018
 mode = "thumb"
 note = "Four Swords exit to mode 6; FSR return to launcher"
 
+# Entity draw routines, observed by src/fs_interp.cpp for presentation-only
+# interpolation (FSR_INTERP=1, DESIGN section 10). The callbacks only read
+# memory and always decline; r0 = next OAM slot, r1 = entity.
+[[mod_function_hook]]
+addr = 0x08000CFC
+mode = "thumb"
+note = "interp: draw one entity (sprite)"
+
+[[mod_function_hook]]
+addr = 0x08000E6C
+mode = "thumb"
+note = "interp: draw one entity (shadow)"
+
+[[mod_function_hook]]
+addr = 0x08000EFC
+mode = "thumb"
+note = "interp: draw one entity (variant)"
+
+[[mod_function_hook]]
+addr = 0x08000BDE
+mode = "thumb"
+note = "interp: draw list: next list"
+
+[[mod_function_hook]]
+addr = 0x08000BE4
+mode = "thumb"
+note = "interp: draw list: next list"
+
+[[mod_function_hook]]
+addr = 0x08000BF0
+mode = "thumb"
+note = "interp: draw list: hide unused slots"
+
 [runtime]
 debug_port   = 19890
 window_title = "FourSwordsRecomp"

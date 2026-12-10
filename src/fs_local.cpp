@@ -31,6 +31,7 @@
 #include "fs_layout.h"
 #include "fs_pads.h"
 #include "fs_pause.h"
+#include "fs_interp.h"
 #include "fs_save.h"
 #include "fs_sysinfo.h"
 #include "fs_ui_prefs.h"
@@ -513,6 +514,35 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     if (plan.wide) log.line("view: 16:9 is not in this build; using 3:2");
 #endif
 
+    // Presentation-only interpolation between game ticks, 3:2 view only
+    // (fs_interp.h, DESIGN section 10). FSR_INTERP=1 turns it on; FSR_INTERP_HZ
+    // overrides the presentation rate (default: the first display's).
+    std::vector<std::unique_ptr<InterpView>> interp;
+    std::unique_ptr<InterpPool> interp_pool;
+    std::unique_ptr<BackgroundJob> interp_job;   // runs the GBAs' tick
+    std::vector<ViewScaler> interp_scalers;
+    double interp_hz = 0;
+    struct InterpDetach {
+        GbaMultiplayerSession& session;
+        std::vector<std::unique_ptr<InterpView>>& views;
+        ~InterpDetach() {
+            for (unsigned id = 0; id < views.size(); ++id) {
+                session.machine(id).ppu.set_presentation_observer(nullptr);
+                interp_attach(&session.machine(id).bus, nullptr);
+            }
+        }
+    } interp_detach{session, interp};
+    if (const char* on = std::getenv("FSR_INTERP"); on && *on && *on != '0' && view_w == kWidth) {
+        for (unsigned id = 0; id < players; ++id) {
+            interp.push_back(std::make_unique<InterpView>());
+            session.machine(id).ppu.set_presentation_observer(interp.back().get());
+            interp_attach(&session.machine(id).bus, interp.back().get());
+        }
+        if (const char* hz = std::getenv("FSR_INTERP_HZ"); hz && *hz) interp_hz = std::atof(hz);
+        interp_pool = std::make_unique<InterpPool>(players - 1);
+        interp_job = std::make_unique<BackgroundJob>();
+    }
+
     // The window starts at the views' own size times the launcher's scale and
     // can be resized freely; the picture is redrawn for whatever size it has.
     const int columns = 2, rows = players > 2 ? 2 : 1;
@@ -534,6 +564,14 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     window.set_volume(boot.volume);
     window.set_fps_readout(boot.show_fps);
     window.set_gamepad_enabled(false);   // PadSeats (fs_pads.h) owns every controller
+    if (!interp.empty()) {   // the display's rate, once SDL's video is up
+        SDL_DisplayMode mode{};
+        if (interp_hz <= 0 && SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0) {
+            interp_hz = mode.refresh_rate;
+        }
+        if (interp_hz < 61) interp_hz = 120;
+        log.line("interpolation on: presenting up to %.0f Hz", interp_hz);
+    }
 
     PadSeats seats(plan.pad, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
     // Escape: the pause menu, over the running picture (fs_pause.h). Declared
@@ -615,6 +653,15 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         }
     } timing, all_timing;
     double emu_ms = 0, draw_ms = 0, present_ms = 0, events_ms = 0, save_ms = 0, log_ms = 0, audio_ms = 0;
+    // Interpolation: one schedule for every picture, and its totals.
+    Clock::time_point next_present{};
+    std::uint64_t interp_presents = 0, interp_ticks = 0, interp_during = 0;
+    double interp_job_ms = 0, interp_ms_sum = 0;
+    double interp_est_ms = 4.0;            // what a picture takes, smoothed
+    std::uint64_t interp_deferrals = 0;    // pictures put off to the next tick
+    bool interp_deferred = false;
+    std::uint64_t interp_late = 0;         // ticks that lost time
+    double interp_late_ms = 0;
     // Frames whose work takes more than two GBA frames are listed one by one
     // (at most kSlowFramesListed per session) with each part and the page
     // faults they caused, to tell game work from memory brought in from disk.
@@ -641,8 +688,139 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                  t.present_ms / t.frames, t.worst_ms, t.late, t.stalls);
     };
 
+    constexpr double kTickMs = 1000.0 / gbarecomp::FramePacer::kGbaFrameHz;
     for (;;) {
         const auto work_start = Clock::now();
+        // The canvas is the window's own pixels; each view is scaled into its
+        // place (fs_layout.h), so nothing rescales the picture afterwards. A
+        // lambda, so the interpolation can present again between ticks.
+        // `newest`: the views as the game last drew them, never interpolated.
+        const auto draw_present = [&](bool newest) {
+            int drawable_w = 0, drawable_h = 0;
+            if (window.drawable_size(&drawable_w, &drawable_h) && drawable_w >= 16 && drawable_h >= 16) {
+                if (drawable_w != canvas_w || drawable_h != canvas_h) {
+                    canvas_w = drawable_w;
+                    canvas_h = drawable_h;
+                    canvas.assign(static_cast<std::size_t>(canvas_w) * canvas_h * 3, 0);
+                    layout = local_layout(static_cast<int>(players), canvas_w, canvas_h, view_w, kHeight,
+                                          shown.integer_scale);
+                    scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    log.line("window %dx%d, each view %dx%d (%.3fx)", canvas_w, canvas_h, layout.view[0].w,
+                             layout.view[0].h, static_cast<double>(layout.view[0].w) / view_w);
+                }
+                window.set_surface_size(canvas_w, canvas_h);
+                const std::size_t stride = static_cast<std::size_t>(canvas_w) * 3;
+                const auto draw_start = Clock::now();
+                // Interpolated views are drawn and scaled at once, one per thread.
+                if (!interp.empty()) {
+                    if (interp_scalers.size() != players) interp_scalers.resize(players);
+                    for (auto& sc : interp_scalers) sc.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    interp_pool->run(players, [&](unsigned id) {
+                        const ViewRect& view = layout.view[id];
+                        if (view.w < 1 || view.h < 1) return;
+                        const std::uint8_t* pixels = newest ? interp[id]->render(1.0)
+                                                                : interp[id]->render_now(kTickMs);
+                        if (!pixels) return;   // nothing yet; the GBA's own picture may be mid-write
+                        interp_scalers[id].blit(
+                            pixels, canvas.data() + view.y * stride + static_cast<std::size_t>(view.x) * 3, stride);
+                    });
+                }
+                for (unsigned id = 0; id < players && interp.empty(); ++id) {
+                    const ViewRect& view = layout.view[id];
+                    if (view.w < 1 || view.h < 1) continue;
+                    const std::uint8_t* pixels = nullptr;
+#if defined(FSR_WIDE_VIEW)
+                    // The mirror has no picture until its first whole frame.
+                    if (id < mirrors.size() && mirrors[id]->width() == static_cast<unsigned>(view_w)) {
+                        pixels = mirrors[id]->pixels();
+                    }
+                    if (id < mirrors.size() && !pixels) continue;
+                    // A 3:2 screen inside the 16:9 view: fixed-colour bands
+                    // (fs_wide.h) instead of the mirror's black margins.
+                    if (pixels && id < mirrors.size() && wide_bands(session.machine(id).bus)) {
+                        const int side = (view_w - kWidth) / 2;
+                        banded.assign(pixels, pixels + static_cast<std::size_t>(view_w) * kHeight * 3);
+                        for (int y = 0; y < kHeight; ++y) {
+                            std::uint8_t* row = banded.data() + static_cast<std::size_t>(y) * view_w * 3;
+                            for (int x = 0; x < view_w; ++x) {
+                                if (x >= side && x < side + kWidth) continue;
+                                std::memcpy(row + x * 3, kWideBandColour, 3);
+                            }
+                        }
+                        pixels = banded.data();
+                    }
+#endif
+                    if (!pixels) pixels = session.machine(id).ppu.latched_framebuffer();
+                    scaler.blit(pixels, canvas.data() + view.y * stride + static_cast<std::size_t>(view.x) * 3,
+                                stride);
+                }
+                draw_ms = since(draw_start);
+                const auto present_start = Clock::now();
+                window.present(canvas.data());
+                present_ms = since(present_start);
+                const auto presented = Clock::now();
+                if (last_present != Clock::time_point{}) {
+                    const double gap = std::chrono::duration<double, std::milli>(presented - last_present).count();
+                    ++interval_counts[gap < 12 ? 0 : gap < 15 ? 1 : gap < 18.5 ? 2 : gap < 25 ? 3 : gap < 35 ? 4 : 5];
+                    if (gap >= 35) {   // more than two GBA frames between pictures
+                        ++timing.stalls;
+                        ++all_timing.stalls;
+                    }
+                    interval_sum += gap;
+                    interval_sq += gap * gap;
+                    ++intervals;
+                }
+                last_present = presented;
+            }
+        };
+        // Interpolation: present when the schedule says so (one picture per
+        // display refresh, on a fixed grid); otherwise wait a little. True if
+        // presented.
+        const auto present_when_due = [&] {
+            const auto slot = std::chrono::duration_cast<Clock::duration>(
+                std::chrono::duration<double, std::milli>(1000.0 / interp_hz));
+            const auto now = Clock::now();
+            if (now < next_present) {
+                if (next_present - now > std::chrono::microseconds(1500)) {
+                    std::this_thread::sleep_for(std::chrono::microseconds(500));
+                } else {
+                    std::this_thread::yield();
+                }
+                return false;
+            }
+            // The game's tick comes first: a picture that would end more than
+            // 0.5 ms past this tick's time waits for the next tick, where it is
+            // drawn while the GBAs run (the pacer keeps its cadence for wakes up
+            // to 1.5 ms late, host_platform.cpp). But never more than a tick
+            // without a picture, whatever the estimate says: a first present in
+            // a real window can take 100 ms, and the estimate only learns from
+            // pictures presented (9 Dec 2026: the screen stayed black).
+            const bool overdue = now - last_present > std::chrono::duration_cast<Clock::duration>(
+                                                          std::chrono::duration<double, std::milli>(kTickMs));
+            if (!overdue && now + std::chrono::duration_cast<Clock::duration>(
+                          std::chrono::duration<double, std::milli>(interp_est_ms)) >
+                work_start + std::chrono::duration_cast<Clock::duration>(
+                                 std::chrono::duration<double, std::milli>(kTickMs + 0.5))) {
+                if (!interp_deferred) ++interp_deferrals;
+                interp_deferred = true;
+                std::this_thread::yield();
+                return false;
+            }
+            interp_deferred = false;
+            draw_present(false);
+            const double took = since(now);
+            interp_est_ms = interp_est_ms * 0.9 + took * 0.1;
+            if (took > interp_est_ms) interp_est_ms = took * 0.5 + interp_est_ms * 0.5;
+            interp_est_ms = std::min(interp_est_ms, kTickMs * 0.4);
+            interp_ms_sum += took;
+            ++interp_presents;
+            next_present += slot;
+            const auto after = Clock::now();
+            if (next_present <= after) {
+                next_present += slot * ((after - next_present) / slot + 1);
+            }
+            return true;
+        };
         const auto events = window.pump();
         events_ms = std::chrono::duration<double, std::milli>(Clock::now() - work_start).count();
         save_ms = log_ms = audio_ms = emu_ms = draw_ms = present_ms = 0;
@@ -805,7 +983,28 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             log_ms = since(log_start);
             const auto emu_start = Clock::now();
             try {
-                session.run_frame(std::span(buttons.data(), players));
+                if (interp.empty()) {
+                    session.run_frame(std::span(buttons.data(), players));
+                } else {
+                    // The GBAs run on the job's thread while this one keeps
+                    // presenting, one picture per display refresh.
+                    const auto job_start = Clock::now();
+                    interp_job->start([&] { session.run_frame(std::span(buttons.data(), players)); });
+                    try {
+                        while (!interp_job->done()) {
+                            if (present_when_due()) ++interp_during;
+                        }
+                    } catch (...) {
+                        // The tick still uses the session and the inputs: let it end first.
+                        try {
+                            interp_job->finish();
+                        } catch (...) {
+                        }
+                        throw;
+                    }
+                    interp_job_ms += since(job_start);
+                    interp_job->finish();   // rethrows what the tick threw
+                }
             } catch (...) {
                 log.line("stopped in frame %u", tick);
                 for (unsigned id = 0; id < players; ++id) {
@@ -881,71 +1080,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             save_ms = std::chrono::duration<double, std::milli>(Clock::now() - save_start).count();
         }
 
-        // The canvas is the window's own pixels; each view is scaled into its
-        // place (fs_layout.h), so nothing rescales the picture afterwards.
-        int drawable_w = 0, drawable_h = 0;
-        if (window.drawable_size(&drawable_w, &drawable_h) && drawable_w >= 16 && drawable_h >= 16) {
-            if (drawable_w != canvas_w || drawable_h != canvas_h) {
-                canvas_w = drawable_w;
-                canvas_h = drawable_h;
-                canvas.assign(static_cast<std::size_t>(canvas_w) * canvas_h * 3, 0);
-                layout = local_layout(static_cast<int>(players), canvas_w, canvas_h, view_w, kHeight,
-                                      shown.integer_scale);
-                scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
-                log.line("window %dx%d, each view %dx%d (%.3fx)", canvas_w, canvas_h, layout.view[0].w,
-                         layout.view[0].h, static_cast<double>(layout.view[0].w) / view_w);
-            }
-            window.set_surface_size(canvas_w, canvas_h);
-            const std::size_t stride = static_cast<std::size_t>(canvas_w) * 3;
-            const auto draw_start = Clock::now();
-            for (unsigned id = 0; id < players; ++id) {
-                const ViewRect& view = layout.view[id];
-                if (view.w < 1 || view.h < 1) continue;
-                const std::uint8_t* pixels = nullptr;
-#if defined(FSR_WIDE_VIEW)
-                // The mirror has no picture until its first whole frame.
-                if (id < mirrors.size() && mirrors[id]->width() == static_cast<unsigned>(view_w)) {
-                    pixels = mirrors[id]->pixels();
-                }
-                if (id < mirrors.size() && !pixels) continue;
-                // A 3:2 screen inside the 16:9 view: fixed-colour bands
-                // (fs_wide.h) instead of the mirror's black margins.
-                if (pixels && id < mirrors.size() && wide_bands(session.machine(id).bus)) {
-                    const int side = (view_w - kWidth) / 2;
-                    banded.assign(pixels, pixels + static_cast<std::size_t>(view_w) * kHeight * 3);
-                    for (int y = 0; y < kHeight; ++y) {
-                        std::uint8_t* row = banded.data() + static_cast<std::size_t>(y) * view_w * 3;
-                        for (int x = 0; x < view_w; ++x) {
-                            if (x >= side && x < side + kWidth) continue;
-                            std::memcpy(row + x * 3, kWideBandColour, 3);
-                        }
-                    }
-                    pixels = banded.data();
-                }
-#endif
-                if (!pixels) pixels = session.machine(id).ppu.latched_framebuffer();
-                scaler.blit(pixels, canvas.data() + view.y * stride + static_cast<std::size_t>(view.x) * 3,
-                            stride);
-            }
-            draw_ms = since(draw_start);
-            const auto present_start = Clock::now();
-            window.present(canvas.data());
-            present_ms = since(present_start);
-            const auto presented = Clock::now();
-            if (last_present != Clock::time_point{}) {
-                const double gap = std::chrono::duration<double, std::milli>(presented - last_present).count();
-                ++interval_counts[gap < 12 ? 0 : gap < 15 ? 1 : gap < 18.5 ? 2 : gap < 25 ? 3 : gap < 35 ? 4 : 5];
-                if (gap >= 35) {   // more than two GBA frames between pictures
-                    ++timing.stalls;
-                    ++all_timing.stalls;
-                }
-                interval_sum += gap;
-                interval_sq += gap * gap;
-                ++intervals;
-            }
-            last_present = presented;
-        }
-        if (boot.finish_tick && tick >= boot.finish_tick) {
+        // With interpolation the pictures of a running tick come from
+        // present_when_due, each at the position its own time calls for.
+        const bool finishing = boot.finish_tick && tick >= boot.finish_tick;
+        if (interp.empty() || frozen || finishing) draw_present(finishing);
+        if (finishing) {
             if (const char* dump = std::getenv("FSR_LOCAL_DUMP"); dump && *dump && !canvas.empty()) {
                 write_bmp(dump, canvas, canvas_w, canvas_h);
             }
@@ -976,6 +1115,45 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             if (timing.frames == 600) {
                 report(("frames " + std::to_string(tick - 599) + "-" + std::to_string(tick)).c_str(), timing);
                 timing = {};
+            }
+        }
+        if (!interp.empty() && !frozen) {
+            // Further pictures until the next tick, one per display refresh.
+            while (since(work_start) < kTickMs - 0.3) present_when_due();
+            ++interp_ticks;
+            const double total = since(work_start);
+            if (total > kTickMs + 1.5) {   // the pacer will start a fresh period: time lost
+                ++interp_late;
+                interp_late_ms += total - kTickMs;
+            }
+            if (interp_ticks % 600 == 0) {
+                InterpStats sum;
+                unsigned cuts = 0;
+                for (const auto& view : interp) {
+                    const InterpStats v = view->stats();
+                    sum.checked += v.checked;
+                    sum.agree_x += v.agree_x;
+                    sum.agree_y += v.agree_y;
+                    sum.camera_frames += v.camera_frames;
+                    sum.camera_off += v.camera_off;
+                    sum.too_far += v.too_far;
+                    sum.fresh += v.fresh;
+                    sum.matched += v.matched;
+                    sum.visible += v.visible;
+                    cuts += v.cut;
+                }
+                log.line("interpolation: %.2f pictures per tick, %.2f ms each, %.2f of them while the GBAs ran "
+                         "(%.2f ms); %.2f put off per tick, estimate %.2f ms; %llu ticks lost time (%.0f ms)",
+                         static_cast<double>(interp_presents) / interp_ticks,
+                         interp_presents ? interp_ms_sum / interp_presents : 0.0,
+                         static_cast<double>(interp_during) / interp_ticks, interp_job_ms / interp_ticks,
+                         static_cast<double>(interp_deferrals) / interp_ticks, interp_est_ms,
+                         static_cast<unsigned long long>(interp_late), interp_late_ms);
+                log.line("interpolation: now %u of %u sprites follow an entity, %u views in a cut; entities "
+                         "checked %llu, moved as predicted x %llu y %llu, too far %llu, new %llu; camera vs "
+                         "backgrounds %llu frames, %llu off",
+                         sum.matched, sum.visible, cuts, sum.checked, sum.agree_x, sum.agree_y, sum.too_far,
+                         sum.fresh, sum.camera_frames, sum.camera_off);
             }
         }
         pacer.wait_for_next_frame();

@@ -1500,6 +1500,68 @@ monitor de 144 Hz cada frame de GBA dura 2 o 3 refrescos de forma
 irregular, lo que puede hacer ese parpadeo de 30 Hz más visible que en la
 GBA; es presentación, sin probar a otras frecuencias.
 
+**Interpolación de imágenes (9–10 dic 2026, opcional).** Objetivo: en una
+pantalla de alta frecuencia, imágenes más fluidas que los 59,73 Hz del juego,
+**sin cambiar la velocidad del juego ni lo que hace**. `src/fs_interp.*`, se
+activa con `FSR_INTERP=1`, solo en la vista 3:2 (16:9 no está cubierta);
+`FSR_INTERP_HZ` fija la frecuencia de imágenes; si no, la frecuencia de la
+pantalla 0 (por debajo de 61 Hz: 120). Aún no hay opción en el menú. Cómo
+funciona:
+
+* El tick de las GBA corre en un hilo propio mientras el hilo principal
+  presenta imágenes extra en una rejilla fija a la frecuencia de la pantalla.
+  Cada vista se vuelve a dibujar con una PPU privada a partir de los
+  registros, VRAM, OAM y paleta del frame más reciente, con el scroll de cada
+  fondo normal y cada sprite llevados parte del camino hacia el frame
+  anterior, según el tiempo pasado desde que ese frame estuvo listo. Las vistas
+  se dibujan en paralelo, una por hilo.
+* Los sprites se mueven **por entidad**. Un intento anterior que emparejaba
+  entradas de la OAM entre frames rompía a los personajes y se descartó (9 dic
+  2026). El juego dibuja sus entidades con las rutinas de la ROM `0x08000CFC`,
+  `0x08000E6C` (sombras) y `0x08000EFC` (r0 = siguiente hueco de OAM, r1 =
+  entidad), y `0x08000BDE`, `0x08000BE4` y `0x08000BF0` cierran las listas;
+  estas seis son entradas `[[mod_function_hook]]` de `game.toml` cuyas
+  funciones solo leen memoria y siempre dejan correr la rutina. Una entidad
+  posee los huecos de OAM desde su r0 + 8 hasta el de la llamada siguiente;
+  sus piezas se mueven con su propia posición 16.16 (+0x30, +0x34) menos la
+  cámara (IWRAM `0x03000470`). Los sprites sin entidad (el HUD) no se mueven.
+  Medido el 9 dic 2026, E1: el 98,53 % de los sprites visibles en juego
+  pertenecen a una entidad.
+* La OAM vista en la línea 0 muestra la pasada de dibujo terminada antes de
+  la línea 159 del frame anterior (el juego copia su búfer de sprites en el
+  vblank; medido). Emparejadas así, las entidades comprobadas en las
+  repeticiones se movieron en pantalla como predicen su posición menos la
+  cámara en el 96–98 % de los casos (x) y el 93–98 % (y) (10 dic 2026, 2–4
+  jugadores); el movimiento de la cámara nunca discrepó del del fondo.
+* Las sombras se dibujan un frame sí y otro no (arriba): mostradas 2–3 veces
+  por tick parpadeaban, así que se dibujan a media intensidad (las sombras del
+  frame más reciente y las del anterior, promediadas; solo en sus líneas en
+  modo 0).
+* El tick va primero: una imagen que acabaría más de 0,5 ms después de la
+  hora del tick espera al tick siguiente, pero nunca pasa más de un tick sin
+  imagen. Sin esta última regla, una primera presentación lenta en una ventana
+  real (unos 33 ms) inflaba la estimación y la pantalla quedaba negra
+  (mantenedor, 9 dic 2026).
+
+Comprobado: las repeticiones de las sesiones grabadas por el mantenedor con
+2, 3 y 4 jugadores (3.000 frames cada una, 144 Hz, sin ventana) dan líneas de
+escena idénticas a las grabadas, antes y después de la limpieza del 10 dic
+2026. El mantenedor jugó con 2, 3 y 4 jugadores a 144 Hz (9 dic 2026): imagen
+visible, música a velocidad normal, "todo muy pulido", con algún tirón
+suelto. Sus registros: 6 ticks perdieron tiempo con 2 jugadores (unos 97 ms
+en total), 5 con 3, unos 190 con 4 (unos 570 ms): con cuatro GBA la emulación
+sola ocupa unos 11,4 ms de los 16,7 del tick en este PC, así que cualquier
+pico cuesta un tick. Cada imagen tarda unos 1,3–3,7 ms para todas las vistas
+juntas, según el estado del PC. A/B con cuatro jugadores el 10 dic 2026 (PC
+en su estado lento, igual para las dos versiones): 56,9 ticks por segundo la
+versión limpia frente a 52,6 y 55,5 el prototipo.
+
+Sin comprobar: el audio con medidas (solo el oído del mantenedor), pantallas
+que no sean de 144 Hz, una pantalla que no sea la 0, cambios de sala y otros
+cortes frame a frame, inalámbrico, juego en línea (no conectado), Linux, PCs
+más lentos. Se espera que el tirón ocasional con cuatro jugadores necesite
+emular las GBA en paralelo (un cambio del motor, sin empezar).
+
 **Pendiente:**
 
 * Ninguna ejecución de 2.800 frames escribe la EEPROM, así que la fusión solo
