@@ -33,7 +33,7 @@ zstd                                1.5.7-2                      mingw-w64-zstd-
 (Each name above is followed by ".src.tar.zst" and ".src.tar.zst.sig" in this archive.) Note that mingw-w64-crt-...,
 -headers-... and -winpthreads-... each carry the whole MinGW-w64 repository, hence their size.
 
-The project's own source (Pedestal.exe, FourSwordsRecomp, gba_recompile): https://github.com/Jyhsus/FourSwordsRecomp
+The project's own source (Pedestal.exe, FourSwordsRecomp, gba_recompile): https://github.com/Jyhsus/Pedestal
 
 ESPANOL. Este archivo contiene, para los 19 paquetes binarios de MSYS2 cuyos archivos van en Pedestal-win64.zip (con sus
 versiones, licencias y comprobaciones de integridad en licenses\TOOLS-PACKAGES.txt del ZIP), los 16 paquetes fuente de
@@ -45,4 +45,4 @@ que aplica la receta y el codigo original (un tarball con su .sig/.asc o, para M
 commit nombra el PKGBUILD). Las URL del PKGBUILD son de donde salio cada archivo original; no hacen falta para recompilar,
 porque todo archivo que la receta lista esta dentro del paquete (comprobado el 4 dic 2026: los 75 archivos listados estan, no falta ninguno).
 La tabla de arriba dice que paquete fuente construye cada paquete binario. mingw-w64-crt, -headers y -winpthreads llevan cada
-uno todo el repositorio de MinGW-w64, de ahi su tamano. Codigo propio del proyecto: https://github.com/Jyhsus/FourSwordsRecomp
+uno todo el repositorio de MinGW-w64, de ahi su tamano. Codigo propio del proyecto: https://github.com/Jyhsus/Pedestal

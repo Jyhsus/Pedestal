@@ -1,122 +1,91 @@
-# Pedestal
-
-**Local multiplayer for 2 to 4 players on one PC: *The Legend of Zelda: Four Swords*, natively recompiled.**
-
-*🇪🇸 Leer en español: [README.es.md](README.es.md)*
-
 <p align="center">
-
-## ⬇️ [Download for Windows](https://github.com/Jyhsus/Pedestal/releases/download/v0.0.1-alpha/Pedestal-win64.zip)
-
-`Pedestal-win64.zip` · v0.0.1-alpha (pre-release) · 40.3 MiB · Windows 64-bit
-
-[Release page and notes](https://github.com/Jyhsus/Pedestal/releases/tag/v0.0.1-alpha)
-
+  <img src="assets/brand/pedestal-inciso.svg" alt="Pedestal" width="720">
 </p>
 
-> ⚠️ **Alpha.** Local multiplayer works; everything else is closed or planned (see the table below).
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
+
+**Local multiplayer for 2 to 4 players on one PC: _The Legend of Zelda: Four Swords_, natively recompiled.**
+
+## [⬇️ Download for Windows](https://github.com/Jyhsus/Pedestal/releases)
+
+Windows 64-bit · alpha · you bring your own ROM
+
+> ⚠️ **Alpha.** Local multiplayer works; everything else is closed or planned.
 > You need **your own ROM** of the US cartridge: it is not included and never will be.
 > The program is not code-signed, so Windows may warn you. It has not been tested on a clean PC
 > without development tools, nor with every antivirus, nor with several controllers handled by a
 > person (see [PROGRESS.md](PROGRESS.md)). Expect rough edges.
 
-> **Built on [GBARecomp](https://github.com/mstan/gbarecomp) by Matthew Stan.**
-> This project would not exist without it: GBARecomp provides the ARM7TDMI
-> recompiler, the modeled GBA hardware, the launcher, link-cable netplay and the
-> self-healing runtime. If you like this project, please ⭐ star and support
-> [GBARecomp](https://github.com/mstan/gbarecomp) and its other game ports, and
-> report framework bugs upstream.
+## What works today
 
----
-
-## What can you do today?
-
-| Mode | Status | What it means in this alpha |
+| Mode | Status | In this alpha |
 |---|---|---|
-| **Local play** (2–4 players, one PC) | ✅ **Available** | Split screen, one save file per player or Guest, keyboard and controllers, a pause menu with game volume. The keyboard belongs to one player; every other player needs a controller. |
-| **Single player** (Anniversary style) | 📋 Planned — "Coming Soon" | Two virtual GBAs, you control one Link and the other follows. Closed in the launcher. |
-| **Netplay** (online, 2–4 players) | 🔧 Not available — "Coming Soon" | The engine's netcode exists but the game has not been tested online; closed in the launcher. Progress made online would not be saved yet ([docs/DESIGN.md](docs/DESIGN.md) §10). |
-| **Mods** | 🚧 In development | The page only shows a notice. |
+| **Local play** (2–4 players, one PC) | ✅ Available | Split screen, a save file per player or Guest; the keyboard serves one player and every other player needs a controller; pause menu with volume and motion settings |
+| **Single player** (Anniversary style) | 📋 Planned | Two virtual GBAs, you control one Link and the other follows |
+| **Online play** (2–4 players) | 🔧 Not available | The engine's netcode exists, the game has not been tested online, and online progress would not be saved yet ([DESIGN](docs/DESIGN.md) §10) |
+| **16:9 view** | 🔬 Experimental | Optional wide view with known limits ([DESIGN](docs/DESIGN.md) §11) |
+| **Mods** | 🚧 In development | The page only shows a notice |
 
-## First start, with your own ROM (Windows)
+## Roadmap
 
-1. Download [`Pedestal-win64.zip`](https://github.com/Jyhsus/Pedestal/releases/download/v0.0.1-alpha/Pedestal-win64.zip)
-   (SHA-256 `81958eaab6df0429f1009d15a340cc37cc93213bccdc36648f713517e969900e`) and extract **all of it** into an empty folder where you can write (not "Program Files").
+```mermaid
+flowchart LR
+    M1["M1<br/>Boot to file select"]:::done --> M2["M2<br/>Direct boot into Four Swords"]:::done --> M3["M3<br/>Two GBAs on one cable"]:::part --> L["Local multiplayer<br/>alpha"]:::done
+    L --> M4["M4<br/>Single player"]:::todo --> M5["M5<br/>Online 2 to 4"]:::todo --> M6["M6<br/>Anniversary content research"]:::research
+    classDef done fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef part fill:#f9a825,stroke:#f57f17,color:#000000
+    classDef todo fill:#eceff1,stroke:#78909c,color:#000000
+    classDef research fill:#6a1b9a,stroke:#4a148c,color:#ffffff
+```
+
+🟩 done · 🟨 done in one process, netplay path pending · ⬜ planned · 🟪 research, may be impossible.
+Details and what has not been verified: [PROGRESS.md](PROGRESS.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    ZIP["Download<br/>(no game inside)"] --> APP["Pedestal.exe"]
+    ROM["Your own ROM"] --> APP
+    APP -->|"prepares once, on your PC"| GAME["FourSwordsRecomp.exe<br/>the game"]
+    GAME --> PLAY["2 to 4 players"]
+```
+
+The game's ARM code is translated ahead of time into C++ and compiled into a normal program. The GBA hardware around it (graphics, sound, save chip, link cable) is modeled by [GBARecomp](https://github.com/mstan/gbarecomp).
+
+## First start (Windows)
+
+1. Download `Pedestal-win64.zip` from the [releases page](https://github.com/Jyhsus/Pedestal/releases) (SHA-256 sums are listed there) and extract **all of it** into an empty folder you can write to (not "Program Files").
 2. Open **`Pedestal.exe`**.
-3. Go to **Local play** and press "Choose ROM…": pick your **US ROM of *The Legend of Zelda: A Link to the Past & Four Swords*** (code `AZLE`, an unzipped `.gba`, SHA-1 `a272055abbbf6c26b0cd54c87395d01699589161`; details in [baserom.md](baserom.md)). Your ROM is read in place, never copied or changed.
-4. Press "Prepare the game". **This happens only once:** the game is made on your PC from your ROM. Initial setup took about two minutes on our test PC; the time depends on your PC. It needs 1 GB free while it runs and about 200 MB stay afterwards. When it ends the game opens on "Local play"; later starts are immediate.
-5. Choose 2 to 4 players, each player's save file (or Guest) and controller, and press "Start".
+3. Go to **Local play**, press "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
+4. Press "Prepare the game". **Only once:** it takes a few minutes and 1 GB of free space (about 200 MB stay).
+5. Choose 2 to 4 players, each one's save file and controller, and press "Start".
 
-No GBA BIOS file is needed: a freely licensed replacement is built into the program. The ZIP's `READ-ME-FIRST.txt` explains where your saves are kept and how to back them up.
-
-The ZIP contains **no game**: no ROM, no Nintendo BIOS, no code generated from the game, no pictures or sound from it. It does carry free tools from MSYS2 (GCC, binutils, MinGW-w64 and libraries) that make the game on your PC; their licences are in `licenses/` and the source is in the release's second file, [`Pedestal-fuentes-win64.zip`](https://github.com/Jyhsus/Pedestal/releases/download/v0.0.1-alpha/Pedestal-fuentes-win64.zip) (327.8 MiB, SHA-256 `e52ede86175a6bb6fb4b99f638796859c2768d5eff6d6c16f8e826260f1ab4b1`; not needed to play). `SOURCE-OFFER.txt` explains it.
+No GBA BIOS file is needed (a free replacement is built in; its limits are in [DESIGN](docs/DESIGN.md) §8.2). `READ-ME-FIRST.txt` in the ZIP (English, then Spanish) says where your saves are and how to back them up.
+The ZIP holds **no game** and no Nintendo BIOS; it does carry free MSYS2 tools, with licences in `licenses/`, their source in the release's `Pedestal-sources-win64.zip` and the details in `SOURCE-OFFER.txt`.
+The game made on your PC does contain code compiled from your ROM; how that should be described is still an open question ([PROGRESS](PROGRESS.md), "Distributing the alpha").
 
 ## Guides and documents
 
 | Need | Read |
 |---|---|
-| How a person tests the alpha, step by step | [docs/PLAYTEST.md](docs/PLAYTEST.md) ([Español](docs/PLAYTEST.es.md)) |
-| Design, goals, evidence and the packaging of the alpha | [docs/DESIGN.md](docs/DESIGN.md) ([Español](docs/DESIGN.es.md)) |
-| Milestones, pending work and what is not verified | [PROGRESS.md](PROGRESS.md) ([Español](PROGRESS.es.md)) |
+| Testing the alpha, step by step | [PLAYTEST](docs/PLAYTEST.md) |
+| Design, evidence and packaging | [DESIGN](docs/DESIGN.md) |
+| Milestones, pending and unverified | [PROGRESS](PROGRESS.md) |
 | The expected ROM | [baserom.md](baserom.md) |
-| Local engine patches and their upstream status | [patches/README.md](patches/README.md) ([Español](patches/README.es.md)) |
+| Local engine patches | [patches](patches/README.md) |
 
----
+## About the project
 
-## What is this?
+In 2002 *Four Swords* shipped on the same cartridge as *A Link to the Past* and needed 2–4 players, each with a GBA and a link cable. Pedestal plays it on one PC, and aims for a single-player mode later.
 
-In 2002, *Four Swords* shipped on the same Game Boy Advance cartridge as
-*A Link to the Past*. It needed 2–4 players, each with their own GBA, cartridge
-and a link cable. In 2011 Nintendo released the *Anniversary Edition* for
-DSi/3DS, which added single-player mode and new stages, but it was only
-available for free for a limited time.
-
-FourSwordsRecomp aims to make the original GBA game playable natively on PC:
-
-| Goal | How | Status |
-|---|---|---|
-| **Four Swords only** | Boot straight into Four Swords; *A Link to the Past* is never started | ✅ |
-| **Local multiplayer, 2–4 players** | Several virtual GBAs in one process joined by the emulated cable; split screen | ✅ alpha |
-| **Single player, Anniversary style** | Two virtual GBAs run locally; you control one Link, the other follows; swap with L/R | 📋 planned |
-| **Online multiplayer, 2–4 players** | Every PC runs all virtual GBAs; only controller inputs travel over the network (delay or rollback netcode) | 🔧 framework ready, game untested |
-| **Anniversary Edition content** | Research only: the DSi version is different code; possibly convert stage *data* from the player's own dump | 🔬 may be impossible |
-| **Launcher** | GBARecomp's launcher, redesigned: one window with Home, settings (dark or light, English or Spanish), 4 save files to create, rename and erase (the cartridge's 3, which one player can also play, and a 4th kept in `<save>.file4.sav` for local play), controls, and the Local page with a card per player. The alpha closes single player, netplay and Mods | ✅ local play; the rest closed |
-| **16:9 view** | An optional widescreen view | 🔬 experimental, with known limits ([docs/DESIGN.md](docs/DESIGN.md) §11) |
-
-The detailed reasoning for each goal is in **[docs/DESIGN.md](docs/DESIGN.md)**.
-
-### What "static recompilation" means
-
-The game's ARM machine code is translated **ahead of time** into C++ and
-compiled into a normal executable. The game logic runs as native code instead
-of being emulated instruction by instruction. The hardware around it (graphics,
-sound, timers, save chip, link port) is modeled by GBARecomp's runtime. That
-opens the door to things an emulator can't easily do, such as hooking the
-game's own functions to add a single-player mode.
-
-## What you need
-
-* Your **own dump** of *The Legend of Zelda: A Link to the Past & Four Swords*
-  (**USA**, `AZLE`). SHA-1 and details in [baserom.md](baserom.md).
-
-No GBA BIOS is needed: a freely licensed replacement,
-[Cult-of-GBA/BIOS](https://github.com/Cult-of-GBA/BIOS) (MIT, DenSinH and
-fleroviux; [third_party/cultofgba_bios](third_party/cultofgba_bios/PROVENANCE.md)),
-is built into the program. It is not Nintendo's, and its accuracy limits are
-recorded in [docs/DESIGN.md](docs/DESIGN.md) section 8.2.
-
-**No ROM, Nintendo BIOS, generated code or game assets are included or will ever be
-distributed.** The generated C++ is derived from the ROM, so it is produced on
-your machine and is git-ignored. In the Windows download of the alpha ("option B", Pedestal)
-the game itself is not in the ZIP: it is made on your PC, from your own ROM, after you choose
-that file (checked 3–4 Dec 2026: no ROM bytes found in the ZIP, no generated code or game
-executable in it; [docs/DESIGN.md](docs/DESIGN.md), end of the document). The ZIP does carry
-free tools from MSYS2 (GCC, binutils, MinGW-w64 and their libraries): their licences,
-exact packages and where to get the source are in `licenses/` and `SOURCE-OFFER.txt`.
-The game made on your PC does contain code compiled from your ROM; how that should be
-described is still an open question recorded in [PROGRESS.md](PROGRESS.md) ("Distributing the alpha").
+> **Built on [GBARecomp](https://github.com/mstan/gbarecomp) by Matthew Stan.** This project would not exist without it.
+> Please ⭐ star and support it, and report framework bugs upstream.
 
 ## Building from source (Windows)
+
+<details>
+<summary>🛠️ Building from source (Windows)</summary>
 
 Only needed if you want to build the game yourself instead of using the download above.
 
@@ -144,6 +113,9 @@ git -C gbarecomp apply ../patches/gbarecomp/0005-ppu-wide-candidate-init.patch
 git -C gbarecomp apply ../patches/gbarecomp/0006-ppu-wide-bg-tile-rows.patch
 git -C gbarecomp apply ../patches/gbarecomp/0007-host-window-host-ui.patch
 git -C gbarecomp apply ../patches/gbarecomp/0008-runtime-builtin-bios.patch
+git -C gbarecomp apply ../patches/gbarecomp/0009-session-lazy-local-devices.patch
+git -C gbarecomp apply ../patches/gbarecomp/0010-session-light-device-catch-up.patch
+git -C gbarecomp apply ../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch
 # Local launcher patches
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
@@ -182,24 +154,7 @@ On Linux/macOS apply the same patches, then use `tools/regen_bios.sh`,
 [getting-started guide](https://github.com/mstan/gbarecomp/blob/main/docs/GETTING_STARTED.md)
 covers toolchain problems. The alpha itself is Windows-only; a Linux build has not been tried.
 
-## Milestones
-
-Details, pending work and what has not been verified: [PROGRESS.md](PROGRESS.md).
-
-| Milestone | Status |
-|---|---|
-| ROM, BIOS and save type identified; `game.toml` written | ✅ |
-| M1 — native build boots through the BIOS and the Nintendo/Capcom logos to the file-select screen | ✅ (headless Linux, 22 Oct 2026) |
-| M2 — direct boot into Four Swords: picking a save file skips "CHOOSE A GAME" and starts the Four Swords intro (`FSR_STOCK_MENU=1` restores the stock screen) | ✅ (Windows, 22 Oct 2026; the one-GBA lobby stays stable for 40,000 frames; launcher toggle pending) |
-| M3 — two consoles linked locally through the emulated cable | ✅ in one process; the netplay path (two processes) is pending |
-| Local multiplayer, 2–4 players | ✅ alpha, published as v0.0.1-alpha |
-| M4 — Anniversary-style single player | 📋 |
-| M5 — online 2 players, then 3–4 | 📋 |
-| M6 — Anniversary content research (go / no-go) | 🔬 may be impossible |
-
-How many functions the translation produces is recorded with differing figures in
-[PROGRESS.md](PROGRESS.md) ("Discrepancies kept"); the count of 1,537 that this page used to
-show is one of them and is no longer stated here.
+</details>
 
 ## Repository layout
 
@@ -212,6 +167,7 @@ show is one of them and is no longer stated here.
 | `tools/` | `regen.ps1` / `regen.sh` — regenerate C++ from your ROM; `package_pedestal.sh` — assembles the download |
 | `packaging/` | Texts that ship with the download (read-me files, source offer, download page) |
 | `patches/` | Local GBARecomp and launcher patches waiting for upstream (see its README) |
+| `assets/brand/` | Provisional logo |
 | `tests/` | Host-side tests (`ctest --test-dir build -R "^fs_"`: saves, split-screen layout, local settings, controllers) and input scripts for 2-4 linked GBAs |
 | `symbols/` | Function/data names discovered during reverse engineering |
 | `generated/` | Local generated C++ (git-ignored) |

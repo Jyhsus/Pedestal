@@ -10,7 +10,7 @@ commits and tags: ask Git. Last reviewed: 1 Dec 2026.
 
 | Milestone | Status | Details |
 |---|---|---|
-| M1 — boot to file select | ✅ | DESIGN §1 |
+| M1 — boot to file select | ✅ (headless Linux, 22 Oct 2026) | DESIGN §1 |
 | M2 — direct boot into Four Swords, stable one-GBA lobby (frame 40000) | ✅ launcher toggle pending (`FSR_STOCK_MENU=1` shows the stock screen) | DESIGN §2 |
 | Before M3, DESIGN §8 in order: 8.1 saves in 3 slots | ✅ (save model, `--slot`, launcher file screen, quit back to the launcher) | DESIGN §8.1 |
 | 8.2 no BIOS needed by the player | ✅ in the default build, with a free replacement BIOS; accepted by the maintainer (30 Nov 2026); sound, a finished stage and saving pending | DESIGN §8.2 |
@@ -94,6 +94,8 @@ and recovering the save (1–3) remain alpha tests.
 - Small independent task, not started: recommend limiting build parallelism in the build instructions. On 27 Nov 2026 a fresh build with the default parallelism ran out of memory on the development machine (32 GB of RAM); resumed with `--parallel 6`, it completed (DESIGN §10).
 
 - **Option B, `cand3` (13 Dec 2026, local in `local/limpia/protoB/cand3/`, not published):** built from a clean clone of `0a38c3a` with only the published engine patches (no 0004, no iris, no emblem); 11 of 11 `fs_` tests. `tools/package_pedestal.sh` lacked `fs_interp` and failed to link; fixed (not committed). `Pedestal-win64.zip` SHA-256 `7a5691d57307000673dad9e25543b8e03662fde6732429e05d0165ac8854e142`, `Pedestal-fuentes-win64.zip` `c45e9d2e15d5e1c1774177420784d429b946dab265357f7e009f36ae3ae4fd8f` (same 16 source packages as `cand2`). The packaging smoke test compiled; no ROM, save or generated code in the ZIP's file list. **Maintainer's test (13 Dec 2026):** "va bien"; what was tried was not detailed. **Do not publish `cand3/Pedestal-win64.zip`:** it was rewritten at 21:28, after that test (how is not known), and now holds the prepared game (code made from the ROM), `rom.cfg` and logs. A clean one was built the same way in `local/limpia/protoB/cand3-limpio/` (SHA-256 `80d90c22373292ed77b8bedf6895297fc31142c1a2c8fd6bcdd3d79b85417d72`; its file list has none of those; **not itself tested**), and `DOWNLOAD.md` / `DESCARGA.es.md` carry its hash and the sources archive's. **Not checked:** a clean PC, two instances, a damaged executable, cancel; the byte scan for ROM data was not repeated.
+
+- **0.0.2 restructure (13 Dec 2026, maintainer's request; not published):** English is the primary language. In the Windows package `herramientas/`, `datos/`, `previo/` are now `tools/`, `data/`, `prebuilt/`; `enlace.txt`, `preparado.txt`, `preparar*.log`, `preparar.lock` are `link.txt`, `prepared.txt`, `prepare*.log`, `prepare.lock`; the sources archive is `Pedestal-sources-win64.zip`. Older entries keep the names they were written with. One `READ-ME-FIRST.txt` and one `DOWNLOAD.md`, English then Spanish. A provisional logo drawn for the project is in `assets/brand/`, so the icon block noted earlier is now active. 11 of 11 `fs_` tests; the package's smoke test compiled. **Not tested:** preparing the game with the new names; the ROM byte scan of the ZIP was not repeated.
 
 ## Known problems
 

@@ -11,10 +11,10 @@ libstdc++-6.dll                 GCC Runtime Library Exception      libgcc_s-libs
 libwinpthread-1.dll             winpthreads (MinGW-w64)            libwinpthread-COPYING.txt
 assets\fonts\*, assets\img\*    see ASSETS-ATTRIBUTION.txt
 
-Tools that make the game (folder herramientas\, only in the option B package)
+Tools that make the game (folder tools\, only in the option B package)
 --------------------------------------------------------------------------------
-herramientas\gba_recompile.exe  the ROM translator of this project (PolyForm Noncommercial 1.0.0)
-herramientas\mingw64\...        a trimmed GCC 16.2.0 / binutils 2.47 / MinGW-w64 14.0.0 and the DLLs they
+tools\gba_recompile.exe  the ROM translator of this project (PolyForm Noncommercial 1.0.0)
+tools\mingw64\...        a trimmed GCC 16.2.0 / binutils 2.47 / MinGW-w64 14.0.0 and the DLLs they
                                 import (GMP, MPFR, MPC, ISL, zstd, zlib, libiconv, libintl), plus ninja 1.13.2.
                                 All are unmodified files of MSYS2's MinGW64 packages.
   - licenses\TOOLS-PACKAGES.txt  every package: exact name, version, licence as MSYS2 records it,
@@ -23,7 +23,7 @@ herramientas\mingw64\...        a trimmed GCC 16.2.0 / binutils 2.47 / MinGW-w64
   - licenses\tools-extra\       texts MSYS2 does not ship (GMP, MPFR, MPC, ISL) and a note on
                                 default-manifest.o (public domain, no text).
   - SOURCE-OFFER.txt            where the corresponding source, patches and build recipes are
-                                (published in the same release: Pedestal-fuentes-win64.zip).
+                                (published in the same release: Pedestal-sources-win64.zip).
 
 Compiled into FourSwordsRecomp.exe
 ----------------------------------

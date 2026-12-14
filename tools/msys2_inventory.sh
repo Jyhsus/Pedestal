@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # msys2_inventory.sh <package-folder> <inventory.txt> <sources-list.txt>
 #
-# For every file of the package that comes from MSYS2 (the trimmed MinGW in herramientas/mingw64 and the runtime
+# For every file of the package that comes from MSYS2 (the trimmed MinGW in tools/mingw64 and the runtime
 # DLLs next to Pedestal.exe) asks pacman which package owns it and writes:
 #   inventory.txt     package, version, licence (SPDX as pacman records it), pacman's own integrity check
 #                     (0 altered files = every installed file is byte for byte what the package holds), the files
@@ -29,8 +29,8 @@ add() {  # add <path-inside-/mingw64> <shown name>
 }
 
 while IFS= read -r f; do
-    add "${f#"$PKG"/herramientas/mingw64/}" "herramientas/mingw64/${f#"$PKG"/herramientas/mingw64/}"
-done < <(find "$PKG/herramientas/mingw64" -type f | sort)
+    add "${f#"$PKG"/tools/mingw64/}" "tools/mingw64/${f#"$PKG"/tools/mingw64/}"
+done < <(find "$PKG/tools/mingw64" -type f | sort)
 for d in SDL2.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do add "bin/$d" "$d"; done
 
 : > "$LIST"

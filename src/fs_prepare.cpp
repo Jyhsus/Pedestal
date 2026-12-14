@@ -262,8 +262,8 @@ std::string ninja_text(const std::string& gxx, const std::vector<std::string>& g
     t += "cxx = " + gxx + "\n";
     t += "defs = -DGBARECOMP_ENABLE_MODS=1 -DGBARECOMP_HAVE_BIOS_RECOMP=1 -DGBARECOMP_HAVE_SDL2 "
          "-DGBARECOMP_RUNTIME_UI=1\n";
-    t += "inc = -Iprevio/gbarecomp/src/armv4t "
-         "-Iprevio/gbarecomp/external/arm-recomp-core/profiles/armv4t_gba\n";
+    t += "inc = -Iprebuilt/gbarecomp/src/armv4t "
+         "-Iprebuilt/gbarecomp/external/arm-recomp-core/profiles/armv4t_gba\n";
     t += "rule cxx_o3\n  command = $cxx $defs $inc -O3 -DNDEBUG -std=gnu++20 -o $out -c $in\n"
          "  description = compile $in\n";
     t += "rule cxx_o1\n  command = $cxx $defs $inc -O3 -DNDEBUG -std=gnu++20 -O1 -g0 -o $out -c $in\n"
@@ -286,11 +286,11 @@ std::string ninja_text(const std::string& gxx, const std::vector<std::string>& g
         else if (base.find("symbol_map") != std::string::npos) symbol_map.push_back(obj);
     }
     std::vector<std::string> all;
-    for (const std::string& h : link.head) all.push_back("previo/obj/" + h + ".obj");
+    for (const std::string& h : link.head) all.push_back("prebuilt/obj/" + h + ".obj");
     all.insert(all.end(), dispatch.begin(), dispatch.end());
     all.insert(all.end(), recompiled.begin(), recompiled.end());
     all.insert(all.end(), symbol_map.begin(), symbol_map.end());
-    for (const std::string& h : link.tail) all.push_back("previo/obj/" + h + ".obj");
+    for (const std::string& h : link.tail) all.push_back("prebuilt/obj/" + h + ".obj");
     std::string joined;
     for (const std::string& o : all) joined += (joined.empty() ? "" : " ") + o;
     t += "build " + output + ": link " + joined + "\n  objs = " + joined + "\n  libs = " + link.libs + "\n";
@@ -411,7 +411,7 @@ bool Job::run_tool(const std::wstring& exe, const std::wstring& arguments, const
                    const std::function<void(const std::string&)>& on_line) {
 #if defined(_WIN32)
     // The tool's own DLLs live next to it; only this child sees them.
-    const std::wstring tools = (req_.root / L"herramientas" / L"mingw64" / L"bin").wstring();
+    const std::wstring tools = (req_.root / L"tools" / L"mingw64" / L"bin").wstring();
     wchar_t sysroot[MAX_PATH] = {};
     GetEnvironmentVariableW(L"SystemRoot", sysroot, MAX_PATH);
     const std::wstring path = tools + L";" + sysroot + L"\\system32;" + sysroot;
@@ -573,10 +573,10 @@ void Job::run() {
         fail(Stage::Check, space);
         return;
     }
-    const fs::path recompile = root / "herramientas" / "gba_recompile.exe";
-    const fs::path gxx = root / "herramientas" / "mingw64" / "bin" / "g++.exe";
-    const fs::path ninja = root / "herramientas" / "mingw64" / "bin" / "ninja.exe";
-    for (const fs::path& need : {recompile, gxx, ninja, root / "datos" / "game.toml", root / kManifestName}) {
+    const fs::path recompile = root / "tools" / "gba_recompile.exe";
+    const fs::path gxx = root / "tools" / "mingw64" / "bin" / "g++.exe";
+    const fs::path ninja = root / "tools" / "mingw64" / "bin" / "ninja.exe";
+    for (const fs::path& need : {recompile, gxx, ninja, root / "data" / "game.toml", root / kManifestName}) {
         if (!fs::is_regular_file(need, ec)) {
             fail(Stage::Check, "The package is incomplete: " + need.string() + " is missing.");
             return;
@@ -616,20 +616,20 @@ void Job::run() {
         set(Stage::Translate);
         fs::remove_all(generated, ec);
         fs::create_directories(generated, ec);
-        std::wstring args = L"--rom " + quoted(req_.rom.wstring()) + L" --config datos\\game.toml";
+        std::wstring args = L"--rom " + quoted(req_.rom.wstring()) + L" --config data\\game.toml";
         for (const char* n : {"AZLE_symbols.toml", "AZLE_data_pointers.toml"}) {
-            if (fs::is_regular_file(root / "datos" / "symbols" / n, ec)) {
-                args += L" --config " + quoted(widen(std::string("datos\\symbols\\") + n));
+            if (fs::is_regular_file(root / "data" / "symbols" / n, ec)) {
+                args += L" --config " + quoted(widen(std::string("data\\symbols\\") + n));
             }
         }
-        if (fs::is_regular_file(root / "datos" / "symbols" / "imported_symbols.tsv", ec)) {
-            args += L" --symbols datos\\symbols\\imported_symbols.tsv";
+        if (fs::is_regular_file(root / "data" / "symbols" / "imported_symbols.tsv", ec)) {
+            args += L" --symbols data\\symbols\\imported_symbols.tsv";
         }
         args += L" --out generated --max-functions 65536";
         log("== translate the ROM");
         int code = -1;
         std::string tail;
-        if (!run_tool(recompile.wstring(), args, root / "preparar-traducir.log", &code, &tail, nullptr)) {
+        if (!run_tool(recompile.wstring(), args, root / "prepare-translate.log", &code, &tail, nullptr)) {
             fail(Stage::Translate, "The ROM translator could not be started.");
             return;
         }
@@ -671,7 +671,7 @@ void Job::run() {
         int code = -1;
         std::string tail;
         const std::wstring args = L"-f build.ninja -j " + std::to_wstring(jobs) + L" shards";
-        if (!run_tool(ninja.wstring(), args, root / "preparar-compilar.log", &code, &tail,
+        if (!run_tool(ninja.wstring(), args, root / "prepare-compile.log", &code, &tail,
                       [this](const std::string& l) { on_compile_line(l); })) {
             fail(Stage::Compile, "The build tool could not be started.");
             return;
@@ -693,7 +693,7 @@ void Job::run() {
         int code = -1;
         std::string tail;
         const std::wstring args = L"-f build.ninja " + widen(kPartialName);
-        if (!run_tool(ninja.wstring(), args, root / "preparar-enlazar.log", &code, &tail, nullptr)) {
+        if (!run_tool(ninja.wstring(), args, root / "prepare-link.log", &code, &tail, nullptr)) {
             fail(Stage::Link, "The build tool could not be started.");
             return;
         }

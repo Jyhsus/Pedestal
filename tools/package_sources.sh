@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # package_sources.sh <sources-folder> <Pedestal-folder> <out-dir>
 #
-# Builds Pedestal-fuentes-win64.zip: the MSYS2 source packages (fetched and signature-checked by
+# Builds Pedestal-sources-win64.zip: the MSYS2 source packages (fetched and signature-checked by
 # tools/fetch_msys2_sources.sh), their SHA256SUMS.txt / SIGNATURES.txt, SOURCES-README.txt and a copy of the package
 # inventory (licenses/TOOLS-PACKAGES.txt) of the Pedestal folder they belong to. Published in the same release as
 # Pedestal-win64.zip, never inside it. Refuses to run if the source folder does not hold exactly the packages the
@@ -20,13 +20,13 @@ done
 have=$(cd "$SRC" && ls ./*.src.tar.zst | sed 's#^\./##' | sort)
 [ "$have" = "$want" ] || { echo "package_sources: the folder and the inventory name different packages" >&2; diff <(echo "$want") <(echo "$have") >&2 || true; exit 1; }
 (cd "$SRC" && sha256sum -c SHA256SUMS.txt > /dev/null) || { echo "package_sources: SHA256SUMS.txt does not match" >&2; exit 1; }
-D=$OUT/Pedestal-fuentes
-rm -rf "$D" "$OUT/Pedestal-fuentes-win64.zip"
+D=$OUT/Pedestal-sources
+rm -rf "$D" "$OUT/Pedestal-sources-win64.zip"
 mkdir -p "$D"
 cp "$SRC"/*.src.tar.zst "$SRC"/*.sig "$SRC/SHA256SUMS.txt" "$SRC/SIGNATURES.txt" "$D/"
 cp "$HERE/packaging/pedestal/SOURCES-README.txt" "$D/"
 cp "$inv" "$D/TOOLS-PACKAGES.txt"
 cd "$OUT"
-/c/Windows/System32/tar.exe -a -cf Pedestal-fuentes-win64.zip Pedestal-fuentes
-echo "package_sources: $(echo "$want" | wc -l) source packages, $(du -sh Pedestal-fuentes-win64.zip | cut -f1)"
-sha256sum Pedestal-fuentes-win64.zip
+/c/Windows/System32/tar.exe -a -cf Pedestal-sources-win64.zip Pedestal-sources
+echo "package_sources: $(echo "$want" | wc -l) source packages, $(du -sh Pedestal-sources-win64.zip | cut -f1)"
+sha256sum Pedestal-sources-win64.zip

@@ -3185,3 +3185,5 @@ session with two guests from the prepared game: both players in mode 9 (the link
 the first 600 frames (dummy audio, no controller, keyboard for player 1). Controls page viewed (keyboard layout, assignment
 list); Mods shows the "Mods in development" notice (as designed). An earlier capture of Controls was wrong (the Mods
 notice was covering it) and was repeated. Not repeated on `cand2`: two instances, damaged executable, cancel, a clean PC.
+
+**Renamed in 0.0.2 (13 Dec 2026).** The package folders and files named above are now in English (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, one `READ-ME-FIRST.txt` and one `DOWNLOAD.md`); the full list is in PROGRESS. The earlier text keeps the old names as records.

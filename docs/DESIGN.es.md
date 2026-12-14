@@ -3418,3 +3418,5 @@ de dos jugadores con dos invitados desde el juego preparado: los dos en modo 9 (
 0 bloqueos en los primeros 600 (audio ficticio, sin mando, teclado para el jugador 1). Página Controles vista (teclado y lista
 de asignaciones); Mods muestra el aviso «Mods en desarrollo» (según el diseño). Una captura anterior de Controles era errónea
 (el aviso de Mods la tapaba) y se repitió. No repetido en `cand2`: dos instancias, ejecutable dañado, cancelar, un PC limpio.
+
+**Renombrado en 0.0.2 (13 dic 2026).** Las carpetas y archivos del paquete nombrados arriba están ahora en inglés (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, un solo `READ-ME-FIRST.txt` y un solo `DOWNLOAD.md`); la lista completa está en PROGRESS. El texto anterior conserva los nombres antiguos como registro.

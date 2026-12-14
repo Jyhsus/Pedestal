@@ -10,7 +10,7 @@ commits y tags: consulta Git. Última revisión: 1 dic 2026.
 
 | Hito | Estado | Detalle |
 |---|---|---|
-| M1 — arranque hasta la selección de archivo | ✅ | DESIGN §1 |
+| M1 — arranque hasta la selección de archivo | ✅ (Linux sin ventana, 22 oct 2026) | DESIGN §1 |
 | M2 — arranque directo en Four Swords, lobby estable con una GBA (fotograma 40000) | ✅ falta la opción en el launcher (`FSR_STOCK_MENU=1` muestra la pantalla original) | DESIGN §2 |
 | Antes de M3, DESIGN §8 en orden: 8.1 guardado en 3 ranuras | ✅ (modelo de guardado, `--slot`, pantalla de archivos del launcher, salir al launcher) | DESIGN §8.1 |
 | 8.2 el jugador no necesita BIOS | ✅ en la compilación por defecto, con una BIOS de sustitución libre; aceptado por el responsable (30 nov 2026); faltan el sonido, terminar una fase y el guardado | DESIGN §8.2 |
@@ -93,6 +93,8 @@ una fase y recuperar el guardado (1–3) siguen como pruebas de la alfa.
 - Tarea pequeña independiente, sin empezar: recomendar en las instrucciones de compilación que se limite el paralelismo. El 27 nov 2026 una compilación desde cero con el paralelismo por defecto agotó la memoria en la máquina de desarrollo (32 GB de RAM); reanudada con `--parallel 6`, terminó (DESIGN §10).
 
 - **Opción B, `cand3` (13 dic 2026, local en `local/limpia/protoB/cand3/`, sin publicar):** compilado desde un clon limpio de `0a38c3a` solo con los parches de motor publicados (sin 0004, sin iris, sin emblema); 11 de 11 tests `fs_`. A `tools/package_pedestal.sh` le faltaba `fs_interp` y no enlazaba; corregido (sin commit). `Pedestal-win64.zip` SHA-256 `7a5691d57307000673dad9e25543b8e03662fde6732429e05d0165ac8854e142`, `Pedestal-fuentes-win64.zip` `c45e9d2e15d5e1c1774177420784d429b946dab265357f7e009f36ae3ae4fd8f` (los mismos 16 paquetes fuente que `cand2`). La prueba mínima del empaquetado compiló; en la lista de archivos del ZIP no hay ROM, partidas ni código generado. **Prueba del responsable (13 dic 2026):** «va bien»; no detalló qué probó. **No publicar `cand3/Pedestal-win64.zip`:** se reescribió a las 21:28, después de esa prueba (no se sabe cómo), y ahora contiene el juego preparado (código generado de la ROM), `rom.cfg` y registros. Se armó uno limpio igual en `local/limpia/protoB/cand3-limpio/` (SHA-256 `80d90c22373292ed77b8bedf6895297fc31142c1a2c8fd6bcdd3d79b85417d72`; en su lista de archivos no hay nada de eso; **este en sí no se ha probado**), y `DOWNLOAD.md` / `DESCARGA.es.md` llevan su hash y el del archivo de fuentes. **Sin comprobar:** un PC limpio, dos instancias, un ejecutable dañado, cancelar; no se repitió el escaneo de bytes de la ROM.
+
+- **Reestructuración 0.0.2 (13 dic 2026, petición del responsable; sin publicar):** el inglés es el idioma principal. En el paquete de Windows, `herramientas/`, `datos/`, `previo/` pasan a `tools/`, `data/`, `prebuilt/`; `enlace.txt`, `preparado.txt`, `preparar*.log`, `preparar.lock` a `link.txt`, `prepared.txt`, `prepare*.log`, `prepare.lock`; el archivo de fuentes es `Pedestal-sources-win64.zip`. Las entradas anteriores conservan los nombres con que se escribieron. Un solo `READ-ME-FIRST.txt` y un solo `DOWNLOAD.md`, en inglés y luego en español. Un logo provisional dibujado para el proyecto está en `assets/brand/`, así que el bloque del icono mencionado antes ya está activo. 11 de 11 tests `fs_`; la prueba mínima del empaquetado compiló. **Sin probar:** preparar el juego con los nombres nuevos; no se repitió el escaneo de bytes de la ROM en el ZIP.
 
 ## Problemas conocidos
 

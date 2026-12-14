@@ -25,7 +25,7 @@ int main() {
 
     const fs::path dir = fs::temp_directory_path() / "fs_prepare_test dir";
     fs::remove_all(dir);
-    fs::create_directories(dir / "previo");
+    fs::create_directories(dir / "prebuilt");
 
     // Marker: only a complete, matching one counts.
     std::string why;
@@ -72,9 +72,9 @@ int main() {
         {"recompiled_0001.cpp", "dispatch_table.cpp", "other.cpp"}, link, "out.exe");
     CHECK(text.find("build obj/recompiled_0001.obj: cxx_o1 generated/recompiled_0001.cpp") != std::string::npos);
     CHECK(text.find("build obj/other.obj: cxx_o3 generated/other.cpp") != std::string::npos);
-    CHECK(text.find("build out.exe: link previo/obj/fs_boot.obj previo/obj/fs_save.obj obj/dispatch_table.obj "
+    CHECK(text.find("build out.exe: link prebuilt/obj/fs_boot.obj prebuilt/obj/fs_save.obj obj/dispatch_table.obj "
                     "obj/recompiled_0001.obj") != std::string::npos);
-    CHECK(text.find("previo/obj/main.obj previo/obj/fs_full_build.obj") != std::string::npos);
+    CHECK(text.find("prebuilt/obj/main.obj prebuilt/obj/fs_full_build.obj") != std::string::npos);
     CHECK(text.find("cxx = C:/a b/g++.exe") != std::string::npos);
 
     CHECK(free_space_problem(dir, 1).empty());

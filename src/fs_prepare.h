@@ -31,10 +31,10 @@ bool launcher_only();
 
 constexpr const char* kProgramName = "FourSwordsRecomp.exe";
 constexpr const char* kPartialName = "FourSwordsRecomp.exe.parcial";
-constexpr const char* kMarkerName = "preparado.txt";
-constexpr const char* kLogName = "preparar.log";
-constexpr const char* kLockName = "preparar.lock";
-constexpr const char* kManifestName = "previo/enlace.txt";
+constexpr const char* kMarkerName = "prepared.txt";
+constexpr const char* kLogName = "prepare.log";
+constexpr const char* kLockName = "prepare.lock";
+constexpr const char* kManifestName = "prebuilt/link.txt";
 // Free space the folder needs while preparing (the measured peak is about 800 MB).
 constexpr std::uint64_t kNeededBytes = 1000ull * 1024 * 1024;
 
@@ -58,7 +58,7 @@ bool write_marker(const std::filesystem::path& root, const Stamp& stamp, std::st
 // is there to catch damage, not tampering). "" when the file cannot be read.
 std::string file_digest(const std::filesystem::path& file);
 
-// True when another preparation holds the folder's lock (preparar.lock, kept open
+// True when another preparation holds the folder's lock (prepare.lock, kept open
 // by a running Job and removed by the system when that process ends, however it ends).
 bool busy(const std::filesystem::path& root);
 
@@ -67,7 +67,7 @@ bool busy(const std::filesystem::path& root);
 // "[12/34] compile generated/x.cpp" -> done 12, total 34.
 bool parse_ninja_status(const std::string& line, int* done, int* total);
 
-// previo/enlace.txt, written when the package is made:
+// prebuilt/link.txt, written when the package is made:
 //   head=<objects before the generated ones, no folder, no extension>
 //   tail=<objects after them>
 //   libs=<the libraries, as the link line takes them>
