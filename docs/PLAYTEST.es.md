@@ -28,7 +28,7 @@ ya se ha comprobado sin personas, y lo que no, está en
    `saves\four_swords_usa.antes-de-la-prueba.sav`. Si existe
    `saves\four_swords_usa.file4.sav` (la 4.ª partida), cópialo también.
 3. Si quieres, crea en la pantalla de partidas un archivo nuevo solo para la
-   prueba ("New file"; en la alfa de multijugador local: **Multijugador local** → **Partidas**). Hay 4 archivos; cada archivo lo juega como mucho una
+   prueba ("New file"; en la alfa de multijugador local: **Jugar** → **Partidas**; en la descarga 0.0.2, **Multijugador local**). Hay 4 archivos; cada archivo lo juega como mucho una
    persona y el resto entra como invitado (Guest), que nunca se guarda.
 
 Si algo sale mal con el guardado, vuelve a poner la copia en su sitio con el
@@ -43,8 +43,8 @@ juego cerrado.
   ventana y cambiar su tamaño.
 - Una sola ventana (desde el 14 dic 2026): *Modo de pantalla*, en Ajustes, se aplica al momento a los menús y al
   juego; F11 o Alt+Intro hacen lo mismo.
-- Para cerrar: Esc (o B) en la primera página, o *Salir de Pedestal* en el menú de pausa; ambos preguntan antes.
-- En Inicio del launcher, la tarjeta **Local play** (Multijugador local; se
+- Para cerrar: Esc (o B) en el menú principal (o *Salir* allí), o *Salir de Pedestal* en el menú de pausa; ambos preguntan antes.
+- En el menú del launcher, **Jugar** (se
   conservan la escala y la vista de la última vez; quién juega se elige cada vez
   que se abre el programa. **Los archivos no se recuerdan entre ejecuciones:** la
   primera vez que se abre la página, el jugador N recibe el N-ésimo archivo en
@@ -124,7 +124,7 @@ Terminad una fase entera, con su jefe. Anota qué fase y cuánto se tardó.
    de pausa, que detiene a todos los jugadores; en su categoría **Partida**,
    **Volver al launcher** pide confirmación, con Cancelar seleccionado. Cerrar la
    ventana también termina la sesión y guarda.
-2. Vuelve a abrir el juego. En la pantalla de partidas (**Multijugador local** → **Partidas**), comprueba que cada
+2. Vuelve a abrir el juego. En la pantalla de partidas (**Jugar** → **Partidas**), comprueba que cada
    archivo usado conserva su progreso y que los demás archivos siguen igual.
 
 Es la prueba más importante del guardado: en las pruebas automáticas el

@@ -24,7 +24,11 @@
 #include "fs_activity.h"
 #include "fs_controls.h"
 #include "fs_gl_notice.h"
+#include "fs_backdrop.h"
+#include "fs_logo_data.h"
+#include "launcher_platform.h"
 #include "fs_link_sprites.h"
+#include "fs_menu.h"
 #include "fs_modes.h"
 #include "fs_prepare.h"
 #include "fs_motion.h"
@@ -51,7 +55,6 @@ constexpr float kControlWidth = 290.0f;
 enum class Section { Home, Local, Files, Controls, GameFiles, OriginalFiles, Prepare };
 enum class Tab { Play, Settings, Controls, GameFiles, Mods };
 enum class Confirm { None, SkipLauncher, RestoreDefaults, Quit };
-enum class Icon { Four, Nine };
 
 constexpr LngColor rgb(int r, int g, int b, float a = 1.0f) {
     return LngColor{r / 255.0f, g / 255.0f, b / 255.0f, a};
@@ -64,29 +67,24 @@ LngColor blend(const LngColor& a, const LngColor& b, float t) {
                     a.a + (b.a - a.a) * t};
 }
 
-// The focused card of the mock-up: the same lavender in both themes.
-constexpr LngColor kCardFill = rgb(188, 170, 238);
-constexpr LngColor kCardText = rgb(35, 27, 58);
-constexpr LngColor kCardEdgeDark = rgb(218, 206, 255);
-constexpr LngColor kCardEdgeLight = rgb(98, 70, 182);
 
 void palette(ui::Theme theme, LauncherTheme& t) {
     const bool light = theme == ui::Theme::Light;
-    t.background      = light ? rgb(244, 243, 250) : rgb(27, 27, 45);
+    t.background      = light ? rgb(188, 185, 210) : rgb(27, 27, 45);
     t.background2     = t.background;
-    t.panel           = light ? rgb(255, 255, 255) : rgb(47, 48, 72);
-    t.panel_hovered   = light ? rgb(238, 235, 250) : rgb(58, 59, 88);
-    t.control         = light ? rgb(232, 229, 246) : rgb(68, 70, 100);
-    t.control_hovered = light ? rgb(219, 213, 242) : rgb(84, 86, 120);
-    t.border          = light ? rgb(212, 208, 232) : rgb(66, 67, 94);
+    t.panel           = light ? rgb(226, 224, 240) : rgb(47, 48, 72);
+    t.panel_hovered   = light ? rgb(214, 210, 234) : rgb(58, 59, 88);
+    t.control         = light ? rgb(208, 204, 232) : rgb(68, 70, 100);
+    t.control_hovered = light ? rgb(193, 186, 224) : rgb(84, 86, 120);
+    t.border          = light ? rgb(158, 152, 192) : rgb(66, 67, 94);
     t.accent          = light ? rgb(106, 78, 190) : rgb(188, 170, 238);
     t.accent_dim      = light ? rgb(84, 58, 160) : rgb(143, 123, 200);
     t.accent_text     = light ? rgb(255, 255, 255) : rgb(35, 27, 58);
     t.accent2         = light ? rgb(94, 66, 176) : rgb(188, 170, 238);
     t.text            = light ? rgb(31, 26, 52) : rgb(244, 243, 255);
-    t.text_muted      = light ? rgb(85, 80, 112) : rgb(196, 194, 218);
-    t.good            = light ? rgb(23, 115, 74) : rgb(127, 224, 176);
-    t.warn            = light ? rgb(140, 85, 0) : rgb(242, 192, 96);
+    t.text_muted      = light ? rgb(58, 53, 86) : rgb(196, 194, 218);
+    t.good            = light ? rgb(12, 90, 56) : rgb(127, 224, 176);
+    t.warn            = light ? rgb(108, 60, 0) : rgb(242, 192, 96);
     t.focus_ring      = light ? rgb(112, 82, 205) : rgb(214, 201, 255);
     t.scanline        = rgb(0, 0, 0, 0.0f);
     t.scanlines       = 0;
@@ -103,6 +101,8 @@ std::string asset_path(const char* relative) {
 }
 
 }  // namespace
+
+LngColor seat_colour(int seat, bool light);   // with the Local page, below
 
 void theme_colours(ui::Theme theme, LauncherTheme& colours) { palette(theme, colours); }
 
@@ -130,6 +130,7 @@ struct Launcher::Impl {
     // change of page.
     std::string restore;
     bool files_from_local = false;   // the files page was opened by Local play
+    bool files_from_settings = false;   // the Game files page was opened by Settings
     // Game files: the ROM it last showed, to move the focus on when a pick is
     // accepted, and whether that file's details have been copied.
     std::string shown_rom;
@@ -138,6 +139,10 @@ struct Launcher::Impl {
     // The panel holds a plan of local play: coming back keeps who plays which.
     bool local_planned = false;
     LinkSprites sprites;   // its four seats' pictures, from the player's ROM
+    std::string sprites_rom;   // the path they were last read from
+    backdrop::Painter painter;
+    int backdrop_frames = 0;   // drawn, and since when: the rate is reported on closing
+    std::uint64_t backdrop_since = 0;
     InputActivity activity;   // which devices are sending the game's input
     // Local play, joining by pressing a button (fs_join.h). What each controller
     // held last frame (a press is what was not), the joined ones that have let go
@@ -180,7 +185,6 @@ struct Launcher::Impl {
     // --open-local: Local play opens by itself once the remembered ROM is accepted.
     bool open_local_pending = false;
     int open_local_frames = 0;
-    bool tabs_armed = false;    // the tab buttons have been seen released and free
     int bind_in_view = -1;      // the keyboard assignment last scrolled into view
     std::string notice;         // shown on the page it was raised for
     float column_x = 0.0f;
@@ -206,10 +210,19 @@ struct Launcher::Impl {
     }
     void measure_column();
     void focus_before(const char* name);
+    // The menu's entry that starts a game, where the focus opens.
+    const char* play_focus() const {
+        menu::Offer offer;
+        offer.single = kSinglePlayerOffered;
+        offer.fixed_slot = setup.fixed_slot >= 0;
+        return menu::play_entry(offer) == menu::Item::Single ? "menu.single" : "menu.play";
+    }
     void go(LauncherModel* m, Tab tab);
     void go_back(LauncherModel* m);
     void keep_selection();
     SlotPanel& files(const LauncherModel* m);
+    void load_sprites(const std::string& rom);
+    void backdrop_draw(const LauncherModel* m, const LauncherTheme& th);
     void start(LauncherModel* m, Pick pick, int slot);
     void need_game_files(LauncherModel* m);
     void show_local(LauncherModel* m, const char* focus);
@@ -230,10 +243,8 @@ struct Launcher::Impl {
 
     void text(ImFont* font, const LngColor& c, const char* s);
     void heading(const LauncherTheme& th, const char* s);
-    bool tab_button(const LauncherTheme& th, const char* name, const char* label, bool active,
-                    bool enabled, float width);
-    bool card(const LauncherTheme& th, const char* name, Icon icon, int shade, const char* title,
-              const char* subtitle, const char* badge, ImVec2 size, bool enabled);
+    bool menu_row(const LauncherTheme& th, const char* name, const char* label, const char* note,
+                  bool enabled, float width);
     float row_height = 0.0f;   // of the settings row begun last
     bool choice_focused = false;    // the keys or the pad are on the last choice
     bool language_in_view = false;  // the page has scrolled for the language row
@@ -246,10 +257,6 @@ struct Launcher::Impl {
     void file_page(LauncherModel* m, const LauncherTheme& th);
     void settings(LauncherModel* m, const LauncherTheme& th);
     void game_files(LauncherModel* m, const LauncherTheme& th);
-    bool files_section() const {
-        return section == Section::GameFiles || section == Section::OriginalFiles ||
-               section == Section::Prepare;
-    }
     // Option B: the launcher-only program makes the game on the player's PC.
     bool prepare_mode() const { return !setup.prepare_root.empty(); }
     bool preparing() const { return job && job->running(); }
@@ -287,7 +294,6 @@ struct Launcher::Impl {
     void hotkeys(LauncherModel* m, const LauncherTheme& th, float width);
     bool pill(const LauncherTheme& th, const char* name, const char* label, bool active,
               float width, float height = 40.0f);
-    void switch_tab(LauncherModel* m, Tab active, bool free);
     void confirm_dialog(LauncherModel* m, const LauncherTheme& th);
     void mods_notice(const LauncherTheme& th);
 };
@@ -298,7 +304,7 @@ Launcher::Impl::Impl(Setup s) : setup(std::move(s)) {
     result.local = setup.local;
     open_local_pending = setup.open_local;
     // The main action starts with the focus.
-    restore = single_offered() ? "card.play" : "card.local";
+    restore = play_focus();
 
     hooks.ctx = this;
     hooks.min_width = 800;
@@ -325,9 +331,14 @@ Launcher::Impl::Impl(Setup s) : setup(std::move(s)) {
 
 Launcher::Launcher(Setup setup) : impl_(std::make_unique<Impl>(std::move(setup))) {
     launcher_backend_set_host_ui(&impl_->hooks);
+    // A quarter larger than the desktop asks, where the window has room.
+    launcher_platform_set_ui_zoom(1.25f, impl_->hooks.min_width, impl_->hooks.min_height);
 }
 
-Launcher::~Launcher() { launcher_backend_set_host_ui(nullptr); }
+Launcher::~Launcher() {
+    launcher_backend_set_host_ui(nullptr);
+    launcher_platform_set_ui_zoom(1.0f, 0, 0);
+}
 
 const Result& Launcher::result() const { return impl_->result; }
 
@@ -429,6 +440,7 @@ void Launcher::Impl::go(LauncherModel* m, Tab tab) {
     launcher_model_cancel_camera_capture(m);
     result.pick = Pick::None;
     files_from_local = false;
+    files_from_settings = false;
     notice.clear();
     switch (tab) {
         case Tab::Play:
@@ -456,13 +468,15 @@ void Launcher::Impl::go_back(LauncherModel* m) {
     if (preparing()) return;   // only Cancel leaves a running preparation
     if (m->view == LNG_VIEW_DASHBOARD && section == Section::Prepare) {
         job.reset();
+        const bool from_settings = files_from_settings;
         go(m, Tab::GameFiles);
+        files_from_settings = from_settings;
         restore = "files.browse";
         return;
     }
     if (m->view == LNG_VIEW_CONTROLLER) {
         go(m, Tab::Controls);
-        restore = "tab.controls";
+        restore = "ctl.more";
         return;
     }
     if (m->view == LNG_VIEW_DASHBOARD && section == Section::Files && files_from_local) {
@@ -470,24 +484,31 @@ void Launcher::Impl::go_back(LauncherModel* m) {
         return;
     }
     if (m->view == LNG_VIEW_DASHBOARD && section == Section::OriginalFiles) {
+        const bool from_settings = files_from_settings;
         go(m, Tab::GameFiles);
+        files_from_settings = from_settings;
         restore = "files.original";
         return;
     }
-    const char* from = nullptr;
+    if (m->view == LNG_VIEW_DASHBOARD && section == Section::GameFiles && files_from_settings) {
+        go(m, Tab::Settings);
+        restore = "set.files";
+        return;
+    }
+    // Back to the menu, on the entry that was taken.
+    const char* first = play_focus();
+    const char* from = first;
     if (m->view == LNG_VIEW_SETTINGS) {
-        from = "tab.settings";
+        from = "menu.settings";
     } else if (m->view == LNG_VIEW_MODS) {
-        from = "tab.mods";
+        from = "menu.mods";
     } else if (m->view == LNG_VIEW_DASHBOARD) {
         if (section == Section::Home) return;   // nowhere further back
-        from = section == Section::Local      ? "card.local"
-               : section == Section::Files    ? (single_offered() ? "card.play" : "card.local")
-               : section == Section::Controls ? "tab.controls"
-                                              : "tab.files";
+        if (section == Section::Local) from = "menu.play";
+        else if (section == Section::Controls) from = "menu.controls";
     }
     go(m, Tab::Play);
-    restore = from ? from : (single_offered() ? "card.play" : "card.local");
+    restore = from;
 }
 
 // Puts the selection back as it was before this frame's cancel.
@@ -511,10 +532,48 @@ SlotPanel& Launcher::Impl::files(const LauncherModel* m) {
         screen.local = result.local;
         panel = std::make_unique<SlotPanel>(screen);
         panel_rom = chosen;
-        sprites.load(screen.rom_path, setup.rom_sha1);
+        load_sprites(chosen);
         local_planned = false;
     }
     return *panel;
+}
+
+// Reading them hashes the whole ROM, so only when the path changes.
+void Launcher::Impl::load_sprites(const std::string& rom) {
+    if (rom == sprites_rom) return;
+    sprites_rom = rom;
+    sprites.load(std::filesystem::path(rom), setup.rom_sha1);
+    painter.release();   // its textures are of the pictures before
+}
+
+// Behind every one of these pages: the stage areas and, over them, the four Links.
+void Launcher::Impl::backdrop_draw(const LauncherModel* m, const LauncherTheme& th) {
+    const char* rom = launcher_model_effective_rom_path(m);
+    load_sprites(rom ? rom : "");
+    const bool light = prefs.theme == ui::Theme::Light;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRectFullScreen();
+    // Faint: they fill the page without competing with what is on it.
+    // The other pages are full of text: the areas behind them are fainter still.
+    const bool home = m->view == LNG_VIEW_DASHBOARD && section == Section::Home;
+    const float area = (light ? 0.30f : 0.26f) * (home ? 1.0f : 0.55f);
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    painter.draw(draw, size, area, light ? 0.45f : 0.30f, sprites, SDL_GetTicks64());
+    if (home) {   // the menu's column, shaded so that its words stand out
+        const ImU32 solid = u32(th.background) & IM_COL32(255, 255, 255, 204);
+        const ImU32 none = u32(th.background) & IM_COL32(255, 255, 255, 0);
+        draw->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(size.x * 0.45f, size.y), solid,
+                                      none, none, solid);
+    }
+    draw->PopClipRect();
+    if (!backdrop_frames++) backdrop_since = SDL_GetTicks64();
+    // Paced by the display while the window is in front: with only the loop's
+    // own wait the frames come unevenly and the drift stutters.
+    SDL_Window* window = SDL_GL_GetCurrentWindow();
+    if (window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) &&
+        SDL_GL_GetSwapInterval() != 0) {
+        motion::wake_loop();
+    }
 }
 
 // The player chose how to play: the launcher's own PLAY does the rest.
@@ -566,7 +625,9 @@ void Launcher::Impl::enter_prepare(LauncherModel* m) {
         handoff_failed = false;
         result.handoff = false;
     }
+    const bool from_settings = files_from_settings;
     go(m, Tab::GameFiles);
+    files_from_settings = from_settings;
     section = Section::Prepare;
     notice.clear();
     restore = "prepare.start";
@@ -631,108 +692,42 @@ void Launcher::Impl::heading(const LauncherTheme& th, const char* s) {
     ImGui::Dummy(ImVec2(0.0f, 4.0f));
 }
 
-bool Launcher::Impl::tab_button(const LauncherTheme& th, const char* name, const char* label,
-                                bool active, bool enabled, float width) {
-    const ImVec2 size(width, 36.0f);
+// One entry of the menu: the lit one, under the mouse or the focus, is solid.
+bool Launcher::Impl::menu_row(const LauncherTheme& th, const char* name, const char* label,
+                              const char* note, bool enabled, float width) {
+    constexpr float kRow = 48.0f, kPad = 18.0f;
     focus_before(name);
     ImGui::BeginDisabled(!enabled);
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(name, size, ImGuiButtonFlags_EnableNav);
-    const bool hot = ImGui::IsItemHovered();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImVec2 end(at.x + size.x, at.y + size.y);
-    const float lit = moves.highlight(name, hot);   // fades with the ring's travel
-    if (lit > 0.0f) {
-        LngColor fill = th.panel;
-        fill.a *= lit;
-        draw->AddRectFilled(at, end, u32(fill), th.radius_sm);
-    }
-    const ImVec2 extent = ImGui::CalcTextSize(label);
-    draw->AddText(ImVec2(at.x + (size.x - extent.x) * 0.5f, at.y + (size.y - extent.y) * 0.5f),
-                  u32(active ? th.text : blend(th.text_muted, th.text, lit)), label);
-    ImGui::EndDisabled();
-    return clicked;
-}
-
-// The mock-up's block of squares and circles.
-void card_icon(ImDrawList* draw, ImVec2 at, Icon icon, int shade, float lit, bool light) {
-    static const LngColor kPlain[2][4] = {
-        {rgb(112, 111, 143), rgb(82, 90, 124), rgb(131, 133, 156), rgb(113, 111, 140)},
-        {rgb(88, 106, 134), rgb(81, 95, 118), rgb(117, 129, 150), rgb(87, 106, 135)}};
-    static const LngColor kPale[2][4] = {
-        {rgb(170, 164, 200), rgb(196, 192, 222), rgb(150, 146, 182), rgb(180, 174, 210)},
-        {rgb(150, 172, 202), rgb(182, 198, 222), rgb(134, 154, 188), rgb(166, 186, 214)}};
-    static const LngColor kLit[3] = {rgb(120, 99, 160), rgb(160, 139, 203), rgb(215, 202, 246)};
-    const int side = icon == Icon::Nine ? 3 : 2;
-    constexpr float kCell = 24.0f, kGap = 4.0f;
-    for (int row = 0; row < side; ++row) {
-        for (int col = 0; col < side; ++col) {
-            const int index = row * side + col;
-            const LngColor c = blend((light ? kPale : kPlain)[shade][index % 4],
-                                     kLit[(row + 2 * col) % 3], lit);
-            const ImVec2 a(at.x + col * (kCell + kGap), at.y + row * (kCell + kGap));
-            const ImVec2 b(a.x + kCell, a.y + kCell);
-            const bool round = side == 2 ? (index == 1 || index == 2) : (index % 2 == 1);
-            if (round) {
-                draw->AddCircleFilled(ImVec2(a.x + kCell * 0.5f, a.y + kCell * 0.5f),
-                                      kCell * 0.5f, u32(c));
-            } else {
-                draw->AddRectFilled(a, b, u32(c), index == 3 ? 7.0f : 2.0f);
-            }
-        }
-    }
-}
-
-bool Launcher::Impl::card(const LauncherTheme& th, const char* name, Icon icon, int shade,
-                          const char* title, const char* subtitle, const char* badge, ImVec2 size,
-                          bool enabled) {
-    focus_before(name);
-    ImGui::BeginDisabled(!enabled);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(name, size, ImGuiButtonFlags_EnableNav);
-    // The lit card is its own focus mark; no second outline around it.
+    const bool clicked =
+        ImGui::InvisibleButton(name, ImVec2(width, kRow), ImGuiButtonFlags_EnableNav);
+    // The solid row is its own focus mark; no second outline around it.
     if (ImGui::IsItemFocused()) moves.own_mark();
     const bool nav = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
-    // One card is lit: the one under the mouse, else the keyboard's or pad's.
-    const bool wanted = enabled && (ImGui::IsItemHovered() || nav);
-    const float lit = moves.highlight(name, wanted);
-    const bool light = prefs.theme == ui::Theme::Light;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImVec2 end(at.x + size.x, at.y + size.y);
-    draw->AddRectFilled(at, end, u32(blend(th.panel, kCardFill, lit)), th.radius_lg);
-    if (light && lit < 1.0f) draw->AddRect(at, end, u32(th.border), th.radius_lg, 0, 1.0f);
-    if (lit > 0.0f) {
-        LngColor edge = light ? kCardEdgeLight : kCardEdgeDark;
-        edge.a *= lit;
-        draw->AddRect(at, end, u32(edge), th.radius_lg, 0, 4.0f);
-    }
-
-    ImFont* big = card_font ? card_font : ImGui::GetFont();
-    ImFont* body_font = ImGui::GetFont();
-    const float pad = 22.0f, wrap = size.x - pad * 2.0f;
-    const float sub_h = body_font->CalcTextSizeA(body_font->FontSize, FLT_MAX, wrap, subtitle).y;
-    const float title_h = big->CalcTextSizeA(big->FontSize, FLT_MAX, wrap, title).y;
-    const float sub_y = end.y - pad - sub_h;
-    const float title_y = sub_y - 8.0f - title_h;
-    const float icon_h = icon == Icon::Nine ? 80.0f : 52.0f;
-    if (title_y - at.y > pad + icon_h + 6.0f) {   // only where it fits above the text
-        card_icon(draw, ImVec2(at.x + pad, at.y + pad), icon, shade, lit, light);
-    }
-    const ImU32 main = u32(blend(enabled ? th.text : th.text_muted, kCardText, lit));
-    draw->AddText(big, big->FontSize, ImVec2(at.x + pad, title_y), main, title, nullptr, wrap);
-    draw->AddText(body_font, body_font->FontSize, ImVec2(at.x + pad, sub_y),
-                  u32(blend(th.text_muted, kCardText, lit)), subtitle, nullptr, wrap);
+    const float lit =
+        moves.highlight(name, enabled && (ImGui::IsItemHovered() || nav));
     ImGui::EndDisabled();
-    if (badge) {   // drawn at full strength over the dimmed card
-        ImFont* strong = strong_font ? strong_font : body_font;
-        const ImVec2 extent = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, badge);
-        const ImVec2 b(end.x - 16.0f, at.y + 16.0f + extent.y + 12.0f);
-        const ImVec2 a(b.x - extent.x - 24.0f, at.y + 16.0f);
-        draw->AddRectFilled(a, b, u32(th.accent), (b.y - a.y) * 0.5f);
-        draw->AddText(strong, strong->FontSize, ImVec2(a.x + 12.0f, a.y + 6.0f),
-                      u32(th.accent_text), badge);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    if (lit > 0.0f) {
+        LngColor fill = th.text;
+        fill.a *= lit;
+        draw->AddRectFilled(at, ImVec2(at.x + width, at.y + kRow), u32(fill), th.radius_sm);
     }
-    return clicked;
+    ImFont* big = card_font ? card_font : ImGui::GetFont();
+    const float y = at.y + (kRow - big->FontSize) * 0.5f;
+    draw->AddText(big, big->FontSize, ImVec2(at.x + kPad, y),
+                  u32(blend(enabled ? th.text : blend(th.background, th.text_muted, 0.6f),
+                            th.background, lit)),
+                  label);
+    if (note) {
+        ImFont* small = small_font ? small_font : ImGui::GetFont();
+        const float x =
+            at.x + kPad + big->CalcTextSizeA(big->FontSize, FLT_MAX, 0.0f, label).x + 12.0f;
+        draw->AddText(small, small->FontSize,
+                      ImVec2(x, y + big->FontSize - small->FontSize - 3.0f), u32(th.text_muted),
+                      note);
+    }
+    return clicked && enabled;
 }
 
 // A settings row: label (and help) on the left, the control on the right.
@@ -798,7 +793,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
         // The one way into the netplay pages, whatever asked for them.
         launcher_model_set_view(m, LNG_VIEW_DASHBOARD);
         section = Section::Home;
-        restore = "card.local";
+        restore = "menu.play";
     }
     const LngView previous = last_view;
     last_view = m->view;
@@ -807,7 +802,8 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
         section = Section::Home;
         return 0;
     }
-    if (netplay_view(previous)) restore = "card.netplay";
+    if (netplay_view(previous)) restore = "menu.online";
+    backdrop_draw(m, th);   // first, so that it lies behind the rest
     moves.begin();
     nav_device = controls::navigating(nav_device);
 
@@ -862,112 +858,30 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
             go_back(m);
         }
     }
-    const bool free_for_tabs = popups_open == 0 && !editing && !io.WantTextInput && !capturing &&
-                               !was_capturing && !mods_asked && confirm == Confirm::None;
     was_capturing = capturing;
-    Tab shown = Tab::Play;
-    if (m->view == LNG_VIEW_SETTINGS) shown = Tab::Settings;
-    else if (m->view == LNG_VIEW_CONTROLLER || (m->view == LNG_VIEW_DASHBOARD &&
-                                               section == Section::Controls)) {
-        shown = Tab::Controls;
-    } else if (files_section()) {
-        shown = Tab::GameFiles;
-    }
-    switch_tab(m, shown, free_for_tabs);
 
     measure_column();
     const float top = ImGui::GetCursorPosY();
-    ImGui::SetCursorPosX(column_x);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    static const LngColor kBrand[4] = {rgb(196, 178, 245), rgb(163, 170, 238),
-                                       rgb(152, 205, 196), rgb(226, 210, 176)};
-    for (int i = 0; i < 4; ++i) {
-        const ImVec2 a(at.x + (i % 2) * 14.0f, at.y + 5.0f + (i / 2) * 14.0f);
-        draw->AddRectFilled(a, ImVec2(a.x + 12.0f, a.y + 12.0f), u32(kBrand[i]), 3.0f);
-    }
-    ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
-    const char* brand = "FourSwordsRecomp";
-    draw->AddText(strong, strong->FontSize,
-                  ImVec2(at.x + 36.0f, at.y + 18.0f - strong->FontSize * 0.5f), u32(th.text),
-                  brand);
-    const float brand_w =
-        36.0f + strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, brand).x;
-
-    const char* labels[5] = {tr("Play", "Jugar"), tr("Settings", "Ajustes"),
-                             tr("Controls", "Controles"),
-                             tr("Game files", "Archivos del juego"), "Mods"};
-    static const char* const names[5] = {"tab.play", "tab.settings", "tab.controls",
-                                         "tab.files", "tab.mods"};
-    float widths = 0.0f;
-    for (const char* label : labels) widths += ImGui::CalcTextSize(label).x;
-    // The tabs share what the brand leaves, so they fit at 800 wide.
-    const float pad = std::clamp((column_w - brand_w - widths - 32.0f) / 10.0f, 6.0f, 22.0f);
-    float x = column_x + column_w - widths - pad * 10.0f - 2.0f * 4;
-
-    Tab active = Tab::Play;
-    if (m->view == LNG_VIEW_SETTINGS) active = Tab::Settings;
-    else if (m->view == LNG_VIEW_MODS) active = Tab::Mods;
-    else if (m->view == LNG_VIEW_CONTROLLER || section == Section::Controls) active = Tab::Controls;
-    else if (files_section()) active = Tab::GameFiles;
-
-    float underline_x = 0.0f, underline_y = 0.0f;
-    for (int i = 0; i < 5; ++i) {
-        const float width = ImGui::CalcTextSize(labels[i]).x + pad * 2.0f;
-        ImGui::SetCursorPos(ImVec2(x, top));
-        if (static_cast<int>(active) == i) {
-            const ImVec2 at_tab = ImGui::GetCursorScreenPos();
-            underline_x = at_tab.x + width * 0.5f;
-            underline_y = at_tab.y + 36.0f;
+    // The menu carries the name itself; the other pages keep it small up here.
+    if (m->view != LNG_VIEW_DASHBOARD || section != Section::Home) {
+        ImGui::SetCursorPosX(column_x);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        for (int i = 0; i < 4; ++i) {
+            const ImVec2 a(at.x + (i % 2) * 14.0f, at.y + 5.0f + (i / 2) * 14.0f);
+            draw->AddRectFilled(a, ImVec2(a.x + 12.0f, a.y + 12.0f),
+                                u32(seat_colour(i, prefs.theme == ui::Theme::Light)), 3.0f);
         }
-        const bool mods = i == static_cast<int>(Tab::Mods);
-        const bool enabled = !mods || !kModsOffered || m->mods != nullptr;
-        if (tab_button(th, names[i], labels[i], static_cast<int>(active) == i, enabled, width)) {
-            if (mods && !kModsOffered) mods_asked = true;   // over the page shown
-            else go(m, static_cast<Tab>(i));
-        }
-        x += width + 2.0f;
+        ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
+        draw->AddText(strong, strong->FontSize,
+                      ImVec2(at.x + 36.0f, at.y + 18.0f - strong->FontSize * 0.5f), u32(th.text),
+                      "Pedestal");
+        const ImVec2 line(at.x, at.y + kHeaderHeight);
+        draw->AddRectFilled(line, ImVec2(line.x + column_w, line.y + 1.0f), u32(th.border));
     }
-    // Under the tab that is active now, gliding there from the last one. A tab
-    // pressed this frame is underlined from the next.
-    const float line_x = moves.underline(static_cast<int>(active), underline_x);
-    draw->AddRectFilled(ImVec2(line_x - 18.0f, underline_y + 5.0f),
-                        ImVec2(line_x + 18.0f, underline_y + 9.0f), u32(th.accent), 2.0f);
-
     ImGui::SetCursorPos(ImVec2(column_x, top + kHeaderHeight));
-    const ImVec2 line = ImGui::GetCursorScreenPos();
-    draw->AddRectFilled(line, ImVec2(line.x + column_w, line.y + 1.0f), u32(th.border));
     ImGui::Dummy(ImVec2(column_w, 10.0f));
     return 1;
-}
-
-// LB/RB (L/R, L1/R1) or Q/E: the tab beside the one shown. A press made while a
-// dialog or a list is open, a control is being adjusted or an input is being
-// bound belongs to that, and so does the same press until it is released.
-void Launcher::Impl::switch_tab(LauncherModel* m, Tab active, bool free) {
-    const auto pressed = [](ImGuiKey pad, ImGuiKey key) {
-        return ImGui::IsKeyPressed(pad, false) || ImGui::IsKeyPressed(key, false);
-    };
-    const bool left = pressed(ImGuiKey_GamepadL1, ImGuiKey_Q);
-    const bool right = pressed(ImGuiKey_GamepadR1, ImGuiKey_E);
-    const bool armed = tabs_armed;
-    tabs_armed = free && !ImGui::IsKeyDown(ImGuiKey_GamepadL1) &&
-                 !ImGui::IsKeyDown(ImGuiKey_GamepadR1) && !ImGui::IsKeyDown(ImGuiKey_Q) &&
-                 !ImGui::IsKeyDown(ImGuiKey_E);
-    if (!free || !armed || left == right) return;
-    const int next = static_cast<int>(active) + (right ? 1 : -1);
-    if (next < 0 || next > static_cast<int>(Tab::Mods)) return;
-    static const char* const names[5] = {"tab.play", "tab.settings", "tab.controls", "tab.files",
-                                         "tab.mods"};
-    if (next == static_cast<int>(Tab::Mods)) {
-        if (!kModsOffered) {
-            mods_asked = true;   // the page and the focus stay
-            return;
-        }
-        if (!m->mods) return;
-    }
-    go(m, static_cast<Tab>(next));
-    restore = names[next];
 }
 
 float Launcher::Impl::footer_height(const LauncherModel* m) const {
@@ -999,7 +913,11 @@ void Launcher::Impl::footer(LauncherModel* m, const LauncherTheme& th) {
     ImGui::SetCursorPos(ImVec2(column_x + column_w - 4.0f, top + 19.0f));
     controls::draw_hints(th, small_font ? small_font : ImGui::GetFont(), nav_device,
                          ImGui::GetCursorScreenPos(),
-                         home ? tr("Quit", "Salir") : nullptr);
+                         home ? tr("Quit", "Salir") : nullptr, false);
+    if (home) {
+        ImGui::SetCursorPos(ImVec2(column_x + 4.0f, top + 10.0f));
+        text(small_font, th.text_muted, ("v" + setup.version).c_str());
+    }
     ImGui::EndChild();
     mods_notice(th);   // here so that it can open over any of the pages
     moves.end();       // the footer is the last thing these pages draw
@@ -1071,51 +989,95 @@ int Launcher::Impl::body(LauncherModel* m, const LauncherTheme& th) {
     return 1;
 }
 
-void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
-    heading(th, tr("How do you want to play?", "¿Cómo quieres jugar?"));
-    ImGui::Dummy(ImVec2(0.0f, 10.0f));
-
-    const float width = ImGui::GetContentRegionAvail().x;
-    const float gap = 18.0f;
-    const bool row = width >= 640.0f;
-    const float card_w = row ? (width - gap * 2.0f) / 3.0f : width;
-    const float height = row ? std::clamp(width * 0.23f, 236.0f, 300.0f) : 120.0f;
-    const ImVec2 size(card_w, height);
-
-    const char* soon = tr("Coming Soon", "Muy pronto");
-    if (card(th, "card.play", Icon::Four, 0, tr("Single player", "Un jugador"),
-             tr("Select a save file", "Elige un archivo de partida"),
-             single_offered() ? nullptr : soon, size, single_offered())) {
-        if (!playable(m)) {
-            need_game_files(m);
-        } else if (setup.fixed_slot >= 0) {
-            start(m, Pick::Slot, setup.fixed_slot);
-        } else {
-            files(m).reload();
-            notice.clear();
-            section = Section::Files;
+// The project's emblem, `size` high, on a disc of the icon's dark green.
+void draw_emblem(ImDrawList* draw, ImVec2 at, float size) {
+    const float unit = size / logo::kHeight;
+    const ImVec2 centre(at.x + logo::kWidth * unit * 0.5f, at.y + size * 0.5f);
+    draw->AddCircleFilled(centre, size * 0.5f, ImGui::GetColorU32(vec(rgb(23, 40, 36))), 64);
+    std::vector<ImVec2> points;
+    for (const logo::Shape& shape : logo::kShapes) {
+        points.clear();
+        for (int i = 0; i < shape.count; ++i) {
+            points.push_back({at.x + shape.points[i][0] * unit, at.y + shape.points[i][1] * unit});
         }
+        draw->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()),
+                                   u32(rgb(shape.red, shape.green, shape.blue)));
     }
-    if (row) ImGui::SameLine(0.0f, gap);
-    const bool local_offered = setup.fixed_slot < 0;   // --slot is one player
-    if (card(th, "card.local", Icon::Nine, 0, tr("Local play", "Multijugador local"),
-             local_offered
-                 ? tr("2\xE2\x80\x93" "4 players on this PC", "De 2 a 4 jugadores en este PC")
-                 : tr("Not available with --slot", "No disponible con --slot"),
-             nullptr, size, local_offered)) {
-        if (!playable(m)) need_game_files(m);
-        else show_local(m, "local.files");
-    }
-    if (row) ImGui::SameLine(0.0f, gap);
-    const bool online = kOnlineOffered && m->netplay_supported;
-    if (card(th, "card.netplay", Icon::Four, 1, "Netplay",
-             !kOnlineOffered || m->netplay_supported
-                 ? tr("Host or join a room", "Crea una sala o únete a una")
-                 : tr("Not in this build", "No incluido en esta compilación"),
-             kOnlineOffered ? nullptr : soon, size, online)) {
-        result.pick = Pick::None;
-        launcher_model_set_view(m, LNG_VIEW_NETPLAY_MODE);
+}
+
+void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
+    const float height = ImGui::GetIO().DisplaySize.y;
+    ImGui::Dummy(ImVec2(0.0f, std::max(0.0f, height * 0.09f - 40.0f)));
+    // The emblem beside the name and what it is.
+    constexpr float kEmblem = 76.0f;
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    draw_emblem(ImGui::GetWindowDrawList(), corner, kEmblem);
+    ImGui::Indent(kEmblem + 16.0f);
+    text(title_font, th.text, "Pedestal");
+    text(nullptr, th.text_muted, tr("Four Swords on PC", "Four Swords para PC"));
+    ImGui::Unindent(kEmblem + 16.0f);
+    ImGui::SetCursorScreenPos(ImVec2(corner.x, std::max(ImGui::GetCursorScreenPos().y,
+                                                         corner.y + kEmblem)));
+    ImGui::Dummy(ImVec2(0.0f, 20.0f));
+
+    menu::Offer offer;
+    offer.single = kSinglePlayerOffered;
+    offer.online = kOnlineOffered && m->netplay_supported;
+    offer.mods = kModsOffered && m->mods != nullptr;
+    offer.fixed_slot = setup.fixed_slot >= 0;
+    const float width = std::min(340.0f, ImGui::GetContentRegionAvail().x);
+    const char* soon = tr("coming soon", "muy pronto");
+    for (const menu::Entry& entry : menu::entries(offer)) {
+        switch (entry.item) {
+            case menu::Item::Single:
+                if (menu_row(th, "menu.single", tr("Single player", "Un jugador"), nullptr,
+                             entry.enabled, width)) {
+                    if (!playable(m)) {
+                        need_game_files(m);
+                    } else {
+                        files(m).reload();
+                        notice.clear();
+                        section = Section::Files;
+                    }
+                }
+                break;
+            case menu::Item::Play:
+                if (menu_row(th, "menu.play", tr("Play", "Jugar"), nullptr, entry.enabled, width)) {
+                    if (!playable(m)) need_game_files(m);
+                    else if (setup.fixed_slot >= 0) start(m, Pick::Slot, setup.fixed_slot);
+                    else show_local(m, "local.files");
+                }
+                break;
+            case menu::Item::Online:
+                if (menu_row(th, "menu.online", tr("Play online", "Jugar en l\xC3\xADnea"),
+                             kOnlineOffered ? nullptr : soon, entry.enabled, width)) {
+                    result.pick = Pick::None;
+                    launcher_model_set_view(m, LNG_VIEW_NETPLAY_MODE);
+                }
+                break;
+            case menu::Item::Settings:
+                if (menu_row(th, "menu.settings", tr("Settings", "Ajustes"), nullptr, true, width)) {
+                    go(m, Tab::Settings);
+                    restore = "set.mode";
+                }
+                break;
+            case menu::Item::Controls:
+                if (menu_row(th, "menu.controls", tr("Controls", "Controles"), nullptr, true,
+                             width)) {
+                    go(m, Tab::Controls);
+                    restore = "ctl.keyboard";
+                }
+                break;
+            case menu::Item::Mods:
+                if (menu_row(th, "menu.mods", "Mods", nullptr, true, width)) go(m, Tab::Mods);
+                break;
+            case menu::Item::Quit:
+                if (menu_row(th, "menu.quit", tr("Quit", "Salir"), nullptr, true, width)) {
+                    confirm = Confirm::Quit;
+                    confirm_opening = true;
+                }
+                break;
+        }
     }
 }
 
@@ -2498,6 +2460,12 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         tr("Open Local play  >", "Abrir Multijugador local  >"));
     ImGui::EndDisabled();
 
+    ImGui::AlignTextToFramePadding();
+    text(nullptr, th.text_muted, tr("Your game ROM", "La ROM de tu juego"));
+    ImGui::SameLine(0.0f, 28.0f);
+    focus_before("set.files");
+    const bool open_files = ImGui::Button(tr("Game files  >", "Archivos del juego  >"));
+
     ImGui::Dummy(ImVec2(0.0f, 12.0f));
     text(card_font, th.text, tr("Sound", "Sonido"));
     {
@@ -2565,7 +2533,11 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     }
     ImGui::PopStyleVar(2);
 
-    if (open_local) {
+    if (open_files) {
+        go(m, Tab::GameFiles);
+        files_from_settings = true;
+        restore = "files.browse";
+    } else if (open_local) {
         if (!playable(m)) {
             need_game_files(m);
         } else {
@@ -2673,6 +2645,13 @@ void Launcher::Impl::mods_notice(const LauncherTheme& th) {
 
 void Launcher::Impl::closing() {
     release_nav();   // before the controllers it was given are closed
+    painter.release();
+    const std::uint64_t shown = SDL_GetTicks64() - backdrop_since;
+    if (backdrop_frames && shown > 1000) {
+        std::fprintf(stderr, "[fsr] menu: %d frames in %.1f s (%.0f a second)\n", backdrop_frames,
+                     shown / 1000.0, backdrop_frames * 1000.0 / shown);
+    }
+    backdrop_frames = 0;
     if (panel) {
         if (result.pick != Pick::Local) result.local = panel->local();
         panel.reset();   // while SDL is still up: it may hold controllers

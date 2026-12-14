@@ -25,6 +25,7 @@ git -C gbarecomp apply ../patches/gbarecomp/0012-host-window-external-window.pat
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
+git -C recomp-ui apply ../patches/recomp-ui/0004-launcher-ui-zoom.patch
 ```
 
 El parche del launcher es el mismo tipo de archivo para
@@ -84,6 +85,7 @@ de la BIOS también cambia un archivo allí).
 | `recomp-ui/0001-launcher-host-ui.patch` | `launcher_backend_set_host_ui()` permite a un juego dibujar la cabecera, las páginas y el pie del launcher, fijar su tema y sus fuentes, y arrancar la partida con las comprobaciones del propio botón PLAY; `launcher_backend_browse_rom()` (30 nov 2026) abre el selector de ROM original desde un botón del juego; la usan las páginas Sala (docs/DESIGN.es.md §12). Además, dos ganchos de prueba: las teclas de guion llegan al backend SDL2, y un mando virtual, que puede declarar los identificadores USB de un fabricante. Un juego que no se registre conserva el launcher original | Sin enviar (27 nov 2026) |
 | `recomp-ui/0002-launcher-gl-init-check.patch` | El launcher ignoraba el valor que devuelve `ImGui_ImplOpenGL3_Init()`: en una ventana sin OpenGL 3 (sin controlador, una máquina virtual) la siguiente carga de textura se cerraba con `0xC0000005`. Ahora el fallo se registra con el renderizador y la versión, se avisa al anfitrión con el nuevo callback `LauncherHostUi.gl_failed` (sin él, un cuadro de mensaje simple en inglés), el launcher se cierra antes de cargar ninguna textura y `launcher_backend_gl_failed()` dice al anfitrión que salga con un código de error. Se aplica después del 0001 (3 dic 2026; comprobado en Windows Sandbox, PROGRESS) | Sin enviar (3 dic 2026) |
 | `recomp-ui/0003-launcher-external-window.patch` | `launcher_platform_set_external_window()`: el launcher dibuja en la ventana del juego y ni la redimensiona, ni la destruye, ni cierra SDL | | Local (14 dic 2026) |
+| `recomp-ui/0004-launcher-ui-zoom.patch` | `launcher_platform_set_ui_zoom()`: el anfitrión dibuja el launcher más grande que la escala del escritorio, hasta donde sigue cabiendo su disposición mínima. Escrito sobre 0003: se aplica después y se quita antes | | Local (14 dic 2026) |
 
 Cuando upstream acepte un parche, actualiza el submódulo a una versión que lo
 incluya y borra el archivo del parche, su fila aquí y la comprobación de CMake.

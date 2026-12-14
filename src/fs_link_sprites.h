@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +25,10 @@ public:
     // stderr.
     void load(const std::filesystem::path& rom, std::string_view sha1);
     bool ready() const { return walk_.has_value(); }
+    // The cartridge image they were read from, or null without it.
+    const std::shared_ptr<const std::vector<std::uint8_t>>& image() const { return image_; }
+    // The pictures themselves, or nullptr without them.
+    const portraits::Walk* walk() const { return walk_ ? &*walk_ : nullptr; }
 
     // The seat's picture in the box at `at`, feet at the bottom, as large as
     // fits with each of its pixels a whole number of screen pixels, none of them
@@ -37,6 +42,7 @@ public:
 
 private:
     std::optional<portraits::Walk> walk_;
+    std::shared_ptr<const std::vector<std::uint8_t>> image_;
 };
 
 }  // namespace fsr

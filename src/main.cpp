@@ -442,6 +442,7 @@ int main(int argc, char** argv) {
                 setup.ui_file = ui_file;
                 setup.local = last_local;
                 setup.fixed_slot = slot;
+                setup.version = FSR_VERSION;
                 setup.rom_sha1 = kRomSha1;
                 setup.open_local = open_local;
                 setup.ignore_marker = marker_failed;

@@ -3503,3 +3503,59 @@ anterior con 4 jugadores y 3.600 fotogramas dio 7,34–7,37 ms con Direct3D 11 y
 
 Sin verificar: pantallas con escalado (125 %, 150 %), un mando con disposición Nintendo, más de un monitor, Alt+Tab, 16:9
 en esta ventana, otro hardware gráfico, el ZIP empaquetado, una compilación para Linux.
+
+### Menú principal y fondo (14 dic 2026)
+
+Primera parte del rediseño del launcher (el mantenedor eligió el diseño ese día). Desaparecen las pestañas y las tres
+tarjetas: el launcher abre en **Pedestal** con *Jugar*, *Jugar en línea* (visible, deshabilitado, "muy pronto"),
+*Ajustes*, *Controles* y *Salir* (`src/fs_menu.*`). *Jugar* abre la página de juego local, o la de Archivos del juego si
+no hay una ROM utilizable; con `--slot` arranca esa partida. *Archivos del juego* se abre ahora desde *Ajustes*. Un
+jugador y Mods no aparecen (`src/fs_modes.h`). Volver y Esc regresan al menú con el foco en la entrada de la que se vino.
+Las páginas de juego local, Ajustes, Controles y Archivos del juego no cambian por dentro; llegan en partes posteriores.
+
+Detrás de cada página se desplaza un patrón repetido de los Links de los cuatro
+jugadores, quietos y tenues, que avanza hacia la derecha y abajo (`src/fs_backdrop*`), leído
+de la ROM del jugador (el programa no lleva nada del juego). La primera versión tenía cuatro siluetas grandes solo en el
+menú; el mantenedor vio la pantalla vacía y pidió un patrón; después
+eligió los sprites frente a las siluetas planas (14 dic). Sin ROM el fondo queda liso.
+
+El mismo día el mantenedor vio que el movimiento iba a tirones y la interfaz pequeña:
+
+- Las figuras son texturas, un rectángulo suavizado cada una, en vez de uno por tramo de píxeles; el patrón avanza a
+  18 px/s. Con la ventana delante y la pantalla marcando el ritmo, el launcher pide un fotograma en cada
+  refresco. Al cerrarse escribe en la consola la media (`[fsr] menu: ...`).
+- El launcher se dibuja al 125 % de la escala del escritorio, menos donde no cabrían 800x600 (parche 0004 del launcher).
+  A 1920x1080, Ajustes ahora se desplaza.
+
+Más tarde ese día el mantenedor vio que las franjas inclinadas que entonces había detrás del patrón no cuadraban, y que
+el modo claro era tan claro que apenas se distinguían los Links: las franjas se quitaron y el modo claro es más oscuro,
+con las figuras más marcadas.
+
+**Emblema en el menú (14 dic 2026).** Junto al nombre, el emblema provisional del proyecto (`assets/brand/`), dibujado
+desde `src/fs_logo_data.h`; al cambiar el SVG, ejecuta `tools/brand_render.py menu src`.
+
+**Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
+`src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
+despacio y tenues (más en las páginas que no son el menú, cuya columna va sombreada). Lo que sigue, hallado al
+desensamblar el cartucho de EE. UU.:
+
+| Dirección | Qué es |
+|---|---|
+| `0x08146078` | Por mundo (0-5), una lista de carga: baldosas, los bloques de las dos capas, sus tipos, un grupo de paletas |
+| `0x08146090` | Por mapa, una lista de carga: las dos capas, 63x63 bloques de 16x16 cada una (1008x1008 píxeles), en `0x02038000` (inferior) y `0x0203A000` (superior) |
+| `0x0854F7E8` | Desde donde cuentan los orígenes de las listas |
+| `0x08429750`, `0x0844DD74` | Grupos de paletas y las paletas |
+
+Cada entrada de una lista son tres palabras: origen (bit alto: sigue otra), destino (0: un grupo de paletas), tamaño
+(bit alto: LZ77). El mundo de cada mapa sale de registros que llevan los dos (byte 0 el mapa, byte 1 el mundo). 49 de los
+50 mapas hallados así se dibujaron bien; al otro el guion le puso el mundo equivocado. Los mapas de 28x28 bloques, que
+también están en las tablas, no se han mirado. `tests/fs_maps_test.cpp` comprueba la lectura con una imagen inventada.
+Sin verificar: que las zonas sean píxel a píxel lo que muestra el juego, el uso de memoria y el ritmo de fotogramas en
+otros equipos (cada zona es una textura de hasta 3024x3024).
+
+La fluidez no se juzgó con guion: una ventana oculta no lleva el ritmo de una visible.
+
+Comprobado con guion en el equipo de desarrollo (pantalla completa 1920×1080 y 800×600, oscuro y claro, inglés y
+español): del menú a Ajustes, Controles, Salir y vuelta conservando el foco; de Ajustes a Archivos del juego y vuelta; de
+Jugar a la página de juego local y vuelta; una partida de dos jugadores arrancada desde el menú y el regreso a él; Jugar
+sin ROM. Sin verificar: `--slot` con el menú, la preparación de la opción B abierta desde Ajustes, el coste de CPU de dibujar el fondo, un mando físico en el menú, pantallas con escalado.

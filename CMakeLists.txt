@@ -291,12 +291,19 @@ if(GBAGAME_RECOMP_UI)
             "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
             "../patches/recomp-ui/0003-launcher-external-window.patch (see patches/README.md)")
     endif()
+    if(NOT _recomp_ui_platform_h MATCHES "launcher_platform_set_ui_zoom")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0004-launcher-ui-zoom.patch (see patches/README.md)")
+    endif()
     # The file screen (section 8.1) and the launcher's Sala pages (section 12)
     # use the launcher's SDL2 + ImGui build.
     add_library(game_launcher_ui STATIC src/game_launcher_boot.cpp src/fs_slots_ui.cpp
         src/fs_sala.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
         src/fs_window.cpp src/fs_window_lend.cpp
-        src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp
+        src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
+        src/fs_maps.cpp
+        src/fs_backdrop_draw.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -364,6 +371,19 @@ if(BUILD_TESTING)
     add_executable(fs_tween_test tests/fs_tween_test.cpp)
     target_include_directories(fs_tween_test PRIVATE src)
     add_test(NAME fs_tween COMMAND fs_tween_test)
+    # The main menu's entries: ctest --test-dir build -R fs_menu
+    add_executable(fs_menu_test tests/fs_menu_test.cpp src/fs_menu.cpp)
+    target_include_directories(fs_menu_test PRIVATE src)
+    add_test(NAME fs_menu COMMAND fs_menu_test)
+    # The launcher's background geometry: ctest --test-dir build -R fs_backdrop
+    add_executable(fs_backdrop_test tests/fs_backdrop_test.cpp src/fs_backdrop.cpp)
+    target_include_directories(fs_backdrop_test PRIVATE src)
+    add_test(NAME fs_backdrop COMMAND fs_backdrop_test)
+    # The stage areas behind the launcher, read from an invented cartridge image:
+    # ctest --test-dir build -R fs_maps
+    add_executable(fs_maps_test tests/fs_maps_test.cpp src/fs_maps.cpp)
+    target_include_directories(fs_maps_test PRIVATE src)
+    add_test(NAME fs_maps COMMAND fs_maps_test)
     # The Local page's pictures, read from an invented cartridge image:
     # ctest --test-dir build -R fs_link_portraits
     add_executable(fs_link_portraits_test tests/fs_link_portraits_test.cpp

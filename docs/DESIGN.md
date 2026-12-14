@@ -3268,3 +3268,61 @@ OpenGL.
 
 Not verified: scaled displays (125 %, 150 %), a Nintendo-layout controller, more than one monitor, Alt+Tab, 16:9 on this
 window, other graphics hardware, the packaged ZIP, a Linux build.
+
+### Main menu and backdrop (14 Dec 2026)
+
+First part of the launcher's redesign (the maintainer chose the design that day). The tabs and the three cards are gone:
+the launcher opens on **Pedestal** with *Play*, *Play online* (listed, disabled, "coming soon"), *Settings*, *Controls*
+and *Quit* (`src/fs_menu.*`). *Play* opens the Local page, or the Game files page when there is no usable ROM; with
+`--slot` it starts that file. *Game files* is now reached from *Settings*. Single player and Mods are not listed
+(`src/fs_modes.h`). Back and Esc return to the menu with the focus on the entry that was taken. The Local page, Settings,
+Controls and Game files are unchanged inside; they follow in later parts.
+
+Behind every page a repeated pattern of the four players' Links, standing and faint,
+drifts right and down (`src/fs_backdrop*`), read from the player's ROM (nothing of the game is in
+the program). The first version had four large shapes on the menu only; the maintainer found the screen empty and asked
+for a pattern, then chose
+the sprites over flat shapes (14 Dec). Without the ROM the background
+is plain.
+
+The same day the maintainer found the drift stuttering and the interface small:
+
+- The figures are textures, one smoothed quad each, instead of one rectangle per run of pixels; the pattern drifts at
+  18 px/s. While the window is in front and the display paces the frames, the launcher asks for one
+  at every refresh. On closing it writes the average rate to the console (`[fsr] menu: ...`).
+- The launcher is drawn at 125 % of the desktop's scale, less where 800x600 would not fit (launcher patch 0004). At
+  1920x1080 Settings now scrolls.
+
+Later the same day the maintainer found that the slanted stripes then behind the pattern did not fit, and the light
+theme so bright that the Links were hard to make out: the stripes are gone and the light theme is darker, its figures
+stronger.
+
+**Emblem on the menu (14 Dec 2026).** Beside the name, the project's provisional emblem (`assets/brand/`), drawn from
+`src/fs_logo_data.h`; after changing the SVG run `tools/brand_render.py menu src`.
+
+**Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
+reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly
+and faint (fainter on pages other than the menu, whose column is shaded). What it follows, found by disassembling the
+USA cartridge:
+
+| Address | What |
+|---|---|
+| `0x08146078` | Per world (0-5), a load list: tiles, the two layers' blocks, their types, a palette group |
+| `0x08146090` | Per map, a load list: the two layers, 63x63 blocks of 16x16 each (1008x1008 pixels), at `0x02038000` (lower) and `0x0203A000` (upper) |
+| `0x0854F7E8` | What the lists' sources count from |
+| `0x08429750`, `0x0844DD74` | Palette groups and the palettes |
+
+A list entry is three words: source (top bit: another follows), destination (0: a palette group), size (top bit: LZ77).
+Which world a map belongs to comes from records holding both (byte 0 the map, byte 1 the world). 49 of the 50 maps
+found that way drew correctly; the other got the wrong world from the script. Maps of 28x28 blocks, also in the tables,
+were not looked into. `tests/fs_maps_test.cpp` checks the reading on an invented image. Not verified: that the areas
+are pixel for pixel what the game shows, memory use and frame pacing on other machines (each area is a texture of up to
+3024x3024).
+
+Smoothness was not judged by script: a hidden window is not paced like a visible one.
+
+Checked by script on the development machine (fullscreen 1920×1080 and 800×600, dark and light, English and Spanish):
+menu to Settings, Controls, Quit and back with the focus kept; Settings to Game files and back; Play to the Local page
+and back; a two-player game started from the menu and the way back to it; Play without a ROM. Not verified: `--slot`
+with the menu, the option-B preparation reached from Settings, the CPU cost of drawing the backdrop, a physical
+controller on the menu, scaled displays.

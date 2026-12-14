@@ -23,6 +23,7 @@ struct Setup {
     std::filesystem::path ui_file;   // theme and language (fs_ui_prefs.h)
     LocalPlan local;                 // the last Local choices
     int fixed_slot = -1;             // --slot: Play starts that file at once
+    std::string version;             // of this program, shown under the menu
     std::string rom_sha1;            // of the ROM the Game files page asks for
     // The .sav run_game() will use with this ROM.
     std::function<std::filesystem::path(const std::string& rom)> save_path;

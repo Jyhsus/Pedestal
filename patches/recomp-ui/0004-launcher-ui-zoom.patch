@@ -1,0 +1,54 @@
+diff --git a/src/common/launcher_platform.h b/src/common/launcher_platform.h
+index a32581d..a7f9e36 100644
+--- a/src/common/launcher_platform.h
++++ b/src/common/launcher_platform.h
+@@ -93,6 +93,10 @@ void launcher_platform_set_quit_sdl(bool quit_sdl);
+ // SDL_Quit. NULL takes it back.
+ void launcher_platform_set_external_window(struct SDL_Window* window);
+ 
++// Draws the launcher `zoom` times the desktop's scale, or as near it as keeps
++// min_w x min_h logical units in the window. 1 takes it back.
++void launcher_platform_set_ui_zoom(float zoom, int min_w, int min_h);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/common/launcher_platform_sdl2.c b/src/common/launcher_platform_sdl2.c
+index b5dcc36..aa0634b 100644
+--- a/src/common/launcher_platform_sdl2.c
++++ b/src/common/launcher_platform_sdl2.c
+@@ -31,6 +31,15 @@ void launcher_platform_set_external_window(SDL_Window* window) {
+     s_external = window;
+ }
+ 
++static float s_zoom = 1.0f;          // the host's, over the desktop's scale
++static int s_zoom_min_w, s_zoom_min_h;
++
++void launcher_platform_set_ui_zoom(float zoom, int min_w, int min_h) {
++    s_zoom = zoom;
++    s_zoom_min_w = min_w;
++    s_zoom_min_h = min_h;
++}
++
+ void launcher_platform_set_quit_sdl(bool quit_sdl) {
+     s_quit_sdl = quit_sdl;
+ }
+@@ -447,6 +456,18 @@ void launcher_platform_refresh_metrics(LauncherPlatform* p) {
+         p->logical_w = (int)(p->pixel_w / s);
+         p->logical_h = (int)(p->pixel_h / s);
+     }
++    if (s_zoom > 1.0f && s_zoom_min_w > 0 && s_zoom_min_h > 0 && p->pixel_w > 0 &&
++        p->pixel_h > 0) {
++        const float fit_w = (float)p->pixel_w / ((float)s_zoom_min_w * s);
++        const float fit_h = (float)p->pixel_h / ((float)s_zoom_min_h * s);
++        float zoom = fit_w < fit_h ? fit_w : fit_h;
++        if (zoom > s_zoom) zoom = s_zoom;
++        if (zoom > 1.0f) {
++            p->display_scale = s * zoom;
++            p->logical_w = (int)(p->pixel_w / p->display_scale);
++            p->logical_h = (int)(p->pixel_h / p->display_scale);
++        }
++    }
+     if (p->logical_w > 0)
+         p->input_scale = (float)win_w / (float)p->logical_w;
+ }

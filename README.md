@@ -24,7 +24,7 @@ Windows 64-bit · alpha · you bring your own ROM
 | **Single player** (Anniversary style) | 📋 Planned | Two virtual GBAs, you control one Link and the other follows |
 | **Online play** (2–4 players) | 🔧 Not available | The engine's netcode exists, the game has not been tested online, and online progress would not be saved yet ([DESIGN](docs/DESIGN.md) §10) |
 | **16:9 view** | 🔬 Experimental | Optional wide view with known limits ([DESIGN](docs/DESIGN.md) §11) |
-| **Mods** | 🚧 In development | The page only shows a notice |
+| **Mods** | 🚧 In development | Not on the menu yet (the 0.0.2 download shows a notice page) |
 
 ## Roadmap
 
@@ -57,7 +57,7 @@ The game's ARM code is translated ahead of time into C++ and compiled into a nor
 
 1. Download `Pedestal-win64.zip` from the [releases page](https://github.com/Jyhsus/Pedestal/releases) (SHA-256 sums are listed there) and extract **all of it** into an empty folder you can write to (not "Program Files").
 2. Open **`Pedestal.exe`**.
-3. Go to **Local play**, press "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
+3. Press **Play** (**Local play** in the 0.0.2 download), then "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
 4. Press "Prepare the game". **Only once:** it takes a few minutes and 1 GB of free space (about 200 MB stay).
 5. Choose 2 to 4 players, each one's save file and controller, and press "Start".
 
@@ -121,6 +121,7 @@ git -C gbarecomp apply ../patches/gbarecomp/0012-host-window-external-window.pat
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
+git -C recomp-ui apply ../patches/recomp-ui/0004-launcher-ui-zoom.patch
 
 # 1. Build the recompiler (MSVC; use "Visual Studio 17 2022" for VS 2022)
 cmake -S gbarecomp -B gbarecomp\build -G "Visual Studio 18 2026" -A x64
