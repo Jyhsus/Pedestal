@@ -1505,7 +1505,7 @@ pantalla de alta frecuencia, imágenes más fluidas que los 59,73 Hz del juego,
 **sin cambiar la velocidad del juego ni lo que hace**. `src/fs_interp.*`, se
 activa con `FSR_INTERP=1`, solo en la vista 3:2 (16:9 no está cubierta);
 `FSR_INTERP_HZ` fija la frecuencia de imágenes; si no, la frecuencia de la
-pantalla 0 (por debajo de 61 Hz: 120). Aún no hay opción en el menú. Cómo
+pantalla 0 (por debajo de 61 Hz: 120). Desde el 13 dic 2026 se ajusta en el menú de pausa (abajo). Cómo
 funciona:
 
 * El tick de las GBA corre en un hilo propio mientras el hilo principal
@@ -1594,6 +1594,42 @@ emular las GBA en paralelo (un cambio del motor, sin empezar).
   máximo.
 * Los botones del mando son fijos (la disposición estándar de SDL); solo el
   teclado sigue a `keybinds.ini`.
+
+**Ajustes de movimiento (13 dic 2026, decisión del responsable: el tick de
+60 Hz opcional, no forzado).** El menú de pausa tiene una tercera categoría,
+*Movimiento*: movimiento suave (desactivado por defecto; no disponible en
+16:9), imágenes por segundo (automático, 120, 144, 240) y velocidad del juego
+(original, 59,73 Hz, por defecto; o 60,00 Hz). Los cambios se aplican al cerrar
+el menú, entre dos ticks. En una sesión abierta desde el launcher se conservan
+en `fsr_local_settings.ini` (`smooth`, `smooth_hz`, `speed`); una sesión
+`--local` nunca escribe el archivo. `FSR_INTERP` (0 o 1) y `FSR_INTERP_HZ`
+siguen fijando cómo empieza una sesión. A 60,00 Hz el juego va un 0,46 % más
+rápido; se espera que el control de frecuencia del audio (0,5 % como máximo) lo
+absorba. Es una categoría propia porque en la página Pantalla no cabían tres
+filas más.
+
+*Comprobado (13 dic 2026):* compilación; tests unitarios (12 de 12, incluidas
+las claves nuevas); una sesión grabada de 4 jugadores repetida 3.000
+fotogramas con el movimiento suave activado, desactivado, y activado (120 Hz,
+60,00 Hz) y desactivado desde el menú con `FSR_PAUSE_SCRIPT`, con líneas de
+escena idénticas a la grabación; pasadas alternadas del ejecutable anterior y
+del nuevo, misma carga. *Sin comprobar:* que los ajustes se conserven pasando
+por el launcher y volviendo, la página en 16:9, el sonido a 60,00 Hz de oído o
+por medición, si 60,00 Hz se ve más fluido en alguna pantalla, un mando real en
+la página nueva.
+`fsr-reviewer` (13 dic) encontró que una sesión 16:9 o `FSR_INTERP*` podían
+pisar la elección guardada, que apagar el suavizado en pausa dejaba las vistas
+en negro y que un archivo de ajustes ilegible podía reescribirse con los
+valores por defecto; corregido todo (solo se guarda lo que el jugador cambia, y
+los cambios empiezan con el tick siguiente), repetida la prueba por script; los
+tres casos en sí no se ejecutaron.
+*Prueba del responsable (13 dic 2026):* "va bien". Log (`jugar-suave`, sesión
+`2026-12-13_20-45-07`, desde el launcher, 4 jugadores): activó desde el menú
+60,00 Hz y el movimiento suave a 144 Hz y volvió al launcher;
+`fsr_local_settings.ini` conservó `smooth = on`, `smooth_hz = 144`,
+`speed = 60`. La sesión duró unos 19 segundos, así que el sonido a 60,00 Hz en
+una partida larga sigue sin comprobar; el log no muestra una sesión posterior
+que releyera los ajustes.
 
 ## 11. Pantalla ancha real 🔬 (hallazgos, 16 nov 2026)
 

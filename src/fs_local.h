@@ -40,6 +40,10 @@ struct LocalPlan {
     int keyboard = 0;                                  // the player who also has the keyboard, or -1
     bool integer_scale = false;                        // whole-number scale, larger bars
     bool wide = false;                                 // 16:9 views (fs_wide.h); needs the netplay build
+    // Picture and pace, also changed from the pause menu (DESIGN section 10).
+    bool smooth = false;   // interpolated pictures between ticks, 3:2 only (fs_interp.h)
+    int smooth_hz = 0;     // pictures per second, or 0: the first display's refresh rate
+    bool tick60 = false;   // the game at 60.00 Hz, 0.46% faster than the console's 59.73
     std::filesystem::path save_path;                   // the shared .sav (files 1-3)
     bool from_launcher = false;   // the pause menu can go back to it; not kept
 };

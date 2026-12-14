@@ -2,8 +2,8 @@
 // fs_pause.h — the pause menu of local play (docs/DESIGN.md section 12): a wide
 // Sala panel over the running picture, in the game's window, opened with Escape.
 // A header with Pause and Resume (in focus), the categories Game (the game volume,
-// and the way back to the launcher, behind a confirmation) and Display (the settings that can change
-// while the game runs, for the session only) on the left, and the options of the
+// and the way back to the launcher, behind a confirmation), Display (the settings that can change
+// while the game runs, for the session only) and Motion (smooth motion and the game's speed, kept) on the left, and the options of the
 // selected one on the right.
 //
 // The menu only asks. The runner (fs_local.cpp) stops every GBA while open() is
@@ -31,6 +31,11 @@ public:
         bool integer_scale = false;
         int screen = 0;            // into kScreenModels
         bool fps = false;          // frames a second in the title bar
+        // These three are kept for next time by the runner (fs_prefs.h).
+        bool smooth = false;            // interpolated pictures
+        int smooth_hz = 0;              // pictures per second, or 0: the display's
+        bool tick60 = false;            // the game at 60.00 Hz instead of 59.73
+        bool smooth_available = true;   // false in 16:9, which interpolation does not cover
     };
 
     // `program_dir` holds the launcher's theme and language (fs_ui_prefs.h) and

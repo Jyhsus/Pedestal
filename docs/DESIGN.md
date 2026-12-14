@@ -1401,8 +1401,7 @@ rates.
 display, pictures smoother than the game's 59.73 Hz, **without changing the
 game's speed or what it does**. `src/fs_interp.*`, on with `FSR_INTERP=1`, in
 the 3:2 view only (16:9 is not covered); `FSR_INTERP_HZ` sets the picture rate,
-otherwise the refresh rate of display 0 (below 61 Hz: 120). There is no menu
-option yet. How it works:
+otherwise the refresh rate of display 0 (below 61 Hz: 120). Since 13 Dec 2026 the pause menu sets it (below). How it works:
 
 * The GBAs' tick runs on a thread of its own while the main thread presents
   extra pictures on a fixed grid at the display's rate. Every view is drawn
@@ -1481,6 +1480,40 @@ hitch with four players is expected to need the GBAs emulated in parallel
   position only; with real controllers it has been tried with one at most.
 * Controller buttons are fixed (SDL's standard layout); only the keyboard
   follows `keybinds.ini`.
+
+**Motion settings (13 Dec 2026, maintainer's choice: the 60 Hz tick optional,
+not forced).** The pause menu has a third category, *Motion*: smooth motion
+(off by default; disabled in 16:9), pictures per second (automatic, 120, 144,
+240) and game speed (original 59.73 Hz by default, or 60.00 Hz). Changes apply
+when the menu closes, between two ticks. In a session started from the
+launcher they are kept in `fsr_local_settings.ini` (`smooth`, `smooth_hz`,
+`speed`); a `--local` session never writes the file. `FSR_INTERP` (0 or 1) and
+`FSR_INTERP_HZ` still set how a session starts. 60.00 Hz runs the game 0.46%
+faster; the audio bridge's rate control (at most 0.5%) is expected to absorb
+it. It is a category of its own because the Display page had no room for three
+more rows.
+
+*Verified (13 Dec 2026):* build; unit tests (12 of 12, the new keys included);
+a recorded 4-player session replayed for 3,000 frames with smooth motion on,
+off, and turned on (120 Hz, 60.00 Hz) and off again from the menu by
+`FSR_PAUSE_SCRIPT`, scene lines identical to the recording; alternated runs
+of the previous and new executables, same load. *Not verified:* keeping the
+settings through the launcher and back, the page in 16:9, sound at 60.00 Hz by
+ear or measurement, whether 60.00 Hz looks smoother on any display, a real
+controller on the new page.
+`fsr-reviewer` (13 Dec) found that a 16:9 session or `FSR_INTERP*` could
+overwrite the kept choice, that turning smoothing off while paused left the
+views black, and that an unreadable settings file could be rewritten with
+defaults; all fixed (only what the player changes is kept, and changes start
+with the next tick), the scripted run repeated; the three cases themselves
+were not run.
+*Maintainer's test (13 Dec 2026):* "va bien". Log (`jugar-suave`, session
+`2026-12-13_20-45-07`, from the launcher, 4 players): 60.00 Hz and smooth
+motion at 144 Hz turned on from the menu, then back to the launcher;
+`fsr_local_settings.ini` kept `smooth = on`, `smooth_hz = 144`, `speed = 60`.
+The session lasted about 19 seconds, so sound at 60.00 Hz over a long game is
+still not checked; the log does not show a later session reading the settings
+back.
 
 ## 11. Real widescreen 🔬 (findings, 16 Nov 2026)
 

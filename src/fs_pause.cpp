@@ -52,8 +52,10 @@ LngColor blend(const LngColor& a, const LngColor& b, float t) {
                     a.a + (b.a - a.a) * t};
 }
 
-enum class Category { Game, Display };
-constexpr int kCategoryCount = 2;
+enum class Category { Game, Display, Motion };
+constexpr int kCategoryCount = 3;
+constexpr const char* kCategoryNames[kCategoryCount] = {"category.game", "category.display",
+                                                       "category.motion"};
 enum class Look { Plain, Accent, Warn };
 
 // Dear ImGui keeps one current context for the whole program, and the window has
@@ -83,7 +85,7 @@ private:
 //   key:Name       press Down, Up, Left, Right, Return, Tab, Q or E
 //   pad:Name       the same with a controller: Down, Up, Left, Right, A, B, L1, R1
 //   device:Name    the hints of keyboard, xbox, switch or playstation
-//   category:N     show category 0 or 1, as a click would
+//   category:N     show category 0, 1 or 2, as a click would
 //   click:X,Y      a mouse click
 //   shot:PATH      save what the window shows as a BMP
 // With no variable set nothing here runs.
@@ -351,17 +353,22 @@ struct PauseMenu::Impl {
     }
 
     const char* category_name(Category c) const {
-        return c == Category::Game ? "category.game" : "category.display";
+        return kCategoryNames[static_cast<int>(c)];
     }
 
     // The controls of the page shown, in order.
     std::vector<const char*> page_order() const {
         if (category == Category::Game) return {"volume", "leave"};
+        if (category == Category::Motion) {   // a row that is off takes no focus
+            if (!display.smooth_available) return {"speed"};
+            if (!display.smooth) return {"smooth", "speed"};
+            return {"smooth", "smooth_hz", "speed"};
+        }
         if (display.fullscreen) return {"fullscreen", "fps", "image", "screen"};   // no window size
         return {"fullscreen", "window", "fps", "image", "screen"};
     }
 
-    static bool steps_value(const std::string& name) { return name == "window" || name == "screen"; }
+    static bool steps_value(const std::string& name) { return name == "window" || name == "screen" || name == "smooth_hz"; }
 
     // The control a press goes to from `from`, or nullptr to leave the focus alone.
     const char* target(const std::string& from, bool up, bool down, bool left, bool right) const {
@@ -373,10 +380,10 @@ struct PauseMenu::Impl {
             if (down || left) return category_name(category);
             return nullptr;
         }
-        if (from == "category.game" || from == "category.display") {
-            const bool game = from == "category.game";
-            if (up) return game ? "resume" : "category.game";
-            if (down) return game ? "category.display" : nullptr;
+        for (int i = 0; i < kCategoryCount; ++i) {
+            if (from != kCategoryNames[i]) continue;
+            if (up) return i == 0 ? "resume" : kCategoryNames[i - 1];
+            if (down) return i + 1 == kCategoryCount ? nullptr : kCategoryNames[i + 1];
             if (right) return page.front();
             return nullptr;
         }
@@ -760,6 +767,46 @@ struct PauseMenu::Impl {
                 "La proporción se elige antes de empezar."));
     }
 
+    void motion_page() {
+        const char* off = tr("Off", "No");
+        const char* on = tr("On", "Sí");
+        page_title(tr("Motion", "Movimiento"),
+                   to_launcher ? tr("Kept for next time", "Se conserva")
+                               : tr("This session only", "Solo esta sesión"));
+        const bool can = display.smooth_available;
+        section(tr("Picture", "Imagen"));
+        if (setting("smooth", tr("Smooth motion", "Movimiento suave"), can && display.smooth ? on : off,
+                    can, false)) {
+            display.smooth = !display.smooth;
+        }
+        const std::string rate = display.smooth_hz ? std::to_string(display.smooth_hz)
+                                                   : std::string(tr("Automatic", "Automático"));
+        if (const int by = setting("smooth_hz", tr("Pictures per second", "Imágenes por segundo"), rate,
+                                   can && display.smooth, true)) {
+            constexpr int kRates[] = {0, 120, 144, 240};
+            int at = 0;
+            for (int i = 0; i < 4; ++i) {
+                if (kRates[i] == display.smooth_hz) at = i;
+            }
+            display.smooth_hz = kRates[(at + by + 4) % 4];
+        }
+        space(6.0f);
+        section(tr("Pace", "Ritmo"));
+        if (setting("speed", tr("Game speed", "Velocidad del juego"),
+                    display.tick60 ? "60.00 Hz" : tr("Original (59.73 Hz)", "Original (59,73 Hz)"), true,
+                    false)) {
+            display.tick60 = !display.tick60;
+        }
+        space(2.0f);
+        line(small, th.text_muted,
+             tr("Changes apply when you close the menu.", "Los cambios se aplican al cerrar el menú."));
+        if (!can) {
+            line(small, th.text_muted,
+                 tr("Smooth motion does not work in 16:9 yet.",
+                    "El movimiento suave todavía no funciona en 16:9."));
+        }
+    }
+
     // ---- the frame -------------------------------------------------------------
 
     void header(float width) {
@@ -936,7 +983,7 @@ struct PauseMenu::Impl {
                                       kCategoryCount - 1);
             if (to != static_cast<int>(category)) {
                 category = static_cast<Category>(to);
-                ask(to == 0 ? "category.game" : "category.display");
+                ask(kCategoryNames[to]);
             }
         }
 
@@ -966,6 +1013,11 @@ struct PauseMenu::Impl {
                             category == Category::Display)) {
             category = Category::Display;
         }
+        ImGui::SetCursorPos(ImVec2(pad, top + 2.0f * (kTab + kGap) * scale));
+        if (category_button("category.motion", tr("Motion", "Movimiento"),
+                            category == Category::Motion)) {
+            category = Category::Motion;
+        }
         ImGui::GetWindowDrawList()->AddRectFilled(
             ImVec2(origin.x + column - kColumnGap * 0.5f * scale, origin.y + top),
             ImVec2(origin.x + column - kColumnGap * 0.5f * scale + 1.0f, origin.y + top + body_h),
@@ -978,7 +1030,8 @@ struct PauseMenu::Impl {
                               ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding,
                               ImGuiWindowFlags_NoBackground)) {
             if (category == Category::Game) game_page();
-            else display_page();
+            else if (category == Category::Display) display_page();
+            else motion_page();
         }
         ImGui::EndChild();
         ImGui::PopStyleVar();
@@ -1044,7 +1097,7 @@ struct PauseMenu::Impl {
             } else if (name == "launcher") {   // as in a session started from the launcher
                 to_launcher = arg != "0";
             } else if (name == "category") {
-                category = std::atoi(arg.c_str()) == 0 ? Category::Game : Category::Display;
+                category = static_cast<Category>(std::clamp(std::atoi(arg.c_str()), 0, kCategoryCount - 1));
             } else if (name == "device") {
                 s.device = arg == "xbox" ? 1 : arg == "switch" ? 2 : arg == "playstation" ? 3
                            : arg == "keyboard" ? 0 : -1;

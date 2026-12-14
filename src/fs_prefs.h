@@ -9,6 +9,9 @@
 //   keyboard = 1         a player, 1 to `players`, or none
 //   scale = fit          fit or integer
 //   view = 3:2           3:2 or 16:9
+//   smooth = off         off or on: interpolated pictures
+//   smooth_hz = auto     auto or 61-999
+//   speed = original     original (59.73 Hz) or 60
 //
 // A controller is kept as its position in local_pads() ("Controller N" on the
 // page), not as a device: if the order changes between runs, a player gets
@@ -45,6 +48,11 @@ void load(const std::filesystem::path& file, LocalPlan& plan);
 // Writes the file through a temporary one. False, with *error set, when it
 // cannot be written; an older file then stays as it was.
 bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string* error = nullptr);
+
+// Keeps plan's smooth, smooth_hz and tick60 and leaves the rest of the file
+// as it is: what the pause menu changes during a session.
+bool store_picture(const std::filesystem::path& file, const LocalPlan& plan,
+                   std::string* error = nullptr);
 
 // Sets only the fields whose flag was given, so they win over the file.
 void apply_flags(const LocalFlags& flags, LocalPlan& plan);

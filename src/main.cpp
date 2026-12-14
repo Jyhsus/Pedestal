@@ -514,6 +514,12 @@ int main(int argc, char** argv) {
                 for (auto& a : run_args) av.push_back(a.data());
                 const int rc = gbarecomp::run_game(static_cast<int>(av.size()), av.data(), local_opts);
                 if (!fsr::quit_to_menu()) return rc;   // window closed, as in single player
+                // The pause menu may have changed these and kept them (fs_prefs.h).
+                fsr::LocalPlan kept = last_local;
+                fsr::prefs::load(prefs_file, kept);
+                last_local.smooth = kept.smooth;
+                last_local.smooth_hz = kept.smooth_hz;
+                last_local.tick60 = kept.tick60;
                 fsr::set_boot_slot(-1);
                 continue;
             }

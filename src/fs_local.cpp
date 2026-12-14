@@ -32,6 +32,7 @@
 #include "fs_pads.h"
 #include "fs_pause.h"
 #include "fs_interp.h"
+#include "fs_prefs.h"
 #include "fs_save.h"
 #include "fs_sysinfo.h"
 #include "fs_ui_prefs.h"
@@ -515,39 +516,37 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 #endif
 
     // Presentation-only interpolation between game ticks, 3:2 view only
-    // (fs_interp.h, DESIGN section 10). FSR_INTERP=1 turns it on; FSR_INTERP_HZ
-    // overrides the presentation rate (default: the first display's).
+    // (fs_interp.h, DESIGN section 10): the plan's choice, changed from the pause
+    // menu. FSR_INTERP (0 or 1) and FSR_INTERP_HZ set how a session starts.
     std::vector<std::unique_ptr<InterpView>> interp;
     std::unique_ptr<InterpPool> interp_pool;
     std::unique_ptr<BackgroundJob> interp_job;   // runs the GBAs' tick
     std::vector<ViewScaler> interp_scalers;
     double interp_hz = 0;
+    double display_hz = 0;   // the first display's, once SDL's video is up
+    const bool interp_possible = view_w == kWidth;
     struct InterpDetach {
         GbaMultiplayerSession& session;
         std::vector<std::unique_ptr<InterpView>>& views;
-        ~InterpDetach() {
+        void operator()() {
             for (unsigned id = 0; id < views.size(); ++id) {
                 session.machine(id).ppu.set_presentation_observer(nullptr);
                 session.machine(id).ppu.set_rasterization_enabled(true);
                 interp_attach(&session.machine(id).bus, nullptr);
             }
+            views.clear();
         }
+        ~InterpDetach() { (*this)(); }
     } interp_detach{session, interp};
-    if (const char* on = std::getenv("FSR_INTERP"); on && *on && *on != '0' && view_w == kWidth) {
-        for (unsigned id = 0; id < players; ++id) {
-            interp.push_back(std::make_unique<InterpView>());
-            session.machine(id).ppu.set_presentation_observer(interp.back().get());
-            // Only the views' own pictures are shown: the GBA's PPU keeps its
-            // timing and every register the game can read, and stops drawing
-            // a picture nobody sees (about 1.3 ms per GBA per tick, 10 Dec
-            // 2026), as the 16:9 view does.
-            session.machine(id).ppu.set_rasterization_enabled(false);
-            interp_attach(&session.machine(id).bus, interp.back().get());
-        }
-        if (const char* hz = std::getenv("FSR_INTERP_HZ"); hz && *hz) interp_hz = std::atof(hz);
-        interp_pool = std::make_unique<InterpPool>(players - 1);
-        interp_job = std::make_unique<BackgroundJob>();
-    }
+    bool smooth = plan.smooth;
+    if (const char* on = std::getenv("FSR_INTERP"); on && *on) smooth = *on != '0';
+    double forced_hz = 0;
+    if (const char* hz = std::getenv("FSR_INTERP_HZ"); hz && *hz) forced_hz = std::atof(hz);
+    // Pictures per second for a choice (0: the display's), never below the game's.
+    const auto pictures_hz = [&](int chosen) {
+        const double hz = chosen > 0 ? chosen : display_hz;
+        return hz < 61 ? 120.0 : hz;
+    };
 
     // The window starts at the views' own size times the launcher's scale and
     // can be resized freely; the picture is redrawn for whatever size it has.
@@ -570,14 +569,33 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     window.set_volume(boot.volume);
     window.set_fps_readout(boot.show_fps);
     window.set_gamepad_enabled(false);   // PadSeats (fs_pads.h) owns every controller
-    if (!interp.empty()) {   // the display's rate, once SDL's video is up
-        SDL_DisplayMode mode{};
-        if (interp_hz <= 0 && SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0) {
-            interp_hz = mode.refresh_rate;
+    if (SDL_DisplayMode mode{}; SDL_GetCurrentDisplayMode(0, &mode) == 0) display_hz = mode.refresh_rate;
+    interp_hz = pictures_hz(plan.smooth_hz);
+    if (forced_hz >= 61) interp_hz = forced_hz;
+    // Only between two ticks: the observers see whole frames. A view has nothing
+    // to show until the next one; the canvas keeps the last picture meanwhile.
+    const auto set_interp = [&](bool on) {
+        if (on == !interp.empty() || !interp_possible) return;
+        if (!on) {
+            interp_detach();
+            log.line("interpolation off");
+            return;
         }
-        if (interp_hz < 61) interp_hz = 120;
+        for (unsigned id = 0; id < players; ++id) {
+            interp.push_back(std::make_unique<InterpView>());
+            session.machine(id).ppu.set_presentation_observer(interp.back().get());
+            // Only the views' own pictures are shown: the GBA's PPU keeps its
+            // timing and every register the game can read, and stops drawing
+            // a picture nobody sees (about 1.3 ms per GBA per tick, 10 Dec
+            // 2026), as the 16:9 view does.
+            session.machine(id).ppu.set_rasterization_enabled(false);
+            interp_attach(&session.machine(id).bus, interp.back().get());
+        }
+        if (!interp_pool) interp_pool = std::make_unique<InterpPool>(players - 1);
+        if (!interp_job) interp_job = std::make_unique<BackgroundJob>();
         log.line("interpolation on: presenting up to %.0f Hz", interp_hz);
-    }
+    };
+    set_interp(smooth);
 
     PadSeats seats(plan.pad, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
     // Escape: the pause menu, over the running picture (fs_pause.h). Declared
@@ -590,7 +608,17 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         if (boot.screen == kScreenModels[i]) shown.screen = i;
     }
     shown.fps = boot.show_fps;
+    shown.smooth_available = interp_possible;
+    shown.smooth = !interp.empty();
+    shown.smooth_hz = forced_hz >= 61 ? static_cast<int>(forced_hz) : plan.smooth_hz;
+    shown.tick60 = plan.tick60;
     PauseMenu menu(boot.config_directory, plan.from_launcher, shown);
+    // What goes to the settings file: the plan's choices, plus what the player
+    // changes here. Not what FSR_INTERP, FSR_INTERP_HZ or a 16:9 view show.
+    LocalPlan kept;
+    kept.smooth = plan.smooth;
+    kept.smooth_hz = plan.smooth_hz;
+    kept.tick60 = plan.tick60;
     window.set_host_ui(menu.hooks());
     menu.set_volume(window.volume());
     // The game volume slider is the launcher's volume (config.ini): kept once the
@@ -643,7 +671,19 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     // waitable timer on Windows, and a late frame is never paid back with a
     // short one. The plain sleep_until used before woke on Windows' ~15.6 ms
     // tick: 16.74 +- 4.5 ms between presents (24 Nov 2026 measurements).
-    gbarecomp::FramePacer pacer;
+    // The console's 59.73 Hz, or 60.00 by the player's choice (0.46% faster; the
+    // audio bridge's rate control takes up the difference, up to 0.5%).
+    std::optional<gbarecomp::FramePacer> pacer;
+    bool tick60 = false;
+    double tick_ms = 0;
+    const auto set_speed = [&](bool sixty) {
+        const double hz = sixty ? 60.0 : gbarecomp::FramePacer::kGbaFrameHz;
+        tick60 = sixty;
+        tick_ms = 1000.0 / hz;
+        pacer.emplace(hz);
+        log.line("game speed: %.4f ticks a second", hz);
+    };
+    set_speed(plan.tick60);
     // Work per loop (emulating every GBA, drawing and presenting), against
     // the GBA's 16.74 ms frame: logged every 600 frames and at the end, so a
     // session shows whether this machine kept up (docs/PLAYTEST.md).
@@ -694,7 +734,6 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                  t.present_ms / t.frames, t.worst_ms, t.late, t.stalls);
     };
 
-    constexpr double kTickMs = 1000.0 / gbarecomp::FramePacer::kGbaFrameHz;
     for (;;) {
         const auto work_start = Clock::now();
         // The canvas is the window's own pixels; each view is scaled into its
@@ -725,7 +764,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                         const ViewRect& view = layout.view[id];
                         if (view.w < 1 || view.h < 1) return;
                         const std::uint8_t* pixels = newest ? interp[id]->render(1.0)
-                                                                : interp[id]->render_now(kTickMs);
+                                                                : interp[id]->render_now(tick_ms);
                         if (!pixels) return;   // nothing yet; the GBA's own picture may be mid-write
                         interp_scalers[id].blit(
                             pixels, canvas.data() + view.y * stride + static_cast<std::size_t>(view.x) * 3, stride);
@@ -802,11 +841,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             // a real window can take 100 ms, and the estimate only learns from
             // pictures presented (9 Dec 2026: the screen stayed black).
             const bool overdue = now - last_present > std::chrono::duration_cast<Clock::duration>(
-                                                          std::chrono::duration<double, std::milli>(kTickMs));
+                                                          std::chrono::duration<double, std::milli>(tick_ms));
             if (!overdue && now + std::chrono::duration_cast<Clock::duration>(
                           std::chrono::duration<double, std::milli>(interp_est_ms)) >
                 work_start + std::chrono::duration_cast<Clock::duration>(
-                                 std::chrono::duration<double, std::milli>(kTickMs + 0.5))) {
+                                 std::chrono::duration<double, std::milli>(tick_ms + 0.5))) {
                 if (!interp_deferred) ++interp_deferrals;
                 interp_deferred = true;
                 std::this_thread::yield();
@@ -817,7 +856,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             const double took = since(now);
             interp_est_ms = interp_est_ms * 0.9 + took * 0.1;
             if (took > interp_est_ms) interp_est_ms = took * 0.5 + interp_est_ms * 0.5;
-            interp_est_ms = std::min(interp_est_ms, kTickMs * 0.4);
+            interp_est_ms = std::min(interp_est_ms, tick_ms * 0.4);
             interp_ms_sum += took;
             ++interp_presents;
             next_present += slot;
@@ -908,7 +947,20 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             window.set_fps_readout(wanted.fps);
             log.line("pause menu: fps readout %d", wanted.fps ? 1 : 0);
         }
+        const bool pace_changed = wanted.smooth != shown.smooth || wanted.smooth_hz != shown.smooth_hz ||
+                                  wanted.tick60 != shown.tick60;
+        if (wanted.smooth_hz != shown.smooth_hz) interp_hz = pictures_hz(wanted.smooth_hz);
+        if (wanted.smooth != shown.smooth) kept.smooth = wanted.smooth;
+        if (wanted.smooth_hz != shown.smooth_hz) kept.smooth_hz = wanted.smooth_hz;
+        if (wanted.tick60 != shown.tick60) kept.tick60 = wanted.tick60;
         shown = wanted;
+        // Kept for next time; a --local session never writes the file.
+        if (pace_changed && plan.from_launcher) {
+            std::string error;
+            if (!prefs::store_picture(boot.config_directory / prefs::kFileName, kept, &error)) {
+                log.line("picture settings not kept: %s", error.c_str());
+            }
+        }
         if (int pct = 0; menu.take_volume(&pct)) {
             window.set_volume(pct);
             log.line("pause menu: volume %d", window.volume());
@@ -975,6 +1027,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         // the same frame.
         const bool frozen = paused || menu.open();
         if (!frozen) {
+            // The menu's choices start with the next tick, never while paused:
+            // turning smoothing off leaves the GBAs' own pictures blank until
+            // they have run again.
+            set_interp(shown.smooth);
+            if (shown.tick60 != tick60) set_speed(shown.tick60);
             for (unsigned id = 0; id < players; ++id) buttons[id] = seats.buttons(id);
             if (plan.keyboard >= 0 && plan.keyboard < static_cast<int>(players)) {
                 buttons[plan.keyboard] |= static_cast<std::uint16_t>(~events.keyinput & 0x3FF);
@@ -1125,12 +1182,12 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         }
         if (!interp.empty() && !frozen) {
             // Further pictures until the next tick, one per display refresh.
-            while (since(work_start) < kTickMs - 0.3) present_when_due();
+            while (since(work_start) < tick_ms - 0.3) present_when_due();
             ++interp_ticks;
             const double total = since(work_start);
-            if (total > kTickMs + 1.5) {   // the pacer will start a fresh period: time lost
+            if (total > tick_ms + 1.5) {   // the pacer will start a fresh period: time lost
                 ++interp_late;
-                interp_late_ms += total - kTickMs;
+                interp_late_ms += total - tick_ms;
             }
             if (interp_ticks % 600 == 0) {
                 InterpStats sum;
@@ -1162,7 +1219,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                          sum.fresh, sum.camera_frames, sum.camera_off);
             }
         }
-        pacer.wait_for_next_frame();
+        pacer->wait_for_next_frame();
     }
 
     keep_volume(true);

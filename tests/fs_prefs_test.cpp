@@ -37,12 +37,16 @@ fsr::LocalPlan chosen() {
     plan.keyboard = 3;
     plan.integer_scale = true;
     plan.wide = true;
+    plan.smooth = true;
+    plan.smooth_hz = 144;
+    plan.tick60 = true;
     return plan;
 }
 
 bool same_choices(const fsr::LocalPlan& a, const fsr::LocalPlan& b) {
     return a.players == b.players && a.pad == b.pad && a.keyboard == b.keyboard &&
-           a.integer_scale == b.integer_scale && a.wide == b.wide;
+           a.integer_scale == b.integer_scale && a.wide == b.wide && a.smooth == b.smooth &&
+           a.smooth_hz == b.smooth_hz && a.tick60 == b.tick60;
 }
 
 void write(const fs::path& file, const std::string& text) {
@@ -171,6 +175,28 @@ void flags_win_over_the_file(const fs::path& dir) {
     CHECK(fresh.integer_scale && !fresh.wide && fresh.keyboard == 0 && fresh.players == 2);
 }
 
+// What the pause menu keeps: only the picture's three choices change.
+void picture_choices_are_stored_alone(const fs::path& dir) {
+    const fs::path file = dir / "picture.ini";
+    CHECK(fsr::prefs::save(file, chosen()));
+    fsr::LocalPlan session;   // defaults everywhere else
+    session.smooth = false;
+    session.smooth_hz = 0;
+    session.tick60 = false;
+    CHECK(fsr::prefs::store_picture(file, session));
+    fsr::LocalPlan expected = chosen();
+    expected.smooth = false;
+    expected.smooth_hz = 0;
+    expected.tick60 = false;
+    fsr::LocalPlan got;
+    fsr::prefs::load(file, got);
+    CHECK(same_choices(got, expected));
+    CHECK(loaded(file, "smooth = yes\nsmooth_hz = 60\nspeed = 61\n").smooth == false);
+    CHECK(loaded(file, "smooth_hz = 60\n").smooth_hz == 0);
+    CHECK(loaded(file, "smooth_hz = 165\n").smooth_hz == 165);
+    CHECK(loaded(file, "smooth_hz = 144\nsmooth_hz = auto\n").smooth_hz == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -185,6 +211,7 @@ int main() {
     duplicate_controllers_are_dropped(dir);
     unwritable_target_fails(dir);
     flags_win_over_the_file(dir);
+    picture_choices_are_stored_alone(dir);
     std::error_code ec;
     fs::remove_all(dir, ec);
     if (failures) {

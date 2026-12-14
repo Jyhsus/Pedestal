@@ -63,6 +63,13 @@ void load(const std::filesystem::path& file, LocalPlan& plan) {
             if (value == "fit" || value == "integer") plan.integer_scale = value == "integer";
         } else if (key == "view") {
             if (value == "3:2" || value == "16:9") plan.wide = value == "16:9";
+        } else if (key == "smooth") {
+            if (value == "on" || value == "off") plan.smooth = value == "on";
+        } else if (key == "smooth_hz") {
+            if (value == "auto") plan.smooth_hz = 0;
+            else number(value, 61, 999, plan.smooth_hz);
+        } else if (key == "speed") {
+            if (value == "original" || value == "60") plan.tick60 = value == "60";
         } else if (key.size() == 4 && key.compare(0, 3, "pad") == 0 && key[3] >= '1' &&
                    key[3] < '1' + kLocalMaxPlayers) {
             position(value, kMaxPadPosition, plan.pad[key[3] - '1']);
@@ -95,7 +102,10 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
         }
         out << "keyboard = " << position_text(plan.keyboard) << '\n'
             << "scale = " << (plan.integer_scale ? "integer" : "fit") << '\n'
-            << "view = " << (plan.wide ? "16:9" : "3:2") << '\n';
+            << "view = " << (plan.wide ? "16:9" : "3:2") << '\n'
+            << "smooth = " << (plan.smooth ? "on" : "off") << '\n'
+            << "smooth_hz = " << (plan.smooth_hz ? std::to_string(plan.smooth_hz) : "auto") << '\n'
+            << "speed = " << (plan.tick60 ? "60" : "original") << '\n';
         out.close();
         if (!out) {
             if (error) *error = "cannot write " + temporary.string();
@@ -110,6 +120,22 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
         return false;
     }
     return true;
+}
+
+bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+    // A file that is there but cannot be read now is left alone: saving over it
+    // would put the Local page's other choices back to the defaults.
+    std::error_code ec;
+    if (std::filesystem::exists(file, ec) && !std::ifstream(file)) {
+        if (error) *error = "cannot read " + file.string();
+        return false;
+    }
+    LocalPlan kept;
+    load(file, kept);
+    kept.smooth = plan.smooth;
+    kept.smooth_hz = plan.smooth_hz;
+    kept.tick60 = plan.tick60;
+    return save(file, kept, error);
 }
 
 void apply_flags(const LocalFlags& flags, LocalPlan& plan) {
