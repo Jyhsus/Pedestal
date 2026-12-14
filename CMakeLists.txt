@@ -327,6 +327,10 @@ if(BUILD_TESTING)
     add_executable(fs_volume_test tests/fs_volume_test.cpp src/fs_volume.cpp)
     target_include_directories(fs_volume_test PRIVATE src)
     add_test(NAME fs_volume COMMAND fs_volume_test)
+    # The priority of a local session: ctest --test-dir build -R fs_priority
+    add_executable(fs_priority_test tests/fs_priority_test.cpp src/fs_sysinfo.cpp)
+    target_include_directories(fs_priority_test PRIVATE src)
+    add_test(NAME fs_priority COMMAND fs_priority_test)
     # Launcher theme and language file: ctest --test-dir build -R fs_ui_prefs
     add_executable(fs_ui_prefs_test tests/fs_ui_prefs_test.cpp src/fs_ui_prefs.cpp)
     target_include_directories(fs_ui_prefs_test PRIVATE src)

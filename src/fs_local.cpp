@@ -1243,6 +1243,9 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 // scripted.
 int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNetplayBoot& boot) {
     SessionLog log(boot.config_directory);
+    // Other busy programs slow the game much less above normal priority.
+    const SessionPriority priority;
+    log.line("process priority: %s", priority.raised() ? "above normal for this session" : "left as it was");
     try {
         return run_session(launch, boot, log);
     } catch (const std::exception& e) {

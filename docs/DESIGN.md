@@ -1481,6 +1481,13 @@ hitch with four players is expected to need the GBAs emulated in parallel
 * Controller buttons are fixed (SDL's standard layout); only the keyboard
   follows `keybinds.ini`.
 
+**Priority of a local session (14 Dec 2026).** While a local session lasts the
+process runs above normal (`fsr::SessionPriority`; only raised from normal, so
+a priority set by hand, before or during the session, is kept) and goes back on
+return to the launcher.
+Measured without a window with generated load: see `PROGRESS.md` (same date),
+which also lists what is not covered.
+
 **Motion settings (13 Dec 2026, maintainer's choice: the 60 Hz tick optional,
 not forced).** The pause menu has a third category, *Motion*: smooth motion
 (off by default; disabled in 16:9), pictures per second (automatic, 120, 144,

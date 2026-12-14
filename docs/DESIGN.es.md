@@ -1595,6 +1595,12 @@ emular las GBA en paralelo (un cambio del motor, sin empezar).
 * Los botones del mando son fijos (la disposición estándar de SDL); solo el
   teclado sigue a `keybinds.ini`.
 
+**Prioridad de una sesión local (14 dic 2026).** Mientras dura una sesión local
+el proceso corre por encima de lo normal (`fsr::SessionPriority`; solo se sube
+desde normal, así que una prioridad puesta a mano, antes o durante la sesión,
+se respeta) y vuelve al regresar al launcher. Medido sin ventana con carga generada: ver
+`PROGRESS.es.md` (misma fecha), que también recoge lo no cubierto.
+
 **Ajustes de movimiento (13 dic 2026, decisión del responsable: el tick de
 60 Hz opcional, no forzado).** El menú de pausa tiene una tercera categoría,
 *Movimiento*: movimiento suave (desactivado por defecto; no disponible en
