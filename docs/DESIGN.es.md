@@ -3540,7 +3540,7 @@ arriba y abajo eligen partida o Invitado, saltando las que tiene otro) y listo (
 listo, B o Esc retrocede un paso (listo, eligiendo, fuera, y al menú solo si no hay nadie unido; desde un dispositivo sin
 columna detiene la cuenta y quita todos los «listo»). Con 2 o más jugadores
 en los puestos 1 a N, todos listos, una cuenta de 3 s empieza la partida; cualquier cosa que lo rompa la cancela. X abre
-la página de Partidas (la parte 3 lo llevará a la columna), Y o Supr saca a quien tenga el mando ausente. Cada
+el panel de partidas (parte 3, abajo), Y o Supr saca a quien tenga el mando ausente. Cada
 dispositivo actúa sobre su columna, así que en esta página Dear ImGui no mueve ningún foco; al salir se espera a que se
 suelten los botones, o la B que salió se leería otra vez y preguntaría si cerrar (visto en una captura guionizada,
 corregido). El tamaño de imagen y la proporción pasaron a Ajustes, que los guarda al momento (`prefs::store_view`).
@@ -3549,6 +3549,23 @@ ratón y un mando virtual, en oscuro y claro, incluida una partida arrancada por
 elegidos sobre una copia del guardado. **Sin comprobar:** mandos físicos, varios a la vez, cuatro jugadores, el stick,
 Y con una desconexión real, pantallas con escalado. Donde esta sección o la 10 hablen de tarjetas de la página Local,
 de un botón Start o de los dos desplegables, se refieren a la página anterior a este cambio.
+
+**Partidas, Ajustes y Controles (14 dic 2026, parte 3 del rediseño).** X (o la X junto a la partida de la columna) abre
+un panel sobre las columnas que solo manejan el dispositivo de ese jugador y el ratón: Nueva partida (en la primera
+vacía), Renombrar y Borrar (la partida de su columna; una columna nunca puede tener la de otro, así que la ajena no se
+toca) y Volver. El nombre se pone en la cuadrícula de letras del juego, de 1 a 6 caracteres; quien usa teclado también
+puede escribirlo. B borra una letra y, sin ninguna, vuelve; Start acepta. Borrar pregunta con Cancelar seleccionado.
+Con el panel abierto no corre la cuenta, y se cierra sin escribir nada si se va su mando. Las escrituras pasan por el
+mismo código que la página de partidas (`SlotPanel`, `fs_save`). El botón Partidas desaparece; aquella página queda
+para la ruta de un jugador. Reglas: `src/fs_manage.*` (prueba `fs_manage`); dibujo: `src/fs_manage_page.*`. Ajustes
+tiene tres pestañas, Pantalla, Sonido y General, y cada opción es una fila que se cambia en el sitio (izquierda y
+derecha; A, Intro o clic pasan a la siguiente) en vez de una lista desplegable. El volumen va de 5 en 5. Filtrado lineal
+y Saltar el launcher no se muestran mientras no se ofrezcan un jugador ni en línea; sus valores guardados se conservan.
+Controles usa las mismas pestañas para sus cuatro dispositivos; Q y E o LB y RB cambian de pestaña en ambas páginas.
+**Comprobado con guion** sobre una copia del guardado: crear, renombrar y borrar con un mando virtual, el panel con
+teclado, en oscuro y claro, a 1920x1080 y 800x600, las pestañas, y que asignar Q como tecla no cambia de pestaña.
+**Sin comprobar:** mandos físicos, escribir un nombre con un teclado real, el stick, un guardado ilegible o una carpeta
+sin escritura con el panel, cuatro jugadores.
 
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose

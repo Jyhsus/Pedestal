@@ -28,7 +28,7 @@ ya se ha comprobado sin personas, y lo que no, está en
    `saves\four_swords_usa.antes-de-la-prueba.sav`. Si existe
    `saves\four_swords_usa.file4.sav` (la 4.ª partida), cópialo también.
 3. Si quieres, crea en la pantalla de partidas un archivo nuevo solo para la
-   prueba ("New file"; en la alfa de multijugador local: **Jugar** → **Partidas**; en la descarga 0.0.2, **Multijugador local**). Hay 4 archivos; cada archivo lo juega como mucho una
+   prueba ("New file"; en la alfa de multijugador local: **Jugar**, pulsa A o Intro para unirte y luego **X**; en la descarga 0.0.2, **Multijugador local**). Hay 4 archivos; cada archivo lo juega como mucho una
    persona y el resto entra como invitado (Guest), que nunca se guarda.
 
 Si algo sale mal con el guardado, vuelve a poner la copia en su sitio con el
@@ -125,7 +125,7 @@ Terminad una fase entera, con su jefe. Anota qué fase y cuánto se tardó.
    de pausa, que detiene a todos los jugadores; en su categoría **Partida**,
    **Volver al launcher** pide confirmación, con Cancelar seleccionado. Cerrar la
    ventana también termina la sesión y guarda.
-2. Vuelve a abrir el juego. En la pantalla de partidas (**Jugar** → **Partidas**), comprueba que cada
+2. Vuelve a abrir el juego. En la pantalla de jugadores (**Jugar**, únete y usa arriba y abajo), comprueba que cada
    archivo usado conserva su progreso y que los demás archivos siguen igual.
 
 Es la prueba más importante del guardado: en las pruebas automáticas el

@@ -28,7 +28,7 @@ already been checked without people, and what has not, is in
    `saves\four_swords_usa.before-playtest.sav`. If there is a
    `saves\four_swords_usa.file4.sav` (the 4th file), copy it too.
 3. If you like, create a new file on the file screen just for the test ("New
-   file"; in the local multiplayer alpha: **Play** → **Save files**; in the 0.0.2 download, **Local play**). There are 4 files; each file is played by one person at most and
+   file"; in the local multiplayer alpha: **Play**, press A or Enter to join, then **X**; in the 0.0.2 download, **Local play**). There are 4 files; each file is played by one person at most and
    everyone else joins as a guest (Guest), which is never saved.
 
 If something goes wrong with saving, put the copy back with the game closed.
@@ -124,7 +124,7 @@ took.
    stops every player; in its **Game** category **Back to the launcher** asks for
    confirmation, with Cancel selected. Closing the window also ends the session
    and saves.
-2. Open the game again. On the file screen (**Play** → **Save files**), check that each file that was
+2. Open the game again. On the player screen (**Play**, join, then up and down), check that each file that was
    played kept its progress and that the other files are unchanged.
 
 This is the most important save test: in the automated tests the game never

@@ -62,7 +62,6 @@ void settle(Files& file, const Board& board, const Used& used, int seat) {
 }
 
 Outcome apply(State& state, Board& board, Files& file, const Used& used, int seat, Action action) {
-    if (action == Action::Manage) return Outcome::ToFiles;
     const bool joined = seat >= 0 && seat < kPadPlayers && board[seat].device != Device::None;
     if (action == Action::Back) {
         if (!joined) {

@@ -17,6 +17,10 @@ constexpr std::int64_t kCountdownMs = 3000;
 
 // What a device holds, as bits.
 constexpr unsigned kConfirm = 1, kCancel = 2, kUp = 4, kDown = 8, kManage = 16, kDrop = 32;
+// For the file panel (fs_manage.h): kStart accepts a name, kLeave (Escape)
+// leaves the screen at once.
+// kErase (Backspace) deletes a typed letter.
+constexpr unsigned kLeft = 64, kRight = 128, kStart = 256, kLeave = 512, kErase = 1024;
 
 using Files = std::array<int, kPadPlayers>;          // LocalPlan::file
 using Used = std::array<bool, save::kFileCount>;     // the files that have been created
@@ -27,7 +31,7 @@ struct State {
 };
 
 enum class Action { None, Join, Previous, Next, Confirm, Back, Manage, Drop };
-enum class Outcome { None, ToMenu, ToFiles };
+enum class Outcome { None, ToMenu };
 
 // The bits of `held` that `device` did not hold the last time. What it already
 // holds the first time it is seen is not a press.

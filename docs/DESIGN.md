@@ -3305,8 +3305,8 @@ Start button. A column per player: free ("Press A"), choosing (the figure stands
 skipping files another player holds) and ready (it walks). A or Enter joins and then marks ready, B or Esc steps back
 (ready, choosing, out, and to the menu only when nobody has joined; from a device without a column it stops a running
 count and takes every ready away). With 2 or more players in places 1 to N, all
-ready, a 3 s countdown starts the game; anything that breaks that cancels it. X opens the Save files page (part 3 will
-move that into the column), Y or Delete takes out players whose controller is gone. Each device acts on its own column,
+ready, a 3 s countdown starts the game; anything that breaks that cancels it. X opens the file panel (part 3, below),
+Y or Delete takes out players whose controller is gone. Each device acts on its own column,
 so Dear ImGui moves no focus on this page; leaving it waits for the buttons to be let go, or the B that left would be
 read again and ask about quitting (seen in a scripted capture, fixed). Image size and aspect ratio moved to Settings,
 which saves them at once (`prefs::store_view`). Rules: `src/fs_select.*` (test `fs_select`); drawing:
@@ -3315,6 +3315,22 @@ including a game started by the countdown with the chosen files on a copy of the
 controllers, several at once, four players, the stick, Y with a real disconnection, scaled displays. Where this
 section or section 10 speaks of Local-page cards, a Start button or the two picture lists, that is the page before
 this change.
+
+**Files, Settings and Controls (14 Dec 2026, part 3 of the redesign).** X (or the X beside the column's file) opens a
+panel over the columns that only that player's device and the mouse work: New file (in the first empty one), Rename and
+Erase (the column's own file; a column can never hold another player's, so theirs cannot be touched) and Back. Names go
+on the game's own character grid, 1 to 6 characters; a keyboard player may also type. B deletes a letter and, with none
+left, goes back; Start accepts. Erasing asks with Cancel selected. While the panel is open no count runs, and it closes,
+writing nothing, if its controller goes. Writes go through the same code as the files page (`SlotPanel`, `fs_save`).
+The Save files button is gone; that page remains for the single-player route. Rules: `src/fs_manage.*` (test
+`fs_manage`); drawing: `src/fs_manage_page.*`. Settings has three tabs, Display, Sound and General, and every option is
+a row changed in place (left and right; A, Enter or a click take the next one) instead of a drop-down. Volume moves in
+steps of 5. Linear filtering and Skip the launcher are not shown while neither single player nor online is offered;
+their saved values are kept. Controls uses the same tabs for its four devices; Q and E or LB and RB change tab on both
+pages. **Checked by script** on a copy of the save: create, rename and erase with a virtual controller, the panel with
+the keyboard, dark and light, 1920x1080 and 800x600, the tabs, and that binding Q as a key does not change the tab.
+**Not checked:** physical controllers, typing a name on a real keyboard, the stick, an unreadable save or a folder
+without write access with the panel, four players.
 
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly

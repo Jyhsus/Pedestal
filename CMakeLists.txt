@@ -303,7 +303,7 @@ if(GBAGAME_RECOMP_UI)
         src/fs_window.cpp src/fs_window_lend.cpp
         src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
         src/fs_maps.cpp
-        src/fs_backdrop_draw.cpp src/fs_select_page.cpp
+        src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -319,7 +319,7 @@ if(GBAGAME_RECOMP_UI)
     endif()
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
-    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
+    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
         src/fs_pause.cpp
         src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
@@ -360,6 +360,10 @@ if(BUILD_TESTING)
     add_executable(fs_select_test tests/fs_select_test.cpp src/fs_select.cpp src/fs_join.cpp)
     target_include_directories(fs_select_test PRIVATE src)
     add_test(NAME fs_select COMMAND fs_select_test)
+    # Managing save files from the columns: ctest --test-dir build -R fs_manage
+    add_executable(fs_manage_test tests/fs_manage_test.cpp src/fs_manage.cpp src/fs_save.cpp)
+    target_include_directories(fs_manage_test PRIVATE src)
+    add_test(NAME fs_manage COMMAND fs_manage_test)
     # Where the program's window goes: ctest --test-dir build -R fs_window
     if(TARGET SDL2::SDL2)
         add_executable(fs_window_test tests/fs_window_test.cpp src/fs_window.cpp src/fs_ui_prefs.cpp)

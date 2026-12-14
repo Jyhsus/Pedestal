@@ -26,9 +26,9 @@ FIRST START
     the game are done ("n of 34 files"). Keep the window open and the PC on. "Cancel"
     stops it; "Try again" continues where it left off. When it ends, the game opens by
     itself on the player screen, with your ROM already chosen: each player (2-4) presses A
-    (Enter on the keyboard), picks a save file with up and down and presses A again. When
-    all are ready, a 3 second count starts the game: you reach the Four Swords lobby (the
-    "link room").
+    (Enter on the keyboard), picks a save file with up and down and presses A again (X
+    creates, renames or erases a file). When all are ready, a 3 second count starts the
+    game: you reach the Four Swords lobby (the "link room").
  4. Next times: open Pedestal.exe again. The game is already made, so it opens at once
     (the step is skipped). You may also open FourSwordsRecomp.exe, which is the game itself
     once it exists. If the ROM was moved, "Game files" asks for it again.
@@ -127,8 +127,9 @@ PRIMER ARRANQUE
     ventana abierta y el PC encendido. "Cancelar" lo detiene; "Reintentar" continua donde
     se quedo. Al terminar, el juego se abre solo en la pantalla de jugadores, con tu ROM ya
     elegida: cada jugador (2-4) pulsa A (Intro en el teclado), elige partida con arriba y
-    abajo y pulsa A otra vez. Con todos listos, una cuenta de 3 segundos empieza la
-    partida: llegas a la sala de Four Swords (la "sala de enlace").
+    abajo y pulsa A otra vez (X crea, renombra o borra una partida). Con todos listos, una
+    cuenta de 3 segundos empieza la partida: llegas a la sala de Four Swords (la "sala de
+    enlace").
  4. Las veces siguientes: abre de nuevo Pedestal.exe. El juego ya esta hecho, asi que se
     abre en el acto (el paso se omite). Tambien puedes abrir FourSwordsRecomp.exe, que es el
     juego mismo una vez que existe. Si moviste la ROM, "Archivos del juego" la pide de nuevo.

@@ -121,7 +121,6 @@ int main() {
         CHECK(board[0].device == Device::None);
         select::apply(state, board, file, used, 1, Action::Back);
         CHECK(select::apply(state, board, file, used, -1, Action::Back) == Outcome::ToMenu);
-        CHECK(select::apply(state, board, file, used, -1, Action::Manage) == Outcome::ToFiles);
     }
     // B or Esc from a device without a column stops the count.
     {

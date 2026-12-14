@@ -35,9 +35,9 @@ void centred(ImDrawList* draw, ImFont* font, ImVec2 a, ImVec2 b, ImU32 ink, cons
 // A button for the mouse: the page's devices do not move a focus.
 bool button(const Look& look, const char* id, ImVec2 a, ImVec2 b, const char* label, bool strong) {
     ImGui::SetCursorScreenPos(a);
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(b.x - a.x, b.y - a.y));
+    const bool clicked = !look.still && ImGui::InvisibleButton(id, ImVec2(b.x - a.x, b.y - a.y));
     const LauncherTheme& th = look.theme;
-    const bool hovered = ImGui::IsItemHovered();
+    const bool hovered = !look.still && ImGui::IsItemHovered();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(a, b,
                         u32(strong ? th.accent : hovered ? th.control_hovered : th.control),
@@ -175,7 +175,7 @@ Click column(const Look& look, const Column& c, const LinkSprites& sprites, int 
             centred(draw, look.small, ImVec2(x, file_y + 30.0f), ImVec2(x + width, file_y + 54.0f),
                     u32(th.text_muted), also);
             ImGui::SetCursorScreenPos(at);
-            if (ImGui::InvisibleButton("join", size)) {
+            if (!look.still && ImGui::InvisibleButton("join", size)) {
                 say(Action::Join);
             }
         }
@@ -188,9 +188,14 @@ Click column(const Look& look, const Column& c, const LinkSprites& sprites, int 
         const ImVec2 a(x, file_y), b(x + width, file_y + kFile);
         draw->AddRectFilled(a, b, u32(th.control), th.radius_sm);
         constexpr float kArrows = 30.0f;
-        centred(draw, look.strong, a, ImVec2(c.ready ? b.x : b.x - kArrows, b.y), u32(th.text),
-                c.file.c_str());
+        centred(draw, look.strong, ImVec2(c.ready ? a.x : a.x + kArrows, a.y),
+                ImVec2(c.ready ? b.x : b.x - kArrows, b.y), u32(th.text), c.file.c_str());
         if (!c.ready) {
+            // Create, rename and erase.
+            if (button(look, "manage", ImVec2(a.x + 2.0f, a.y + 2.0f),
+                       ImVec2(a.x + kArrows, b.y - 2.0f), "X", false)) {
+                say(Action::Manage);
+            }
             const ImVec2 up(b.x - kArrows, a.y + 2.0f), mid(b.x - 2.0f, a.y + kFile * 0.5f);
             if (button(look, "up", up, ImVec2(mid.x, mid.y - 1.0f), nullptr, false)) {
                 say(Action::Previous);

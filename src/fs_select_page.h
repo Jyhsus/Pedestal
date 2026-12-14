@@ -30,6 +30,7 @@ struct Look {
     ImFont* strong;
     ImFont* small;
     bool keyboard_free;   // the keyboard has no column yet
+    bool still = false;   // under the file panel: no buttons to take its clicks
 };
 
 struct Click {

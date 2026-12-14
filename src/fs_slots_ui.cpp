@@ -162,6 +162,13 @@ public:
     const std::string& folder_problem() const { return folder_problem_; }
     const std::filesystem::path& save_path() const { return paths_.save_path; }
     void reload();
+    bool create_file(int file, const std::string& name) { error_.clear(); return edit(&Image::create, file, name); }
+    bool rename_file(int file, const std::string& name) { error_.clear(); return edit(&Image::rename, file, name); }
+    bool erase_file(int file) { error_.clear(); return erase(file); }
+    const std::string& error() const { return error_; }
+    bool writable(int file) const {
+        return folder_problem_.empty() && !books_[file >= save::kSlotCount].broken;
+    }
     // Keyboard and pad focus on the first file when the rows are next drawn.
     void focus_first() { focus_first_ = true; }
 
@@ -224,6 +231,7 @@ void SlotScreenImpl::note_open_list() {
 
 void SlotScreenImpl::reload() {
     slots_ = {};
+    error_.clear();   // an old write error; an unreadable .sav sets it again below
     recovered_ = 0;
     folder_problem_.clear();
     save::can_write_beside(paths_.save_path, &folder_problem_);
@@ -822,6 +830,11 @@ void SlotPanel::reopen_local() { impl_->reopen_local(); }
 bool SlotPanel::pad_held(const LocalPad& pad, int button) {
     return impl_->pad_pressed(pad, button);
 }
+bool SlotPanel::create_file(int file, const std::string& name) { return impl_->create_file(file, name); }
+bool SlotPanel::rename_file(int file, const std::string& name) { return impl_->rename_file(file, name); }
+bool SlotPanel::erase_file(int file) { return impl_->erase_file(file); }
+const std::string& SlotPanel::error() const { return impl_->error(); }
+bool SlotPanel::writable(int file) const { return impl_->writable(file); }
 LocalPlan& SlotPanel::local() { return impl_->local(); }
 const std::array<save::Slot, save::kFileCount>& SlotPanel::slots() const { return impl_->slots(); }
 bool SlotPanel::broken() const { return impl_->broken(); }

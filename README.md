@@ -59,7 +59,7 @@ The game's ARM code is translated ahead of time into C++ and compiled into a nor
 2. Open **`Pedestal.exe`**.
 3. Press **Play** (**Local play** in the 0.0.2 download), then "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
 4. Press "Prepare the game". **Only once:** it takes a few minutes and 1 GB of free space (about 200 MB stay).
-5. Each player presses A (or Enter), picks a save file with up and down and presses A again: with 2 to 4 players all ready, the game starts (in the 0.0.2 download: choose players, files and controllers, then "Start").
+5. Each player presses A (or Enter), picks a save file with up and down (X creates, renames or erases one) and presses A again: with 2 to 4 players all ready, the game starts (in the 0.0.2 download: choose players, files and controllers, then "Start").
 
 No GBA BIOS file is needed (a free replacement is built in; its limits are in [DESIGN](docs/DESIGN.md) §8.2). `READ-ME-FIRST.txt` in the ZIP (English, then Spanish) says where your saves are and how to back them up.
 The ZIP holds **no game** and no Nintendo BIOS; it does carry free MSYS2 tools, with licences in `licenses/`, their source in the release's `Pedestal-sources-win64.zip` and the details in `SOURCE-OFFER.txt`.
