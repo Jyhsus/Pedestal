@@ -147,6 +147,8 @@ struct PauseMenu::Impl {
 
     bool open = false;
     bool leave = false;
+    bool quit = false;          // confirmed: close the program
+    bool asking_quit = false;   // the confirmation is about closing the program
     bool escaped = false;   // Escape since the last frame
 
     bool broken = false;   // its drawing could not be set up: it stays closed
@@ -358,7 +360,10 @@ struct PauseMenu::Impl {
 
     // The controls of the page shown, in order.
     std::vector<const char*> page_order() const {
-        if (category == Category::Game) return {"volume", "leave"};
+        if (category == Category::Game) {
+            if (to_launcher) return {"volume", "leave", "quit"};
+            return {"volume", "leave"};
+        }
         if (category == Category::Motion) {   // a row that is off takes no focus
             if (!display.smooth_available) return {"speed"};
             if (!display.smooth) return {"smooth", "speed"};
@@ -687,6 +692,14 @@ struct PauseMenu::Impl {
         const char* label = to_launcher ? tr("Back to the launcher", "Volver al launcher")
                                         : tr("Quit the game", "Cerrar el juego");
         if (button("leave", label, Look::Plain, ImGui::GetContentRegionAvail().x)) {
+            asking_quit = false;
+            ask_leave = true;
+            ask("cancel");
+        }
+        // Without a launcher to go back to, the button above already closes.
+        if (to_launcher && button("quit", tr("Quit Pedestal", "Salir de Pedestal"), Look::Plain,
+                                  ImGui::GetContentRegionAvail().x)) {
+            asking_quit = true;
             ask_leave = true;
             ask("cancel");
         }
@@ -850,7 +863,8 @@ struct PauseMenu::Impl {
         if (shown) {
             if (close_dialog) ImGui::CloseCurrentPopup();
             line(title, th.text,
-                 to_launcher ? tr("Back to the launcher?", "¿Volver al launcher?")
+                 asking_quit   ? tr("Quit Pedestal?", "¿Salir de Pedestal?")
+                 : to_launcher ? tr("Back to the launcher?", "¿Volver al launcher?")
                              : tr("Quit the game?", "¿Cerrar el juego?"));
             line(body, th.text_muted,
                  tr("The session ends for every player. Progress the game has not saved is lost.",
@@ -864,10 +878,12 @@ struct PauseMenu::Impl {
             }
             ImGui::SameLine();
             if (button("confirm",
-                       to_launcher ? tr("Back to the launcher", "Volver al launcher")
-                                   : tr("Quit", "Cerrar"),
+                       asking_quit   ? tr("Quit", "Salir")
+                       : to_launcher ? tr("Back to the launcher", "Volver al launcher")
+                                     : tr("Quit", "Cerrar"),
                        Look::Warn, half)) {
-                leave = true;
+                if (asking_quit) quit = true;
+                else leave = true;
             }
             ImGui::EndPopup();
         }
@@ -1236,6 +1252,12 @@ bool PauseMenu::take_leave() {
     const bool leave = impl_->leave;
     impl_->leave = false;
     return leave;
+}
+
+bool PauseMenu::take_quit() {
+    const bool quit = impl_->quit;
+    impl_->quit = false;
+    return quit;
 }
 
 void PauseMenu::set_missing_player(int player) { impl_->missing = player; }

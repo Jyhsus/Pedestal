@@ -71,6 +71,29 @@ int main() {
     const Prefs mixed = loaded(file, "[ui]\r\n; note\r\ntheme=light # yes\r\nlanguage =\r\n");
     CHECK(mixed.theme == Theme::Light && mixed.language == Language::English);
 
+    // The window: fullscreen until said otherwise, also with an older file.
+    CHECK(mixed.fullscreen && mixed.window_x == -1 && mixed.window_y == -1);
+    CHECK(mixed.window_w == 1280 && mixed.window_h == 720);
+    const Prefs windowed = loaded(file, "screen = window\nwindow = -1920,40,1600,900\n");
+    CHECK(!windowed.fullscreen && windowed.window_x == -1920 && windowed.window_y == 40);
+    CHECK(windowed.window_w == 1600 && windowed.window_h == 900);
+    for (const char* wrong : {"screen = tiny\nwindow = 1,2,0,0\n", "window = 1,2,800\n",
+                              "window = 1,2,800,600,9\n", "window = a,b,c,d\n"}) {
+        const Prefs kept = loaded(file, wrong);
+        CHECK(kept.fullscreen && kept.window_x == -1 && kept.window_w == 1280 && kept.window_h == 720);
+    }
+    Prefs place;
+    place.fullscreen = false;
+    place.window_x = 100;
+    place.window_y = 50;
+    place.window_w = 1000;
+    place.window_h = 700;
+    CHECK(fsr::ui::save(file, place));
+    Prefs restored;
+    fsr::ui::load(file, restored);
+    CHECK(!restored.fullscreen && restored.window_x == 100 && restored.window_y == 50 &&
+          restored.window_w == 1000 && restored.window_h == 700);
+
     std::string error;
     CHECK(!fsr::ui::save(dir / "no_such_folder" / "x.ini", {}, &error));
     CHECK(!error.empty());

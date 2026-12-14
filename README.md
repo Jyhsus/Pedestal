@@ -116,9 +116,11 @@ git -C gbarecomp apply ../patches/gbarecomp/0008-runtime-builtin-bios.patch
 git -C gbarecomp apply ../patches/gbarecomp/0009-session-lazy-local-devices.patch
 git -C gbarecomp apply ../patches/gbarecomp/0010-session-light-device-catch-up.patch
 git -C gbarecomp apply ../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch
+git -C gbarecomp apply ../patches/gbarecomp/0012-host-window-external-window.patch
 # Local launcher patches
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
+git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
 
 # 1. Build the recompiler (MSVC; use "Visual Studio 17 2022" for VS 2022)
 cmake -S gbarecomp -B gbarecomp\build -G "Visual Studio 18 2026" -A x64

@@ -3239,3 +3239,32 @@ list); Mods shows the "Mods in development" notice (as designed). An earlier cap
 notice was covering it) and was repeated. Not repeated on `cand2`: two instances, damaged executable, cancel, a clean PC.
 
 **Renamed in 0.0.2 (13 Dec 2026).** The package folders and files named above are now in English (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, one `READ-ME-FIRST.txt` and one `DOWNLOAD.md`); the full list is in PROGRESS. The earlier text keeps the old names as records.
+
+### One window for the menus and the game (14 Dec 2026)
+
+The program creates one SDL window, "Pedestal", and lends it to the launcher and to local play (`src/fs_window.*`,
+`src/fs_window_lend.cpp`; engine patch 0012, launcher patch 0003). Neither destroys it. Going from one to the other shows
+no desktop and no second taskbar icon: the menus fade to black for 0.25 s, the game comes in from black, and the way back
+is the same. The command-line paths (`--local`, `--slot`, netplay, `--frames`) keep their own window.
+
+- **Display mode:** *Fullscreen* (default) or *Window*, applied at once from Settings, the pause menu, F11 or Alt+Enter,
+  and kept in `fsr_launcher_ui.ini` (`screen`, `window = X,Y,W,H`). The launcher's *Window scale* is not shown with this
+  window: the window keeps the size the player leaves.
+- **Closing:** fullscreen has no close button. On the launcher's first page Esc (or a controller's B) asks *Quit
+  Pedestal?*, with Cancel in focus; in a game, Esc opens the pause menu, which has *Quit Pedestal* under *Back to the
+  launcher*, with the same confirmation as leaving (the save is written first).
+- **Renderer:** a window that had a Direct3D 11 renderer can no longer show OpenGL (measured with a probe: the launcher
+  stayed frozen on return), and SDL's "direct3d" driver becomes d3d11 in fullscreen. The game therefore draws with SDL's
+  OpenGL renderer on this window.
+- **Fullscreen** is a borderless window one pixel taller than its monitor, so that Windows keeps composing it.
+- **Hand-over:** SDL's video stays up; the controllers and SDL's hints are shut down and forgotten on both sides, as when
+  SDL was quit between the two.
+
+Measured on the development machine (2 players, 3:2, interpolation on, fullscreen 1920×1080, the same scripted inputs,
+about 25 s): the game's own Direct3D 11 window, 3.75–3.79 ms of work a tick (presenting 1.15), 0–2 ticks over 16.74 ms,
+no stalls (two runs); the shared window with OpenGL, 4.38 ms (presenting 2.60), 0 over, no stalls (two runs, pause menu
+opened at the end). An earlier probe with 4 players and 3,600 frames gave 7.34–7.37 ms for Direct3D 11 and 7.96 ms for
+OpenGL.
+
+Not verified: scaled displays (125 %, 150 %), a Nintendo-layout controller, more than one monitor, Alt+Tab, 16:9 on this
+window, other graphics hardware, the packaged ZIP, a Linux build.

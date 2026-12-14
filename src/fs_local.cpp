@@ -30,6 +30,7 @@
 #include "fsr_revision.h"
 #include "fs_layout.h"
 #include "fs_pads.h"
+#include "fs_window.h"
 #include "fs_pause.h"
 #include "fs_interp.h"
 #include "fs_prefs.h"
@@ -565,7 +566,8 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     // Exclusive fullscreen would switch the monitor to the mode nearest the
     // window (1024x768 for four views at 2x on a 1080p panel), which the
     // monitor then rescales. Fullscreen here is always the desktop's own mode.
-    window.set_fullscreen(boot.fullscreen ? 1 : 0);
+    // The program's own window keeps the mode it has (fs_window.h).
+    if (!window::handle()) window.set_fullscreen(boot.fullscreen ? 1 : 0);
     window.set_volume(boot.volume);
     window.set_fps_readout(boot.show_fps);
     window.set_gamepad_enabled(false);   // PadSeats (fs_pads.h) owns every controller
@@ -605,7 +607,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     // Escape: the pause menu, over the running picture (fs_pause.h). Declared
     // after the window, which it draws in, so that it goes first.
     PauseMenu::Display shown;
-    shown.fullscreen = boot.fullscreen != 0;
+    shown.fullscreen = window.fullscreen() != 0;
     shown.window_scale = window.window_scale();
     shown.integer_scale = plan.integer_scale;
     for (int i = 0; i < kScreenModelCount; ++i) {
@@ -738,6 +740,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                  t.present_ms / t.frames, t.worst_ms, t.late, t.stalls);
     };
 
+    Clock::time_point shown_since{};   // the first picture shown, for the fade
     for (;;) {
         const auto work_start = Clock::now();
         // The canvas is the window's own pixels; each view is scaled into its
@@ -805,6 +808,12 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 }
                 draw_ms = since(draw_start);
                 const auto present_start = Clock::now();
+                // On the program's window the game comes in from black.
+                if (window::handle()) {
+                    if (shown_since == Clock::time_point{}) shown_since = present_start;
+                    const double s = std::chrono::duration<double>(present_start - shown_since).count();
+                    window.set_fade(static_cast<float>(std::max(0.0, 1.0 - s / window::kFadeSeconds)));
+                }
                 window.present(canvas.data());
                 present_ms = since(present_start);
                 const auto presented = Clock::now();
@@ -880,7 +889,9 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         read_fault = save_test.reading_fails(tick);
         save::store_faults().close = save_test.writing_fails(tick);
         const bool menu_leave = menu.take_leave();
-        if (events.quit || menu_leave) {
+        const bool menu_quit = menu.take_quit();
+        if (events.quit || menu_leave || menu_quit) {
+            if (menu_quit) log.line("frame %u: pause menu: quit the program confirmed", tick);
             if (menu_leave) {
                 log.line("frame %u: pause menu: %s", tick,
                          plan.from_launcher ? "back to the launcher confirmed" : "quit confirmed");
@@ -917,7 +928,21 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 }
             }
             if (done) {
-                if (leaving == 2 && plan.from_launcher) request_quit_to_menu();
+                // Back to the menus: from the pause menu (2) or the game's own exit (3).
+                if (leaving >= 2 && plan.from_launcher) {
+                    // And goes to black before the menus come back.
+                    if (window::handle() && !canvas.empty()) {
+                        const auto from = Clock::now();
+                        for (double black = 0.0; black < 1.0;) {
+                            black = std::chrono::duration<double>(Clock::now() - from).count() /
+                                    window::kFadeSeconds;
+                            window.set_fade(static_cast<float>(black));
+                            window.present(canvas.data());
+                            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                        }
+                    }
+                    if (leaving == 2) request_quit_to_menu();   // the game's own has asked
+                }
                 break;
             }
         }
@@ -1257,7 +1282,7 @@ int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNet
         if (!boot.finish_tick) {
             const std::string text = std::string("Local multiplayer stopped:\n\n") + e.what() +
                                      "\n\nDetails: fsr_local_last.log, next to the program.";
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FourSwordsRecomp", text.c_str(), nullptr);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FourSwordsRecomp", text.c_str(), window::handle());
         }
         throw;
     }

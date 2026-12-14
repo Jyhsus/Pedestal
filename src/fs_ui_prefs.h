@@ -1,11 +1,13 @@
 #pragma once
-// fs_ui_prefs.h — the launcher's own look: theme and language, kept next to the
-// executable (docs/DESIGN.md section 12). SDL-free so
+// fs_ui_prefs.h — the launcher's theme and language and the program's window,
+// kept next to the executable (docs/DESIGN.md section 12). SDL-free so
 // tests/fs_ui_prefs_test.cpp can check it.
 //
 //   version = 1
 //   theme = dark         dark or light
 //   language = en        en or es
+//   screen = fullscreen  fullscreen or window
+//   window = X,Y,W,H     the window's place when not fullscreen
 //
 // Game settings stay where they were (config.ini, fsr_local_settings.ini).
 
@@ -22,6 +24,10 @@ enum class Language { English, Spanish };
 struct Prefs {
     Theme theme = Theme::Dark;
     Language language = Language::English;
+    // The program's one window (fs_window.h): its mode and, when windowed, its
+    // place. x and y of -1: none kept yet, the window is centred.
+    bool fullscreen = true;
+    int window_x = -1, window_y = -1, window_w = 1280, window_h = 720;
 };
 
 // Reads the file into prefs. A missing or unreadable file, an absent key or a

@@ -68,6 +68,8 @@ public:
     void set_volume_problem(const std::string& detail);
     // True once, after the player confirmed leaving.
     bool take_leave();
+    // True once, after the player confirmed closing the program.
+    bool take_quit();
     // The player whose controller is missing, from 0, or -1.
     void set_missing_player(int player);
     // Progress that could not be written yet: the header says so while it is true.

@@ -101,6 +101,13 @@ if(NOT _gbarecomp_session_cpp MATCHES "passes cable transfer end")
         "../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch (see patches/README.md)")
 endif()
 
+file(READ "${GBARECOMP_ROOT}/src/runtime/host_window.h" _gbarecomp_host_window_lend)
+if(NOT _gbarecomp_host_window_lend MATCHES "set_external_window")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0012-host-window-external-window.patch (see patches/README.md)")
+endif()
+
 # ── GBA BIOS (DESIGN section 8.2) ──
 # Default: the recompiled code of a freely licensed replacement BIOS is linked
 # and its image built into the program, so the player supplies only the ROM and
@@ -278,10 +285,17 @@ if(GBAGAME_RECOMP_UI)
             "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
             "../patches/recomp-ui/0002-launcher-gl-init-check.patch (see patches/README.md)")
     endif()
+    file(READ "${RECOMP_UI_ROOT}/src/common/launcher_platform.h" _recomp_ui_platform_h)
+    if(NOT _recomp_ui_platform_h MATCHES "launcher_platform_set_external_window")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0003-launcher-external-window.patch (see patches/README.md)")
+    endif()
     # The file screen (section 8.1) and the launcher's Sala pages (section 12)
     # use the launcher's SDL2 + ImGui build.
     add_library(game_launcher_ui STATIC src/game_launcher_boot.cpp src/fs_slots_ui.cpp
         src/fs_sala.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
+        src/fs_window.cpp src/fs_window_lend.cpp
         src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
@@ -335,6 +349,13 @@ if(BUILD_TESTING)
     add_executable(fs_join_test tests/fs_join_test.cpp src/fs_join.cpp)
     target_include_directories(fs_join_test PRIVATE src)
     add_test(NAME fs_join COMMAND fs_join_test)
+    # Where the program's window goes: ctest --test-dir build -R fs_window
+    if(TARGET SDL2::SDL2)
+        add_executable(fs_window_test tests/fs_window_test.cpp src/fs_window.cpp src/fs_ui_prefs.cpp)
+        target_include_directories(fs_window_test PRIVATE src)
+        target_link_libraries(fs_window_test PRIVATE SDL2::SDL2)
+        add_test(NAME fs_window COMMAND fs_window_test)
+    endif()
     # Launcher theme and language file: ctest --test-dir build -R fs_ui_prefs
     add_executable(fs_ui_prefs_test tests/fs_ui_prefs_test.cpp src/fs_ui_prefs.cpp)
     target_include_directories(fs_ui_prefs_test PRIVATE src)

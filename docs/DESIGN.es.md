@@ -3472,3 +3472,34 @@ de asignaciones); Mods muestra el aviso «Mods en desarrollo» (según el diseñ
 (el aviso de Mods la tapaba) y se repitió. No repetido en `cand2`: dos instancias, ejecutable dañado, cancelar, un PC limpio.
 
 **Renombrado en 0.0.2 (13 dic 2026).** Las carpetas y archivos del paquete nombrados arriba están ahora en inglés (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, un solo `READ-ME-FIRST.txt` y un solo `DOWNLOAD.md`); la lista completa está en PROGRESS. El texto anterior conserva los nombres antiguos como registro.
+
+### Una sola ventana para los menús y el juego (14 dic 2026)
+
+El programa crea una ventana SDL, «Pedestal», y se la presta al launcher y al juego local (`src/fs_window.*`,
+`src/fs_window_lend.cpp`; parche 0012 del motor, parche 0003 del launcher). Ninguno de los dos la destruye. Al pasar de
+uno a otro no se ve el escritorio ni aparece un segundo icono en la barra de tareas: los menús se funden a negro en
+0,25 s, el juego entra desde negro y la vuelta es igual. Las rutas de línea de órdenes (`--local`, `--slot`, netplay,
+`--frames`) conservan su propia ventana.
+
+- **Modo de pantalla:** *Pantalla completa* (por defecto) o *Ventana*, al momento desde Ajustes, el menú de pausa, F11 o
+  Alt+Intro, y guardado en `fsr_launcher_ui.ini` (`screen`, `window = X,Y,W,H`). El *Tamaño de ventana* del launcher no se
+  muestra con esta ventana: conserva el tamaño que le deje el jugador.
+- **Cerrar:** a pantalla completa no hay botón de cerrar. En la primera página del launcher, Esc (o B en un mando)
+  pregunta *¿Salir de Pedestal?*, con Cancelar seleccionado; en una partida, Esc abre el menú de pausa, que tiene
+  *Salir de Pedestal* debajo de *Volver al launcher*, con la misma confirmación que al volver (antes se guarda).
+- **Renderizador:** una ventana que ha tenido un renderizador Direct3D 11 ya no puede mostrar OpenGL (medido con una
+  sonda: el launcher quedaba congelado al volver), y el controlador «direct3d» de SDL pasa a d3d11 en pantalla completa.
+  Por eso el juego dibuja con el renderizador OpenGL de SDL en esta ventana.
+- **La pantalla completa** es una ventana sin bordes un píxel más alta que el monitor, para que Windows la siga
+  componiendo.
+- **Relevo:** el vídeo de SDL sigue en marcha; los mandos y las opciones (hints) de SDL se apagan y olvidan en ambos
+  sentidos, como cuando SDL se cerraba entre uno y otro.
+
+Medido en el equipo de desarrollo (2 jugadores, 3:2, interpolación activada, pantalla completa 1920×1080, las mismas
+entradas guionizadas, unos 25 s): la ventana propia del juego con Direct3D 11, 3,75–3,79 ms de trabajo por tick
+(presentación 1,15), 0–2 ticks por encima de 16,74 ms, sin bloqueos (dos pasadas); la ventana compartida con OpenGL,
+4,38 ms (presentación 2,60), 0 por encima, sin bloqueos (dos pasadas, con el menú de pausa abierto al final). Una sonda
+anterior con 4 jugadores y 3.600 fotogramas dio 7,34–7,37 ms con Direct3D 11 y 7,96 ms con OpenGL.
+
+Sin verificar: pantallas con escalado (125 %, 150 %), un mando con disposición Nintendo, más de un monitor, Alt+Tab, 16:9
+en esta ventana, otro hardware gráfico, el ZIP empaquetado, una compilación para Linux.

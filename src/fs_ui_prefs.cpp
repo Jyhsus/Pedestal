@@ -1,5 +1,6 @@
 #include "fs_ui_prefs.h"
 
+#include <cstdio>
 #include <fstream>
 #include <system_error>
 
@@ -34,6 +35,17 @@ void load(const std::filesystem::path& file, Prefs& prefs) {
             if (value == "en" || value == "es") {
                 prefs.language = value == "es" ? Language::Spanish : Language::English;
             }
+        } else if (key == "screen") {
+            if (value == "fullscreen" || value == "window") prefs.fullscreen = value == "fullscreen";
+        } else if (key == "window") {
+            int x = 0, y = 0, w = 0, h = 0;
+            char rest = 0;
+            if (std::sscanf(value.c_str(), "%d,%d,%d,%d%c", &x, &y, &w, &h, &rest) == 4 && w > 0 && h > 0) {
+                prefs.window_x = x;
+                prefs.window_y = y;
+                prefs.window_w = w;
+                prefs.window_h = h;
+            }
         }
     }
 }
@@ -44,11 +56,14 @@ bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* er
     std::error_code ec;
     {
         std::ofstream out(temporary, std::ios::trunc);
-        out << "# FourSwordsRecomp: the launcher's theme and language.\n"
+        out << "# FourSwordsRecomp: theme, language and the program's window.\n"
                "# Delete this file to go back to the defaults.\n"
                "version = 1\n"
             << "theme = " << (prefs.theme == Theme::Light ? "light" : "dark") << '\n'
-            << "language = " << (prefs.language == Language::Spanish ? "es" : "en") << '\n';
+            << "language = " << (prefs.language == Language::Spanish ? "es" : "en") << '\n'
+            << "screen = " << (prefs.fullscreen ? "fullscreen" : "window") << '\n'
+            << "window = " << prefs.window_x << ',' << prefs.window_y << ',' << prefs.window_w << ','
+            << prefs.window_h << '\n';
         out.close();
         if (!out) {
             if (error) *error = "cannot write " + temporary.string();

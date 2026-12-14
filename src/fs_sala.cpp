@@ -31,6 +31,7 @@
 #include "fs_save.h"
 #include "fs_slots_ui.h"
 #include "fs_ui_prefs.h"
+#include "fs_window.h"
 
 // Layout units are the launcher's logical units: it scales the whole frame, so
 // nothing here multiplies by the display scale.
@@ -49,7 +50,7 @@ constexpr float kControlWidth = 290.0f;
 // OriginalFiles: the stock panel, reached from Game files for the save row.
 enum class Section { Home, Local, Files, Controls, GameFiles, OriginalFiles, Prepare };
 enum class Tab { Play, Settings, Controls, GameFiles, Mods };
-enum class Confirm { None, SkipLauncher, RestoreDefaults };
+enum class Confirm { None, SkipLauncher, RestoreDefaults, Quit };
 enum class Icon { Four, Nine };
 
 constexpr LngColor rgb(int r, int g, int b, float a = 1.0f) {
@@ -147,6 +148,7 @@ struct Launcher::Impl {
     std::vector<SDL_GameController*> nav_pads;
     int local_frame = -2;     // the last frame the Local page was drawn
     bool local_nav = false;   // Dear ImGui's controllers are ours to choose
+    double leave_at = -1.0;   // when Start began fading to the game, or -1
     // --slot is the developer's single-player route and keeps working.
     bool single_offered() const { return kSinglePlayerOffered || setup.fixed_slot >= 0; }
     // What the last frame left under way, read before this one takes its input:
@@ -599,8 +601,14 @@ void Launcher::Impl::start_prepare(LauncherModel* m) {
 }
 
 void Launcher::Impl::save_prefs() {
+    // The window's mode and place live in the same file (fs_window.h): keep
+    // what is there now.
+    ui::Prefs kept = prefs;
+    ui::load(setup.ui_file, kept);
+    kept.theme = prefs.theme;
+    kept.language = prefs.language;
     std::string error;
-    if (!ui::save(setup.ui_file, prefs, &error)) {
+    if (!ui::save(setup.ui_file, kept, &error)) {
         std::fprintf(stderr, "[fsr] launcher look not saved: %s\n", error.c_str());
         notice = tr("Theme and language could not be saved.",
                     "No se pudieron guardar el tema y el idioma.");
@@ -803,7 +811,37 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     moves.begin();
     nav_device = controls::navigating(nav_device);
 
-    const ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO& io = ImGui::GetIO();
+    if (window::handle()) {
+        // F11 or Alt+Enter, as in the game. While Alt is held the keyboard does
+        // not press what has the focus.
+        if (ImGui::IsKeyPressed(ImGuiKey_F11, false) ||
+            (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Enter, false))) {
+            window::set_fullscreen(!window::fullscreen());
+        }
+        if (io.KeyAlt) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+        else if (!local_nav) io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        // The game starts in the mode the window has.
+        launcher_model_set_fullscreen(m, window::fullscreen() ? 1 : 0);
+    }
+    if (window::handle()) {
+        // From black when the menus open, to black before the game.
+        const double now = ImGui::GetTime();
+        double black = 1.0 - now / window::kFadeSeconds;
+        if (leave_at >= 0.0) {
+            black = (now - leave_at) / window::kFadeSeconds;
+            if (black >= 1.0) {
+                leave_at = -1.0;
+                black = 1.0;
+                start(m, Pick::Local, -1);
+            }
+        }
+        if (black > 0.0) {
+            ImGui::GetForegroundDrawList()->AddRectFilled(
+                ImVec2(0.0f, 0.0f), io.DisplaySize,
+                IM_COL32(0, 0, 0, static_cast<int>(std::min(black, 1.0) * 255.0 + 0.5)));
+        }
+    }
     const bool back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
                       ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
     // Not when the press closed a list or a dialog, left a panel, ended an edit
@@ -814,8 +852,15 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     if (!on_local) release_nav();
     if (!on_local && back && popups_open == 0 && !in_panel && !editing && !io.WantTextInput &&
                !capturing && !was_capturing) {
-        if (m->view == LNG_VIEW_DASHBOARD && section == Section::Home) keep_selection();
-        else go_back(m);
+        // From the first page there is nowhere to go back to: ask to close the
+        // program, which in fullscreen has no button of its own.
+        if (m->view == LNG_VIEW_DASHBOARD && section == Section::Home) {
+            keep_selection();
+            confirm = Confirm::Quit;
+            confirm_opening = true;
+        } else {
+            go_back(m);
+        }
     }
     const bool free_for_tabs = popups_open == 0 && !editing && !io.WantTextInput && !capturing &&
                                !was_capturing && !mods_asked && confirm == Confirm::None;
@@ -953,7 +998,8 @@ void Launcher::Impl::footer(LauncherModel* m, const LauncherTheme& th) {
     }
     ImGui::SetCursorPos(ImVec2(column_x + column_w - 4.0f, top + 19.0f));
     controls::draw_hints(th, small_font ? small_font : ImGui::GetFont(), nav_device,
-                         ImGui::GetCursorScreenPos());
+                         ImGui::GetCursorScreenPos(),
+                         home ? tr("Quit", "Salir") : nullptr);
     ImGui::EndChild();
     mods_notice(th);   // here so that it can open over any of the pages
     moves.end();       // the footer is the last thing these pages draw
@@ -1515,8 +1561,11 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     ImGui::PopStyleVar(2);
 
     if (begin) {
-        result.local = plan;
-        start(m, Pick::Local, -1);
+        if (leave_at < 0.0) {
+            result.local = plan;
+            if (window::handle()) leave_at = ImGui::GetTime();
+            else start(m, Pick::Local, -1);
+        }
     } else if (to_files) {
         panel.reload();
         notice.clear();
@@ -1533,6 +1582,7 @@ bool Launcher::Impl::local_input(const std::vector<LocalPad>& pads) {
     const int frame = ImGui::GetFrameCount();
     const bool fresh = frame != local_frame + 1;
     local_frame = frame;
+    if (leave_at >= 0.0) return false;   // the game is on its way: nobody changes
     if (fresh) {
         pad_was.clear();
         nav_ready.clear();
@@ -1567,8 +1617,8 @@ bool Launcher::Impl::local_input(const std::vector<LocalPad>& pads) {
     const ImGuiIO& io = ImGui::GetIO();
     if (!fresh && popups_open == 0 && !io.WantTextInput) {
         const int keys = keyboard_seat(plan.joined);
-        if (keys < 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
-                         ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+        if (keys < 0 && !io.KeyAlt && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                                       ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
             join_keyboard(plan.joined);
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
@@ -1609,7 +1659,7 @@ bool Launcher::Impl::local_input(const std::vector<LocalPad>& pads) {
     }
     // Until the keyboard has joined, its Enter joins and presses nothing else.
     ImGuiIO& config = ImGui::GetIO();
-    if (keyboard_seat(plan.joined) >= 0) config.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    if (keyboard_seat(plan.joined) >= 0 && !config.KeyAlt) config.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     else config.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
     return back;
 }
@@ -2371,11 +2421,25 @@ void Launcher::Impl::hotkeys(LauncherModel* m, const LauncherTheme& th, float wi
 void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     heading(th, tr("Display settings", "Ajustes de imagen"));
     text(nullptr, th.text_muted,
-         tr("Saved when you start a game; theme and language at once.",
-            "Se guardan al empezar a jugar; tema e idioma, al momento."));
+         window::handle()
+             ? tr("Theme, language and display mode are saved at once; the rest when you start a game.",
+                  "Tema, idioma y modo de pantalla se guardan al momento; el resto, al empezar a jugar.")
+             : tr("Saved when you start a game; theme and language at once.",
+                  "Se guardan al empezar a jugar; tema e idioma, al momento."));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.0f, 10.0f));
 
+    if (window::handle()) {
+        const char* const screens[] = {tr("Fullscreen", "Pantalla completa"), tr("Window", "Ventana")};
+        int screen = window::fullscreen() ? 0 : 1;
+        if (choice(th, "set.mode", tr("Display mode", "Modo de pantalla"),
+                   tr("At once, for the menus and the game. F11 or Alt+Enter changes it too.",
+                      "Al momento, para los men\xC3\xBAs y el juego. Tambi\xC3\xA9n con F11 o Alt+Intro."),
+                   screens, 2, screen)) {
+            window::set_fullscreen(screen == 0);
+            launcher_model_set_fullscreen(m, screen == 0 ? 1 : 0);
+        }
+    } else {
     const char* const modes[] = {tr("Windowed", "En ventana"),
                                  tr("Borderless", "Completa sin bordes"),
                                  tr("Exclusive", "Completa exclusiva")};
@@ -2388,15 +2452,19 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
                modes, 3, mode)) {
         launcher_model_set_fullscreen(m, mode);
     }
+    }
 
-    static const char* const scales[] = {"1\xC3\x97", "2\xC3\x97", "3\xC3\x97",
-                                         "4\xC3\x97", "5\xC3\x97", "6\xC3\x97"};
-    int scale = std::clamp(m->s.window_scale, 1, 6) - 1;
-    const bool scale_changed =
-        choice(th, "set.scale", tr("Window scale", "Tamaño de ventana"),
-               tr("Applies in windowed mode", "Se aplica en modo ventana"), scales, 6, scale);
-    // A saved value above 6 stays until the player picks another.
-    if (scale_changed) launcher_model_set_scale(m, scale + 1);
+    // The program's window keeps the size the player leaves it at.
+    if (!window::handle()) {
+        static const char* const scales[] = {"1\xC3\x97", "2\xC3\x97", "3\xC3\x97",
+                                             "4\xC3\x97", "5\xC3\x97", "6\xC3\x97"};
+        int scale = std::clamp(m->s.window_scale, 1, 6) - 1;
+        const bool scale_changed =
+            choice(th, "set.scale", tr("Window scale", "Tamaño de ventana"),
+                   tr("Applies in windowed mode", "Se aplica en modo ventana"), scales, 6, scale);
+        // A saved value above 6 stays until the player picks another.
+        if (scale_changed) launcher_model_set_scale(m, scale + 1);
+    }
 
     const char* const screens[] = {tr("Direct colors (Raw)", "Colores directos (Raw)"),
                                    tr("Unlit", "Sin luz (Unlit)"),
@@ -2509,6 +2577,7 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
 void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     if (confirm == Confirm::None) return;
     const bool skip = confirm == Confirm::SkipLauncher;
+    const bool quit = confirm == Confirm::Quit;
     if (confirm_opening) {
         ImGui::OpenPopup("###confirm");
         confirm_opening = false;
@@ -2516,7 +2585,8 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
     const char* title =
-        skip ? tr("Skip the launcher?###confirm", "¿Saltar el launcher?###confirm")
+        quit ? tr("Quit Pedestal?###confirm", "¿Salir de Pedestal?###confirm")
+        : skip ? tr("Skip the launcher?###confirm", "¿Saltar el launcher?###confirm")
              : tr("Restore default settings?###confirm", "¿Restablecer los ajustes?###confirm");
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 20.0f));
     const bool open = ImGui::BeginPopupModal(
@@ -2528,7 +2598,8 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     }
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 440.0f);
     text(nullptr, th.text,
-         skip ? tr("The game will open at the file screen. Go back from it to see the "
+         quit ? tr("The program closes.", "El programa se cierra.")
+         : skip ? tr("The game will open at the file screen. Go back from it to see the "
                    "launcher again.",
                    "El juego se abrirá en la pantalla de archivos. Vuelve atrás desde ella "
                    "para ver otra vez el launcher.")
@@ -2538,16 +2609,23 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
                    "las partidas y los estados guardados no cambian."));
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0.0f, 6.0f));
-    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const bool appearing = ImGui::IsWindowAppearing();
+    if (appearing) ImGui::SetKeyboardFocusHere();
+    // Not the press that opened it (Esc or B asks to quit).
     const bool cancel = ImGui::Button(tr("Cancel", "Cancelar"), ImVec2(150.0f, 38.0f)) ||
-                        ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
-                        ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+                        (!appearing && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+                                        ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)));
     ImGui::SameLine();
-    const bool accept = ImGui::Button(skip ? tr("Skip it", "Saltarlo")
+    const bool accept = ImGui::Button(quit ? tr("Quit", "Salir")
+                                      : skip ? tr("Skip it", "Saltarlo")
                                            : tr("Restore", "Restablecer"),
                                       ImVec2(150.0f, 38.0f));
     if (accept) {
-        if (skip) launcher_model_skip_confirm(m);
+        if (quit) {   // as the window's own close button
+            SDL_Event close{};
+            close.type = SDL_QUIT;
+            SDL_PushEvent(&close);
+        } else if (skip) launcher_model_skip_confirm(m);
         else launcher_model_restore_defaults(m);
     }
     if (accept || cancel) {

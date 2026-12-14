@@ -39,6 +39,9 @@ If something goes wrong with saving, put the copy back with the game closed.
   simulate GBA screens and change the colours on purpose).
 - Fullscreen: either option works; local multiplayer always uses the desktop
   resolution. You can also play in a window and resize it.
+- One window (from 14 Dec 2026): *Display mode* in Settings applies at once to the menus and the game; F11 or
+  Alt+Enter does the same.
+- To close: Esc (or B) on the first page, or *Quit Pedestal* in the pause menu; both ask first.
 - On the launcher's Home, the **Local play** card (the scale and view last
   started are kept; who plays is chosen each time the program is opened.
   **Files are not remembered between runs:** the first time the page is opened it

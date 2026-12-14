@@ -1,0 +1,98 @@
+From: Jesús <jesus33050@gmail.com>
+Subject: [PATCH] launcher: let a host lend the window
+
+launcher_platform_set_external_window() lends an SDL_WINDOW_OPENGL window:
+the launcher creates only its GL context on it, takes its sizes from it, and
+on close deletes the context without destroying the window or calling
+SDL_Quit. Without a lent window the behaviour is the same as before.
+
+---
+diff --git a/src/common/launcher_platform.h b/src/common/launcher_platform.h
+index 524f73c..a32581d 100644
+--- a/src/common/launcher_platform.h
++++ b/src/common/launcher_platform.h
+@@ -88,6 +88,11 @@ void launcher_platform_close(LauncherPlatform* p);
+ // (standalone launcher harnesses expect a full teardown).
+ void launcher_platform_set_quit_sdl(bool quit_sdl);
+ 
++// Lends a window (SDL_WINDOW_OPENGL) to the launcher: open creates only the GL
++// context on it, takes its sizes from it, and close never destroys it nor calls
++// SDL_Quit. NULL takes it back.
++void launcher_platform_set_external_window(struct SDL_Window* window);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/common/launcher_platform_sdl2.c b/src/common/launcher_platform_sdl2.c
+index 2595ce3..b5dcc36 100644
+--- a/src/common/launcher_platform_sdl2.c
++++ b/src/common/launcher_platform_sdl2.c
+@@ -25,6 +25,11 @@
+ #endif
+ 
+ static bool s_quit_sdl = true;
++static SDL_Window* s_external = NULL;   // the host's window: never destroyed here
++
++void launcher_platform_set_external_window(SDL_Window* window) {
++    s_external = window;
++}
+ 
+ void launcher_platform_set_quit_sdl(bool quit_sdl) {
+     s_quit_sdl = quit_sdl;
+@@ -254,10 +259,15 @@ bool launcher_platform_open(LauncherPlatform* p, const char* title,
+ #if defined(__ANDROID__)
+     window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS;
+ #endif
+-    p->window = SDL_CreateWindow(title ? title : "Launcher",
+-                                 SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+-                                 win_w, win_h,
+-                                 window_flags);
++    if (s_external) {
++        p->window = s_external;
++        SDL_GetWindowSize(p->window, &win_w, &win_h);
++    } else {
++        p->window = SDL_CreateWindow(title ? title : "Launcher",
++                                     SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
++                                     win_w, win_h,
++                                     window_flags);
++    }
+     if (!p->window) {
+         fprintf(stderr, "[launcher] SDL_CreateWindow failed: %s\n", SDL_GetError());
+         if (s_quit_sdl) SDL_Quit();
+@@ -267,9 +277,9 @@ bool launcher_platform_open(LauncherPlatform* p, const char* title,
+     p->gl = SDL_GL_CreateContext(p->window);
+     if (!p->gl) {
+         fprintf(stderr, "[launcher] SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+-        SDL_DestroyWindow(p->window);
++        if (!s_external) SDL_DestroyWindow(p->window);
+         p->window = NULL;
+-        if (s_quit_sdl) SDL_Quit();
++        if (s_quit_sdl && !s_external) SDL_Quit();
+         return false;
+     }
+ 
+@@ -287,7 +297,7 @@ bool launcher_platform_open(LauncherPlatform* p, const char* title,
+     // narrow one-column breakpoint on a 150% desktop — so this asks for the
+     // pixels the requested logical size really needs, and keeps the result
+     // reachable on displays that cannot show them all.
+-    fit_window_to_display(p, logical_w, logical_h);
++    if (!s_external) fit_window_to_display(p, logical_w, logical_h);
+     launcher_boot_timing_mark("rui:platform_open:window+gl_ready");
+     return true;
+ }
+@@ -448,12 +458,13 @@ void launcher_platform_present(LauncherPlatform* p) {
+ void launcher_platform_close(LauncherPlatform* p) {
+     if (!p) return;
+     if (p->gl)     { SDL_GL_DeleteContext(p->gl); p->gl = NULL; }
+-    if (p->window) { SDL_DestroyWindow(p->window); p->window = NULL; }
++    if (p->window && p->window != s_external) SDL_DestroyWindow(p->window);
++    p->window = NULL;
+     SDL_GL_ResetAttributes();   // leave a clean slate for the game's SDL usage
+     /* Soft-return rematch hosts that skip SDL_Quit (s_quit_sdl=false) keep the
+      * subsystem alive across launcher↔game transitions. When we do quit, hosts
+      * MUST re-SDL_Init (video+audio+gamecontroller) before recreating the game
+      * window — see docs/HOST_NETPLAY.md. */
+-    if (s_quit_sdl)
++    if (s_quit_sdl && !s_external)
+         SDL_Quit();
+ }

@@ -41,6 +41,9 @@ juego cerrado.
 - Pantalla completa: cualquiera de las dos opciones vale; en multijugador
   local siempre se usa la resolución del escritorio. También puedes jugar en
   ventana y cambiar su tamaño.
+- Una sola ventana (desde el 14 dic 2026): *Modo de pantalla*, en Ajustes, se aplica al momento a los menús y al
+  juego; F11 o Alt+Intro hacen lo mismo.
+- Para cerrar: Esc (o B) en la primera página, o *Salir de Pedestal* en el menú de pausa; ambos preguntan antes.
 - En Inicio del launcher, la tarjeta **Local play** (Multijugador local; se
   conservan la escala y la vista de la última vez; quién juega se elige cada vez
   que se abre el programa. **Los archivos no se recuerdan entre ejecuciones:** la

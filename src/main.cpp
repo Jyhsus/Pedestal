@@ -50,6 +50,7 @@
 #include "fs_gl_notice.h"
 #include "fs_sala.h"
 #include "fs_slots_ui.h"
+#include "fs_window.h"
 #include "fs_ui_prefs.h"
 #include "fs_volume.h"
 #endif
@@ -415,7 +416,16 @@ int main(int argc, char** argv) {
     // The launcher's theme and language (fs_ui_prefs.h), next to the program.
     const std::filesystem::path ui_file =
         prefs_file.parent_path() / fsr::ui::kFileName;
+    // Section 12: one window, "Pedestal", for the launcher and the game. Without
+    // it (no video, or a scripted run) each makes its own, as before.
+    struct OneWindow {
+        ~OneWindow() { fsr::window::finish(); }   // on every way out
+    } one_window;
+    if (from_launcher && !fsr::window::lend(ui_file)) {
+        std::fprintf(stderr, "[fsr] no window of the program's own: the launcher and the game open theirs\n");
+    }
     for (;;) {
+        fsr::window::flush_input();
         std::vector<std::string> run_args = args;
         // "Skip the launcher" would lead straight to single player: while that
         // mode is closed the launcher is shown anyway, and the saved choice kept.
@@ -512,6 +522,7 @@ int main(int argc, char** argv) {
                 local_opts.netplay = fsr::make_local_launch(session);
                 std::vector<char*> av;
                 for (auto& a : run_args) av.push_back(a.data());
+                fsr::window::flush_input();
                 const int rc = gbarecomp::run_game(static_cast<int>(av.size()), av.data(), local_opts);
                 if (!fsr::quit_to_menu()) return rc;   // window closed, as in single player
                 // The pause menu may have changed these and kept them (fs_prefs.h).
