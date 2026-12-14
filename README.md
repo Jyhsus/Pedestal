@@ -29,7 +29,7 @@ Windows 64-bit · alpha · you bring your own ROM
 ## Roadmap
 
 ```mermaid
-flowchart LR
+flowchart TB
     M1["M1<br/>Boot to file select"]:::done --> M2["M2<br/>Direct boot into Four Swords"]:::done --> M3["M3<br/>Two GBAs on one cable"]:::part --> L["Local multiplayer<br/>alpha"]:::done
     L --> M4["M4<br/>Single player"]:::todo --> M5["M5<br/>Online 2 to 4"]:::todo --> M6["M6<br/>Anniversary content research"]:::research
     classDef done fill:#2e7d32,stroke:#1b5e20,color:#ffffff

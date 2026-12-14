@@ -29,7 +29,7 @@ Windows de 64 bits · alfa · la ROM la pones tú
 ## Hoja de ruta
 
 ```mermaid
-flowchart LR
+flowchart TB
     M1["M1<br/>Llegar a la selección de partida"]:::done --> M2["M2<br/>Arranque directo en Four Swords"]:::done --> M3["M3<br/>Dos GBAs en un cable"]:::part --> L["Multijugador local<br/>alpha"]:::done
     L --> M4["M4<br/>Un jugador"]:::todo --> M5["M5<br/>En línea 2 a 4"]:::todo --> M6["M6<br/>Contenido Anniversary (estudio)"]:::research
     classDef done fill:#2e7d32,stroke:#1b5e20,color:#ffffff
