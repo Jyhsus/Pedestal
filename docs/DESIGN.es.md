@@ -3534,6 +3534,22 @@ con las figuras más marcadas.
 **Emblema en el menú (14 dic 2026).** Junto al nombre, el emblema provisional del proyecto (`assets/brand/`), dibujado
 desde `src/fs_logo_data.h`; al cambiar el SVG, ejecuta `tools/brand_render.py menu src`.
 
+**Pantalla de selección de personaje (14 dic 2026, parte 2 del rediseño).** Sustituye a las cuatro tarjetas, los dos
+desplegables de imagen y el botón Empezar. Una columna por jugador: libre («Pulsa A»), eligiendo (la figura quieta;
+arriba y abajo eligen partida o Invitado, saltando las que tiene otro) y listo (camina). A o Intro une y después marca
+listo, B o Esc retrocede un paso (listo, eligiendo, fuera, y al menú solo si no hay nadie unido; desde un dispositivo sin
+columna detiene la cuenta y quita todos los «listo»). Con 2 o más jugadores
+en los puestos 1 a N, todos listos, una cuenta de 3 s empieza la partida; cualquier cosa que lo rompa la cancela. X abre
+la página de Partidas (la parte 3 lo llevará a la columna), Y o Supr saca a quien tenga el mando ausente. Cada
+dispositivo actúa sobre su columna, así que en esta página Dear ImGui no mueve ningún foco; al salir se espera a que se
+suelten los botones, o la B que salió se leería otra vez y preguntaría si cerrar (visto en una captura guionizada,
+corregido). El tamaño de imagen y la proporción pasaron a Ajustes, que los guarda al momento (`prefs::store_view`).
+Reglas: `src/fs_select.*` (prueba `fs_select`); dibujo: `src/fs_select_page.*`. **Comprobado con guion** con teclado,
+ratón y un mando virtual, en oscuro y claro, incluida una partida arrancada por la cuenta atrás con los archivos
+elegidos sobre una copia del guardado. **Sin comprobar:** mandos físicos, varios a la vez, cuatro jugadores, el stick,
+Y con una desconexión real, pantallas con escalado. Donde esta sección o la 10 hablen de tarjetas de la página Local,
+de un botón Start o de los dos desplegables, se refieren a la página anterior a este cambio.
+
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
 despacio y tenues (más en las páginas que no son el menú, cuya columna va sombreada). Lo que sigue, hallado al

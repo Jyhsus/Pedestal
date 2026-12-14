@@ -20,14 +20,15 @@ FIRST START
     need about 1 GB free while the game is made (about 200 MB stay afterwards).
  2. Double-click Pedestal.exe. (Windows may warn that the program is unsigned: this alpha
     is not code-signed.)
- 3. Home -> "Local play". "Game files" opens: press "Choose ROM...", pick your .gba file.
+ 3. Menu -> "Play". "Game files" opens: press "Choose ROM...", pick your .gba file.
     Once it is accepted the same window shows "Prepare the game": press it. The first time
     takes several minutes (about 2 to 6): the window shows the step and how many files of
     the game are done ("n of 34 files"). Keep the window open and the PC on. "Cancel"
     stops it; "Try again" continues where it left off. When it ends, the game opens by
-    itself on the Local page, with your ROM already chosen: pick the players (2-4), each
-    player's save file and a controller or the keyboard, and press "Start": you reach the
-    Four Swords lobby (the "link room").
+    itself on the player screen, with your ROM already chosen: each player (2-4) presses A
+    (Enter on the keyboard), picks a save file with up and down and presses A again. When
+    all are ready, a 3 second count starts the game: you reach the Four Swords lobby (the
+    "link room").
  4. Next times: open Pedestal.exe again. The game is already made, so it opens at once
     (the step is skipped). You may also open FourSwordsRecomp.exe, which is the game itself
     once it exists. If the ROM was moved, "Game files" asks for it again.
@@ -67,7 +68,7 @@ WHERE THE SAVES ARE (important)
      saves\four_swords_usa.file4.sav    file 4 (the fourth file this program offers)
  Your ROM's folder is not used for saves. If you start the game with  --save-path FILE.sav
  it uses FILE.sav and FILE.file4.sav instead. If the saves folder cannot be written to, the
- Local page says so and "Start" stays disabled: move the whole folder to a place you can
+ player screen says so and the game does not start: move the whole folder to a place you can
  write to.
 
 COMING FROM 0.0.1
@@ -119,14 +120,15 @@ PRIMER ARRANQUE
     crea el juego (despues quedan unos 200 MB).
  2. Haz doble clic en Pedestal.exe. (Windows puede avisar de que el programa no esta
     firmado: esta alfa no lo esta.)
- 3. Inicio -> "Multijugador local". Se abre "Archivos del juego": pulsa "Elegir ROM...",
+ 3. Menu -> "Jugar". Se abre "Archivos del juego": pulsa "Elegir ROM...",
     elige tu archivo .gba. Cuando la acepta, la misma ventana muestra "Preparar el juego":
     pulsalo. La primera vez tarda varios minutos (de 2 a 6 aproximadamente): la ventana
     muestra el paso y cuantos archivos del juego van hechos ("n de 34 archivos"). Deja la
     ventana abierta y el PC encendido. "Cancelar" lo detiene; "Reintentar" continua donde
-    se quedo. Al terminar, el juego se abre solo en la pagina Local, con tu ROM ya elegida:
-    elige los jugadores (2-4), la partida de cada uno y un mando o el teclado, y pulsa
-    "Empezar": llegas a la sala de Four Swords (la "sala de enlace").
+    se quedo. Al terminar, el juego se abre solo en la pantalla de jugadores, con tu ROM ya
+    elegida: cada jugador (2-4) pulsa A (Intro en el teclado), elige partida con arriba y
+    abajo y pulsa A otra vez. Con todos listos, una cuenta de 3 segundos empieza la
+    partida: llegas a la sala de Four Swords (la "sala de enlace").
  4. Las veces siguientes: abre de nuevo Pedestal.exe. El juego ya esta hecho, asi que se
     abre en el acto (el paso se omite). Tambien puedes abrir FourSwordsRecomp.exe, que es el
     juego mismo una vez que existe. Si moviste la ROM, "Archivos del juego" la pide de nuevo.
@@ -167,7 +169,7 @@ DONDE ESTAN LAS PARTIDAS (importante)
      saves\four_swords_usa.file4.sav    partida 4 (la cuarta que ofrece este programa)
  La carpeta de tu ROM no se usa para guardar. Si arrancas el juego con
  --save-path ARCHIVO.sav se usan ARCHIVO.sav y ARCHIVO.file4.sav. Si en la carpeta saves no
- se puede escribir, la pagina Local lo dice y "Empezar" queda desactivado: mueve toda la
+ se puede escribir, la pantalla de jugadores lo dice y la partida no empieza: mueve toda la
  carpeta a un lugar con escritura.
 
 SI VIENES DE LA 0.0.1

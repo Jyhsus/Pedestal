@@ -122,7 +122,11 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
     return true;
 }
 
-bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+namespace {
+
+// Loads the file, lets `change` set some fields and writes it back.
+template <typename Change>
+bool store(const std::filesystem::path& file, const Change& change, std::string* error) {
     // A file that is there but cannot be read now is left alone: saving over it
     // would put the Local page's other choices back to the defaults.
     std::error_code ec;
@@ -132,10 +136,25 @@ bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std
     }
     LocalPlan kept;
     load(file, kept);
-    kept.smooth = plan.smooth;
-    kept.smooth_hz = plan.smooth_hz;
-    kept.tick60 = plan.tick60;
+    change(kept);
     return save(file, kept, error);
+}
+
+}  // namespace
+
+bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+    return store(file, [&](LocalPlan& kept) {
+        kept.smooth = plan.smooth;
+        kept.smooth_hz = plan.smooth_hz;
+        kept.tick60 = plan.tick60;
+    }, error);
+}
+
+bool store_view(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+    return store(file, [&](LocalPlan& kept) {
+        kept.integer_scale = plan.integer_scale;
+        kept.wide = plan.wide;
+    }, error);
 }
 
 void apply_flags(const LocalFlags& flags, LocalPlan& plan) {

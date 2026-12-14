@@ -22,6 +22,7 @@ void theme_colours(ui::Theme theme, LauncherTheme& colours);
 struct Setup {
     std::filesystem::path ui_file;   // theme and language (fs_ui_prefs.h)
     LocalPlan local;                 // the last Local choices
+    std::filesystem::path prefs_file;   // where Settings keeps the picture's choices; empty = nowhere
     int fixed_slot = -1;             // --slot: Play starts that file at once
     std::string version;             // of this program, shown under the menu
     std::string rom_sha1;            // of the ROM the Game files page asks for

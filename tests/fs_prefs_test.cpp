@@ -191,6 +191,20 @@ void picture_choices_are_stored_alone(const fs::path& dir) {
     fsr::LocalPlan got;
     fsr::prefs::load(file, got);
     CHECK(same_choices(got, expected));
+    // Settings keeps the picture's size and shape, and nothing else.
+    CHECK(fsr::prefs::save(file, chosen()));
+    fsr::LocalPlan view = chosen();
+    view.integer_scale = !view.integer_scale;
+    view.wide = !view.wide;
+    view.players = view.players == 4 ? 2 : 4;   // not to be written
+    view.smooth = !view.smooth;
+    CHECK(fsr::prefs::store_view(file, view));
+    fsr::LocalPlan kept = chosen();
+    kept.integer_scale = view.integer_scale;
+    kept.wide = view.wide;
+    got = fsr::LocalPlan{};
+    fsr::prefs::load(file, got);
+    CHECK(same_choices(got, kept));
     CHECK(loaded(file, "smooth = yes\nsmooth_hz = 60\nspeed = 61\n").smooth == false);
     CHECK(loaded(file, "smooth_hz = 60\n").smooth_hz == 0);
     CHECK(loaded(file, "smooth_hz = 165\n").smooth_hz == 165);

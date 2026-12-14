@@ -441,6 +441,7 @@ int main(int argc, char** argv) {
                 fsr::sala::Setup setup;
                 setup.ui_file = ui_file;
                 setup.local = last_local;
+                if (from_launcher) setup.prefs_file = prefs_file;
                 setup.fixed_slot = slot;
                 setup.version = FSR_VERSION;
                 setup.rom_sha1 = kRomSha1;
@@ -464,6 +465,14 @@ int main(int argc, char** argv) {
                 return fsr::sala::opengl_failed() ? fsr::kExitNoOpenGL : 0;
             }
             if (pages) chosen = pages->result();
+            // Settings may have changed the local picture and kept it.
+            if (pages && from_launcher) {
+                fsr::LocalPlan kept = last_local;
+                fsr::prefs::load(prefs_file, kept);
+                last_local.integer_scale = kept.integer_scale;
+                last_local.wide = kept.wide;
+                fsr::prefs::apply_flags(local_flags, last_local);
+            }
         }
         if (fsr::prepare::launcher_only()) {
             // The launcher-only program has no game to run: after a preparation it

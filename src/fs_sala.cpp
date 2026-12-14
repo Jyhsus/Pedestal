@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
-#include <set>
 #include <string>
 #include <system_error>
 
@@ -34,6 +33,9 @@
 #include "fs_motion.h"
 #include "fs_save.h"
 #include "fs_slots_ui.h"
+#include "fs_prefs.h"
+#include "fs_select.h"
+#include "fs_select_page.h"
 #include "fs_ui_prefs.h"
 #include "fs_window.h"
 
@@ -48,7 +50,7 @@ using ui::tr;
 constexpr float kColumnMax = 1180.0f;   // pages stay this wide on large windows
 constexpr float kHeaderHeight = 52.0f;
 constexpr float kFooterHeight = 62.0f;
-constexpr float kLocalFooterHeight = 52.0f;   // the player cards need the height
+constexpr float kLocalFooterHeight = 52.0f;   // the player columns need the height
 constexpr float kControlWidth = 290.0f;
 
 // OriginalFiles: the stock panel, reached from Game files for the save row.
@@ -144,16 +146,13 @@ struct Launcher::Impl {
     int backdrop_frames = 0;   // drawn, and since when: the rate is reported on closing
     std::uint64_t backdrop_since = 0;
     InputActivity activity;   // which devices are sending the game's input
-    // Local play, joining by pressing a button (fs_join.h). What each controller
-    // held last frame (a press is what was not), the joined ones that have let go
-    // since (only those move through the page, so that the press that joined
-    // does nothing else) and the list given to Dear ImGui for that.
+    // The character-select page (fs_select.h). What each controller held last
+    // frame: a press is what was not.
     std::map<int, unsigned> pad_was;
-    std::set<int> nav_ready;
-    std::vector<SDL_GameController*> nav_pads;
+    select::State choosing;   // who is ready, and the countdown
     int local_frame = -2;     // the last frame the Local page was drawn
-    bool local_nav = false;   // Dear ImGui's controllers are ours to choose
-    double leave_at = -1.0;   // when Start began fading to the game, or -1
+    bool local_nav = false;   // Dear ImGui's controllers and keys are kept off
+    double leave_at = -1.0;   // when the countdown began fading to the game, or -1
     // --slot is the developer's single-player route and keeps working.
     bool single_offered() const { return kSinglePlayerOffered || setup.fixed_slot >= 0; }
     // What the last frame left under way, read before this one takes its input:
@@ -227,17 +226,12 @@ struct Launcher::Impl {
     void need_game_files(LauncherModel* m);
     void show_local(LauncherModel* m, const char* focus);
     void local_page(LauncherModel* m, const LauncherTheme& th);
-    // What one card needs of the page's frame.
-    struct Seats {
-        const std::vector<LocalPad>& pads;
-        std::array<int, kPadPlayers> at;   // each place's position in `pads`
-        std::uint64_t now = 0;
-        bool key_lit = false;
-    };
-    void player_card(const LauncherTheme& th, const Seats& seats, int p, ImVec2 at, ImVec2 size);
-    // Joins and leaves from this frame's presses; true when Back was pressed by
-    // somebody who has not joined.
-    bool local_input(const std::vector<LocalPad>& pads);
+    // This frame's presses, each on its own device's column.
+    select::Outcome local_input(const std::vector<LocalPad>& pads, const select::Used& used);
+    // What one press or click does; `pad` is the controller's position, or -1
+    // for the keyboard and the mouse, and `seat` the column it acts on.
+    select::Outcome act(const std::vector<LocalPad>& pads, const select::Used& used,
+                        select::Action action, int seat, int pad);
     void release_nav();   // Dear ImGui's own controller and keyboard again
     void save_prefs();
 
@@ -428,6 +422,9 @@ void Launcher::Impl::measure_column() {
 
 void Launcher::Impl::focus_before(const char* name) {
     if (restore != name) return;
+    // Left the columns with a button still held: the focus waits for Dear
+    // ImGui's navigation to be back (release_nav).
+    if (local_nav && section != Section::Local) return;
     ImGui::SetKeyboardFocusHere();
     ImGui::SetNavCursorVisible(true);   // show where the focus went
     restore.clear();
@@ -584,6 +581,8 @@ void Launcher::Impl::start(LauncherModel* m, Pick pick, int slot) {
     }
     result.pick = pick;
     result.slot = slot;
+    // Or the count, still at zero, would start the fade again.
+    if (pick == Pick::Local) choosing = {};
     if (!launcher_backend_request_play(m)) need_game_files(m);
 }
 
@@ -1092,362 +1091,111 @@ LngColor seat_colour(int seat, bool light) {
     return (light ? kLight : kDark)[seat & 3];
 }
 
-// A device's indicator in its player's row: its drawing, quiet at rest, and on a
-// green badge while it sends input, so that shape and brightness change as well as
-// the colour.
-void device_icon(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, ImVec2 size,
-                 bool keyboard, bool lit) {
-    if (lit) draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), u32(th.good), 6.0f);
-    const ImU32 ink = u32(lit ? th.panel : th.text_muted);
-    const ImU32 under = u32(lit ? th.good : th.panel);   // what shows through the drawing
-    const ImVec2 c(at.x + size.x * 0.5f, at.y + size.y * 0.5f);
-    const auto box = [&](float x, float y, float w, float h, ImU32 colour, float round = 0.0f) {
-        draw->AddRectFilled(ImVec2(c.x + x, c.y + y), ImVec2(c.x + x + w, c.y + y + h), colour,
-                            round);
-    };
-    if (keyboard) {
-        box(-14.0f, -8.0f, 28.0f, 16.0f, ink, 3.0f);
-        for (int i = 0; i < 6; ++i) box(-11.0f + i * 4.0f, -5.0f, 2.0f, 2.5f, under);
-        for (int i = 0; i < 5; ++i) box(-9.0f + i * 4.0f, -1.0f, 2.0f, 2.5f, under);
-        box(-8.0f, 3.5f, 16.0f, 2.0f, under);
-        return;
-    }
-    box(-12.0f, -7.0f, 24.0f, 10.0f, ink, 5.0f);
-    draw->AddCircleFilled(ImVec2(c.x - 8.5f, c.y + 2.5f), 5.5f, ink);
-    draw->AddCircleFilled(ImVec2(c.x + 8.5f, c.y + 2.5f), 5.5f, ink);
-    box(-9.0f, -3.0f, 8.0f, 2.5f, under);       // the d-pad
-    box(-6.25f, -5.75f, 2.5f, 8.0f, under);
-    draw->AddCircleFilled(ImVec2(c.x + 4.5f, c.y - 0.5f), 1.7f, under);
-    draw->AddCircleFilled(ImVec2(c.x + 8.0f, c.y - 3.5f), 1.7f, under);
-}
-
-// One player's card: the seat and its Link, the save or guest, the controller,
-// the keyboard, what those devices are sending and the button that identifies
-// the controller. A seat that plays has its Link walking, whatever its devices
-// are doing. A seat beyond the number of players has it standing, is dimmed and
-// holds nothing the keys or a pad can reach.
-void Launcher::Impl::player_card(const LauncherTheme& th, const Seats& seats, int p, ImVec2 at,
-                                 ImVec2 size) {
-    SlotPanel& panel = *this->panel;
-    LocalPlan& plan = panel.local();
-    const auto& slots = panel.slots();
-    const std::vector<LocalPad>& pads = seats.pads;
-    const bool light = prefs.theme == ui::Theme::Light;
-    ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
-    ImFont* big = card_font ? card_font : ImGui::GetFont();
-    ImFont* small = small_font ? small_font : ImGui::GetFont();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const Device device = plan.joined[p].device;
-    const bool playing = device != Device::None;
-    const int pad_at = seats.at[p];
-    const bool has_pad = device == Device::Pad;
-    const bool connected = has_pad && pad_at >= 0 && pad_at < static_cast<int>(pads.size());
-    const bool has_keys = device == Device::Keyboard;
-    // One button only: it confirms nothing, goes nowhere and changes no tab, so
-    // it can be held to find the card of the pad in hand.
-    const bool pressed =
-        connected && panel.pad_held(pads[pad_at], SDL_CONTROLLER_BUTTON_BACK);
-
-    ImGui::PushID(p);
-    if (!playing) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.42f);
-    const LngColor colour = seat_colour(p, light);
-    const ImVec2 end(at.x + size.x, at.y + size.y);
-    draw->AddRectFilled(at, end, u32(th.panel), th.radius_lg);
-    if (light) draw->AddRect(at, end, u32(th.border), th.radius_lg);
-    // The colour is the top of the card's own shape, so that both share their
-    // corners. A strip drawn by itself would be rounded less, and stick out.
-    constexpr float kStrip = 6.0f;
-    draw->PushClipRect(at, ImVec2(end.x, at.y + kStrip), true);
-    draw->AddRectFilled(at, end, u32(colour), th.radius_lg);
-    draw->PopClipRect();
-    // Identified: an outline just inside that same shape.
-    if (pressed) {
-        draw->AddRect(ImVec2(at.x + 1.0f, at.y + 1.0f), ImVec2(end.x - 1.0f, end.y - 1.0f),
-                      u32(colour), th.radius_lg - 1.0f, 0, 3.0f);
-    }
-
-    const float pad = size.x > 220.0f ? 16.0f : 9.0f;
-    const float x = at.x + pad, width = size.x - pad * 2.0f;
-    const auto write = [&](ImFont* font, float wx, float wy, const LngColor& c, const char* s) {
-        draw->AddText(font, font->FontSize, ImVec2(wx, wy), u32(c), s);
-    };
-    const auto text_w = [](ImFont* font, const char* s) {
-        return font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, s).x;
-    };
-    // From the bottom: the footer, the keyboard, the two lists; the picture has
-    // what is left.
-    constexpr float kFoot = 30.0f, kKey = 28.0f, kList = 29.0f, kPad2 = 37.0f, kLabel = 14.0f,
-                    kGap = 4.0f, kBottom = 4.0f, kTop = 8.0f;
-    const float foot_y = end.y - kBottom - kFoot;
-    const float key_y = foot_y - kGap - kKey;
-    const float device_y = key_y - kGap - kPad2;
-    const float file_y = device_y - kLabel - kGap - kList;
-    const float stage_y = at.y + kTop;
-    const float stage_h = file_y - kLabel - kGap - stage_y;
-    const ImVec2 stage(x, stage_y), stage_end(x + width, stage_y + stage_h);
-    draw->AddRectFilled(stage, stage_end, u32(blend(th.panel, th.background, 0.55f)),
-                        th.radius_sm);
-    // The feet stand above the bottom by the shadow's half height and a margin,
-    // so that the shadow stays inside the stage.
-    const float shadow_h = std::clamp(std::floor(stage_h * 0.045f), 4.0f, 14.0f);
-    const float below = std::max(std::floor(stage_h * 0.035f), 4.0f);
-    const float floor_y = stage_end.y - below - shadow_h;
-    LngColor floor = colour;
-    floor.a = 0.24f;
-    draw->PushClipRect(stage, stage_end, true);
-    draw->AddEllipseFilled(ImVec2(x + width * 0.5f, floor_y),
-                           ImVec2(std::min(width * 0.36f, stage_h * 0.42f), shadow_h),
-                           u32(floor));
-    sprites.draw(draw, p, ImVec2(x, stage_y + 2.0f),
-                 ImVec2(width, floor_y - stage_y - 2.0f), u32(colour),
-                 playing, seats.now);
-    draw->PopClipRect();
-    char seat[4];
-    std::snprintf(seat, sizeof(seat), "P%d", p + 1);
-    write(big, x + 7.0f, stage_y + 3.0f, colour, seat);
-
-    if (!playing) {
-        const char* idle = keyboard_seat(plan.joined) < 0
-            ? tr("Press A to join, or Enter on the keyboard",
-                 "Pulsa A para unirte, o Intro en el teclado")
-            : tr("Press A to join", "Pulsa A para unirte");
-        ImGui::PopStyleVar();   // the words at full strength
-        const ImVec2 tall = small->CalcTextSizeA(small->FontSize, FLT_MAX, width, idle);
-        draw->AddText(small, small->FontSize,
-                      ImVec2(x + std::max((width - tall.x) * 0.5f, 0.0f), device_y), u32(th.text),
-                      idle, nullptr, width);
-        ImGui::PopID();
-        return;
-    }
-
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                        ImVec2(8.0f, (kList - ImGui::GetFontSize()) * 0.5f));
-    write(small, x + 2.0f, file_y - kLabel - 4.0f, th.text_muted, tr("Save file", "Partida"));
-    const auto file_label = [&](int file, bool full) {
-        if (file == kGuestFile) {
-            return std::string(full ? tr("Guest (not saved)", "Invitado (no se guarda)")
-                                    : tr("Guest", "Invitado"));
-        }
-        return tr("File ", "Archivo ") + std::to_string(file + 1) + "  " + slots[file].name;
-    };
-    ImGui::SetCursorScreenPos(ImVec2(x, file_y));
-    ImGui::SetNextItemWidth(width);
-    if (ImGui::BeginCombo("##file", file_label(plan.file[p], false).c_str())) {
-        for (int file = kGuestFile; file < save::kFileCount; ++file) {
-            if (file != kGuestFile && !slots[file].used) continue;
-            bool taken = false;
-            for (int q = 0; q < plan.players; ++q) {
-                taken |= q != p && file != kGuestFile && plan.file[q] == file;
-            }
-            ImGui::BeginDisabled(taken);
-            if (ImGui::Selectable(file_label(file, true).c_str(), plan.file[p] == file)) {
-                plan.file[p] = file;
-            }
-            ImGui::EndDisabled();
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::PopStyleVar();
-
-    // What this player joined with; nothing to choose.
-    write(small, x + 2.0f, device_y - kLabel - 4.0f, th.text_muted, tr("Device", "Dispositivo"));
-    {
-        const ImVec2 box(x, device_y), far_end(x + width, device_y + kPad2);
-        draw->AddRectFilled(box, far_end, ImGui::GetColorU32(ImGuiCol_FrameBg), th.radius_sm);
-        const char* first = has_keys ? tr("Keyboard", "Teclado") : tr("Controller", "Mando");
-        const char* second = has_keys ? nullptr
-                             : connected ? pads[pad_at].name.c_str()
-                                         : tr("Not connected", "Sin conectar");
-        const ImVec4 clip(box.x, box.y, far_end.x - 4.0f, far_end.y);
-        ImFont* plain = ImGui::GetFont();
-        const float top = second ? box.y + 3.0f : box.y + (kPad2 - plain->FontSize) * 0.5f;
-        draw->AddText(plain, plain->FontSize, ImVec2(box.x + 8.0f, top), u32(th.text), first,
-                      nullptr, 0.0f, &clip);
-        if (second) {
-            draw->AddText(small, small->FontSize,
-                          ImVec2(box.x + 8.0f, box.y + kPad2 - small->FontSize - 3.0f),
-                          u32(th.text_muted), second, nullptr, 0.0f, &clip);
-        }
-    }
-
-    ImGui::SetCursorScreenPos(ImVec2(x, key_y));
-    const char* quit = has_keys ? tr("Esc: leave", "Esc: salir") : tr("B: leave", "B: salir");
-    if (pill(th, "local.leave", quit, false, width, kKey)) leave(plan.joined, p);
-
-    // The footer: a controller that went away, else what the device is sending
-    // (not controls) and the button that identifies a pad.
-    if (has_pad && !connected) {
-        const char* what = tr("Controller not connected", "Mando sin conectar");
-        const float tall =
-            small->CalcTextSizeA(small->FontSize, FLT_MAX, width, what).y;
-        draw->AddText(small, small->FontSize,
-                      ImVec2(x, foot_y + std::max((kFoot - tall) * 0.5f, 0.0f)), u32(th.warn),
-                      what, nullptr, width);
-    } else {
-        constexpr ImVec2 kIcon(34.0f, 23.0f);
-        ImVec2 spot(x, foot_y + (kFoot - kIcon.y) * 0.5f);
-        if (connected) {
-            const bool pad_lit =
-                activity.pad(pads[pad_at].instance,
-                             SDL_GameControllerFromInstanceID(pads[pad_at].instance),
-                             seats.now);
-            device_icon(draw, th, spot, kIcon, false, pad_lit);
-            spot.x += kIcon.x + 3.0f;
-        }
-        if (has_keys) {
-            device_icon(draw, th, spot, kIcon, true, seats.key_lit);
-            spot.x += kIcon.x + 3.0f;
-        }
-        if (connected) {
-            const char* button = controls::identify_button(pads[pad_at].type);
-            const float chip =
-                std::max(text_w(strong, button) + 16.0f, 30.0f);
-            const char* note = pressed ? tr("pressed", "pulsado") : tr("identify", "identificar");
-            const float note_w = text_w(small, note);
-            // The word goes where it fits beside the chip.
-            const bool noted = spot.x + 6.0f + chip + 5.0f + note_w <= x + width;
-            const float right = x + width - (noted ? note_w + 5.0f : 0.0f);
-            const ImVec2 a(right - chip, foot_y + (kFoot - 24.0f) * 0.5f), b(right, a.y + 24.0f);
-            if (pressed) draw->AddRectFilled(a, b, u32(colour), 12.0f);
-            else draw->AddRect(a, b, u32(th.text_muted), 12.0f, 0, 1.5f);
-            write(strong, a.x + (chip - text_w(strong, button)) * 0.5f,
-                  a.y + (24.0f - strong->FontSize) * 0.5f, pressed ? th.panel : th.text, button);
-            if (noted) {
-                write(small, right + 5.0f, foot_y + (kFoot - small->FontSize) * 0.5f,
-                      th.text_muted, note);
-            }
-        }
-    }
-    ImGui::PopID();
-}
-
-// One card for each of the four seats, side by side. The start of the game is at
-// the bottom, beside what stands in its way.
+// The character-select page: a column for each of the four players.
 void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     SlotPanel& panel = files(m);
     LocalPlan& plan = panel.local();
     const auto& slots = panel.slots();
     const std::vector<LocalPad> pads = local_pads();
+    const bool light = prefs.theme == ui::Theme::Light;
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
     ImFont* small = small_font ? small_font : ImGui::GetFont();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float width = ImGui::GetContentRegionAvail().x;
     const float page_h = ImGui::GetContentRegionAvail().y;
-    const auto write = [&](ImFont* font, float x, float y, const LngColor& c, const char* s) {
-        draw->AddText(font, font->FontSize, ImVec2(x, y), u32(c), s);
-    };
-    // Tight, so that the cards and the start fit the smallest window.
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 4.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 6.0f));
 
-    // The cards take the height the rest leaves, up to a size; on a tall window
-    // the whole page stands in the middle.
-    constexpr float kHead = 36.0f, kBar = 36.0f, kBetween = 4.0f;
-    const float options_h = ImGui::GetFrameHeight();
-    const float around = kHead + options_h + kBar + kBetween * 3.0f + 4.0f * 4.0f;
-    const float gap = width > 900.0f ? 18.0f : 10.0f;
-    const float card_w = (width - gap * 3.0f) / 4.0f;
-    const float card_h = std::clamp(page_h - around, 270.0f, 580.0f);
+    // The columns take the height the rest leaves, up to a size; on a tall
+    // window the whole page stands in the middle.
+    constexpr float kHead = 40.0f, kBar = 36.0f;
+    const float around = kHead + kBar + 20.0f;
+    const float card_h = std::clamp(page_h - around, 270.0f, 560.0f);
     const float spare = std::max(page_h - around - card_h, 0.0f);
-    const float air = std::floor(std::min(spare / 3.0f, 16.0f));   // above and below the cards
-    if (spare - air * 2.0f > 1.0f) {
-        ImGui::Dummy(ImVec2(0.0f, std::floor((spare - air * 2.0f) * 0.4f)));
-    }
-
+    if (spare > 1.0f) ImGui::Dummy(ImVec2(0.0f, std::floor(spare * 0.4f)));
     const ImVec2 head = ImGui::GetCursorScreenPos();
-    text(title_font, th.text, tr("Local play", "Multijugador local"));
+    text(title_font, th.text, tr("Choose your player", "Elige jugador"));
     ImGui::SetCursorScreenPos(head);
-    ImGui::Dummy(ImVec2(width, kHead + kBetween + air - 4.0f));
+    ImGui::Dummy(ImVec2(width, kHead));
 
+    select::Used used{};
+    for (int i = 0; i < save::kFileCount; ++i) used[i] = slots[i].used;
     // Who plays is who has joined.
     plan.by_join = true;
-    const bool back = local_input(pads);
-    const int ready = ready_players(plan.joined);
+    select::Outcome outcome = local_input(pads, used);
+
+    // A .sav that cannot be read leaves every player a guest, and the session
+    // would end with an error; the files page says why.
+    const bool folder_ok = panel.folder_problem().empty();
+    const std::uint64_t now = SDL_GetTicks64();
+    int ready = ready_players(plan.joined);
     plan.players = ready ? ready : 2;
     plan.keyboard = keyboard_seat(plan.joined);
+    const bool startable = !panel.broken() && folder_ok &&
+                           select::can_start(choosing, plan.joined, pads) &&
+                           valid_local_plan(plan, slots);
+    const int left = leave_at >= 0.0 ? -1 : select::countdown(choosing, startable, now);
 
     // The keys the game reads, as keybinds.ini gives them to the launcher.
     const char* keys_bound[controls::kInputs];
     for (int b = 0; b < controls::kInputs; ++b) keys_bound[b] = m->binds[0][b];
     activity.watch(keys_bound, controls::kInputs);
-    Seats seats{pads, resolve(plan.joined, pads)};
-    seats.now = SDL_GetTicks64();
-    seats.key_lit = activity.keyboard(SDL_GetKeyboardState(nullptr), seats.now);
-    const ImVec2 cards = ImGui::GetCursorScreenPos();
-    for (int p = 0; p < kLocalMaxPlayers; ++p) {
-        player_card(th, seats, p, ImVec2(std::floor(cards.x + p * (card_w + gap)), cards.y),
-                    ImVec2(std::floor(card_w), card_h));
+    const bool key_lit = activity.keyboard(SDL_GetKeyboardState(nullptr), now);
+    const auto at = resolve(plan.joined, pads);
+
+    std::array<select::Column, kPadPlayers> columns;
+    for (int p = 0; p < kPadPlayers; ++p) {
+        select::Column& c = columns[p];
+        c.colour = seat_colour(p, light);
+        const Device device = plan.joined[p].device;
+        c.joined = device != Device::None;
+        if (!c.joined) continue;
+        c.ready = choosing.ready[p];
+        c.keyboard = device == Device::Keyboard;
+        c.connected = device == Device::Pad && at[p] >= 0 && at[p] < static_cast<int>(pads.size());
+        const int file = plan.file[p];
+        c.file = file == kGuestFile || !used[file]
+                     ? std::string(tr("Guest", "Invitado"))
+                     : std::to_string(file + 1) + ". " + slots[file].name;
+        if (c.keyboard) {
+            c.device = tr("Keyboard", "Teclado");
+            c.lit = key_lit;
+        } else if (c.connected) {
+            const LocalPad& pad = pads[at[p]];
+            c.device = pad.name;
+            c.lit = activity.pad(pad.instance, SDL_GameControllerFromInstanceID(pad.instance), now);
+            c.identify = controls::identify_button(pad.type);
+            c.identifying = panel.pad_held(pad, SDL_CONTROLLER_BUTTON_BACK);
+        } else {
+            c.device = tr("Controller not connected", "Mando sin conectar");
+        }
     }
+
+    const ImVec2 cards = ImGui::GetCursorScreenPos();
+    const select::Look look{th, card_font ? card_font : ImGui::GetFont(), strong, small,
+                            plan.keyboard < 0};
+    const select::Click click = select::draw_columns(look, columns, sprites, cards,
+                                                     ImVec2(width, card_h), now, left);
     ImGui::SetCursorScreenPos(cards);
-    ImGui::Dummy(ImVec2(width, card_h + kBetween + air - 4.0f));
-    // Left to its own pace, the launcher would show each step early or late. As a
-    // change comes near, it draws at the display's rate; not while minimized,
-    // where nothing holds it back.
-    const std::uint64_t change = sprites.until_change(seats.now);
-    if (change && change <= 34) {
+    ImGui::Dummy(ImVec2(width, card_h + 4.0f));
+    if (click.action != select::Action::None && leave_at < 0.0) {
+        const int pad = click.action == select::Action::Join ? -1 : click.seat;
+        act(pads, used, click.action, pad < 0 ? -1 : click.seat, -1);
+    }
+    // Left to its own pace, the launcher would show a step of the walk or of the
+    // count early or late; not while minimized, where nothing holds it back.
+    const std::uint64_t change = sprites.until_change(now);
+    if (left >= 0 || (change && change <= 34)) {
         SDL_Window* window = SDL_GL_GetCurrentWindow();
         if (window && !(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) motion::wake_loop();
     }
 
-    // The picture: both choices are two-way, so the entry is the bool itself.
-    const char* help = nullptr;
-    const auto picture_choice = [&](const char* id, const char* label, float at_x, float to_x,
-                                    const char* const (&items)[2], bool& value,
-                                    const char* about) {
-        const float y = ImGui::GetCursorScreenPos().y;
-        write(small, at_x, y + (ImGui::GetFrameHeight() - small->FontSize) * 0.5f,
-              th.text_muted, label);
-        const float from =
-            at_x + small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, label).x + 10.0f;
-        ImGui::SetCursorScreenPos(ImVec2(from, y));
-        ImGui::SetNextItemWidth(to_x - from);
-        int chosen = value ? 1 : 0;
-        if (ImGui::Combo(id, &chosen, items, 2)) value = chosen == 1;
-        if (ImGui::IsItemHovered() ||
-            (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible)) {
-            help = about;
-        }
-    };
-    const ImVec2 options = ImGui::GetCursorScreenPos();
-    const char* const image_sizes[] = {tr("Fit to the window", "Ajustar a la ventana"),
-                                       tr("Whole-number scale", "Escala entera")};
-    picture_choice(
-        "##image", tr("Image", "Imagen"), options.x + 2.0f, options.x + width * 0.5f - 10.0f,
-        image_sizes, plan.integer_scale,
-        plan.integer_scale
-            ? tr("Every pixel the same size, with larger borders. Color and fullscreen are in "
-                 "Settings.",
-                 "Todos los píxeles iguales, con bordes mayores. Color y pantalla completa: en "
-                 "Ajustes.")
-            : tr("As large as possible, without stretching or cropping. Color and fullscreen are "
-                 "in Settings.",
-                 "Lo más grande posible, sin deformar ni recortar. Color y pantalla completa: en "
-                 "Ajustes."));
-    ImGui::SetCursorScreenPos(options);
-    const char* const aspect_ratios[] = {"3:2 (original)",
-                                         tr("16:9 (experimental)", "16:9 (experimental)")};
-    picture_choice(
-        "##aspect", tr("Aspect ratio", "Proporción"), options.x + width * 0.5f + 6.0f,
-        options.x + width, aspect_ratios, plan.wide,
-        plan.wide ? tr("16:9 shows more of the stage. Some screens stay 3:2 with bands; an object "
-                       "may appear late on the left.",
-                       "16:9 muestra más escenario. Algunas pantallas siguen en 3:2 con bandas; "
-                       "un objeto puede aparecer tarde por la izquierda.")
-                  : tr("3:2 is the original picture.", "3:2 es la imagen original."));
-
-    // Start, the files, and whatever the player should know before starting. A
-    // player without a device is told so on their own card.
+    // The files, and whatever the players should know before starting.
     std::string status;
     LngColor ink = th.warn;
     const auto add = [&](const std::string& line) {
         status += status.empty() ? line : "\n" + line;
     };
-    // A .sav that cannot be read leaves every player a guest, and the session
-    // would end with an error; the files page says why.
-    const bool folder_ok = panel.folder_problem().empty();
-    const int missing = missing_seat(plan.joined, pads);
-    const bool valid =
-        !panel.broken() && folder_ok && missing < 0 && valid_local_plan(plan, slots);
     if (panel.broken()) {
         add(tr("The save file cannot be read, so local play cannot start.",
                "El guardado no se puede leer: el juego local no puede empezar."));
@@ -1457,6 +1205,7 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         add(tr("Progress cannot be saved: ", "No se puede guardar el progreso: ") +
             panel.folder_problem());
     }
+    ready = ready_players(plan.joined);
     if (!ready) {
         int gap = -1;
         bool after = false;
@@ -1467,15 +1216,16 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
                 after = true;
             }
         }
-        add(after ? "P" + std::to_string(gap + 1) + tr(" is free: somebody has to take it.",
-                                                      " est\xC3\xA1 libre: alguien tiene que ocuparlo.")
-                  : std::string(tr("At least 2 players are needed to start.",
-                                   "Hacen falta 2 jugadores para empezar.")));
+        if (after) {
+            add("P" + std::to_string(gap + 1) + tr(" is free: somebody has to take it.",
+                                                   " est\xC3\xA1 libre: alguien tiene que ocuparlo."));
+        }
     }
+    const int missing = missing_seat(plan.joined, pads);
     if (missing >= 0) {
         add("P" + std::to_string(missing + 1) +
-            tr(": controller not connected. Connect it, or take the player out.",
-               ": mando sin conectar. Con\xC3\xA9\x63talo o saca al jugador."));
+            tr(": controller not connected. Connect it, or press Y (Delete on the keyboard) to take the player out.",
+               ": mando sin conectar. Con\xC3\xA9\x63talo o pulsa Y (Supr en el teclado) para sacar al jugador."));
     }
     // Measured 19 Nov 2026 (docs/DESIGN.md section 11): four GBAs in 16:9 need
     // about as much time per frame as the GBA gives.
@@ -1485,31 +1235,18 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     }
     if (status.empty()) {
         ink = th.text_muted;
-        add(help ? help
-                 : tr("Each person joins with their own controller and keeps it in the game. "
-                      "A guest's progress is not saved.",
-                      "Cada persona se une con su mando y lo conserva en el juego. Lo de un "
-                      "invitado no se guarda."));
+        add(tr("The game starts when 2 or more players are all ready. A guest's progress is not saved.",
+               "Empieza cuando 2 o m\xC3\xA1s jugadores est\xC3\xA9n listos. Lo de un invitado no se guarda."));
     }
 
-    constexpr float kStart = 150.0f, kFiles = 130.0f, kGap = 8.0f;
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    constexpr float kFiles = 160.0f, kGap = 8.0f;
     const ImVec2 bar = ImGui::GetCursorScreenPos();
-    focus_before("local.start");
-    ImGui::BeginDisabled(!valid);
-    ImGui::PushStyleColor(ImGuiCol_Button, vec(th.accent));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(th.accent));
-    ImGui::PushStyleColor(ImGuiCol_Text, vec(th.accent_text));
-    const bool begin = ImGui::Button(tr("Start", "Empezar"), ImVec2(kStart, kBar));
-    ImGui::PopStyleColor(3);
-    ImGui::EndDisabled();
-    float after = bar.x + kStart + kGap;
-    bool to_files = false;
+    bool to_files = outcome == select::Outcome::ToFiles;
     // Without the single-player card this is the way to the files.
+    float after = bar.x;
     if (!kSinglePlayerOffered) {
-        ImGui::SetCursorScreenPos(ImVec2(after, bar.y));
         focus_before("local.files");
-        to_files = ImGui::Button(tr("Save files", "Partidas"), ImVec2(kFiles, kBar));
+        to_files |= ImGui::Button(tr("Save files (X)", "Partidas (X)"), ImVec2(kFiles, kBar));
         after += kFiles + kGap;
     }
     const float room = bar.x + width - after - 6.0f;
@@ -1522,117 +1259,119 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     ImGui::Dummy(ImVec2(width, std::max(kBar, tall)));
     ImGui::PopStyleVar(2);
 
-    if (begin) {
-        if (leave_at < 0.0) {
-            result.local = plan;
-            if (window::handle()) leave_at = ImGui::GetTime();
-            else start(m, Pick::Local, -1);
-        }
+    if (leave_at >= 0.0) return;   // the game is on its way
+    if (left == 0) {
+        result.local = plan;
+        if (window::handle()) leave_at = ImGui::GetTime();
+        else start(m, Pick::Local, -1);
     } else if (to_files) {
         panel.reload();
         notice.clear();
         section = Section::Files;
         files_from_local = true;
-    } else if (back) {
+    } else if (outcome == select::Outcome::ToMenu) {
         go_back(m);
     }
 }
 
-bool Launcher::Impl::local_input(const std::vector<LocalPad>& pads) {
+select::Outcome Launcher::Impl::act(const std::vector<LocalPad>& pads, const select::Used& used,
+                                    select::Action action, int seat, int pad) {
+    LocalPlan& plan = panel->local();
+    if (action == select::Action::Join) {
+        const int at = pad >= 0 ? join_pad(plan.joined, pads, pad) : join_keyboard(plan.joined);
+        if (at < 0) return select::Outcome::None;
+        select::settle(plan.file, plan.joined, used, at);
+        choosing.ready[at] = false;
+        if (pad >= 0) {
+            if (SDL_GameController* c = SDL_GameControllerFromInstanceID(pads[pad].instance)) {
+                SDL_GameControllerRumble(c, 0x9000, 0x9000, 250);
+            }
+        }
+        return select::Outcome::None;
+    }
+    if (action == select::Action::Drop) {
+        select::drop_missing(choosing, plan.joined, pads);
+        return select::Outcome::None;
+    }
+    return select::apply(choosing, plan.joined, plan.file, used, seat, action);
+}
+
+select::Outcome Launcher::Impl::local_input(const std::vector<LocalPad>& pads,
+                                            const select::Used& used) {
     SlotPanel& panel = *this->panel;
     LocalPlan& plan = panel.local();
     const int frame = ImGui::GetFrameCount();
     const bool fresh = frame != local_frame + 1;
     local_frame = frame;
-    if (leave_at >= 0.0) return false;   // the game is on its way: nobody changes
+    // Each device acts on its own column, so Dear ImGui moves no focus here.
+    if (!local_nav) {
+        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, nullptr, 0);
+        local_nav = true;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
     if (fresh) {
         pad_was.clear();
-        nav_ready.clear();
+        choosing = {};
     }
-    bool back = false;
-    constexpr unsigned kJoin = 1, kBack = 2, kAny = 4;
+    select::Outcome outcome = select::Outcome::None;
+    if (leave_at >= 0.0 || popups_open != 0) return outcome;   // nobody changes
+    const auto take = [&](unsigned pressed, int seat, int pad) {
+        const bool joined = seat >= 0;
+        const select::Action action = select::action_for(pressed, joined);
+        if (action == select::Action::None) return;
+        const select::Outcome one = act(pads, used, action, seat, pad);
+        if (one != select::Outcome::None) outcome = one;
+    };
+    constexpr int kTilt = 16000;
     for (int i = 0; i < static_cast<int>(pads.size()); ++i) {
         const LocalPad& pad = pads[i];
         unsigned held = 0;
-        if (panel.pad_held(pad, SDL_CONTROLLER_BUTTON_A) ||
-            panel.pad_held(pad, SDL_CONTROLLER_BUTTON_START)) held |= kJoin;
-        if (panel.pad_held(pad, SDL_CONTROLLER_BUTTON_B)) held |= kBack;
-        if (panel.pad_held(pad, -1)) held |= kAny;
-        const auto was = pad_was.find(pad.instance);
-        // Seen for the first time: what it already holds is not a press.
-        const unsigned pressed = was == pad_was.end() ? 0u : held & ~was->second;
-        pad_was[pad.instance] = held;
-        const int seat = seat_of(plan.joined, pads, i);
-        if (popups_open == 0 && seat < 0) {
-            if ((pressed & kJoin) && join_pad(plan.joined, pads, i) >= 0) {
-                nav_ready.erase(pad.instance);
-                if (SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance)) {
-                    SDL_GameControllerRumble(c, 0x9000, 0x9000, 250);
-                }
-            } else if (pressed & kBack) {
-                back = true;
-            }
-        } else if (popups_open == 0 && (pressed & kBack)) {
-            leave(plan.joined, seat);
+        const auto down = [&](int button) { return panel.pad_held(pad, button); };
+        if (down(SDL_CONTROLLER_BUTTON_A) || down(SDL_CONTROLLER_BUTTON_START)) held |= select::kConfirm;
+        if (down(SDL_CONTROLLER_BUTTON_B)) held |= select::kCancel;
+        if (down(SDL_CONTROLLER_BUTTON_X)) held |= select::kManage;
+        if (down(SDL_CONTROLLER_BUTTON_Y)) held |= select::kDrop;
+        SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance);
+        const int tilt = c ? SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY) : 0;
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_UP) || tilt < -kTilt) held |= select::kUp;
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_DOWN) || tilt > kTilt) held |= select::kDown;
+        const unsigned pressed = select::pressed(pad_was, pad.instance, held);
+        if (pressed) {
+            nav_device = controls::family_of(pad.type);
+            take(pressed, seat_of(plan.joined, pads, i), i);
         }
     }
-    const ImGuiIO& io = ImGui::GetIO();
-    if (!fresh && popups_open == 0 && !io.WantTextInput) {
-        const int keys = keyboard_seat(plan.joined);
-        if (keys < 0 && !io.KeyAlt && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
-                                       ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-            join_keyboard(plan.joined);
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            if (keys >= 0) leave(plan.joined, keys);
-            else back = true;
-        }
+    if (!fresh && !io.WantTextInput && !io.KeyAlt) {
+        const auto key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+        unsigned pressed = 0;
+        if (key(ImGuiKey_Enter) || key(ImGuiKey_KeypadEnter)) pressed |= select::kConfirm;
+        if (key(ImGuiKey_Escape)) pressed |= select::kCancel;
+        if (key(ImGuiKey_UpArrow)) pressed |= select::kUp;
+        if (key(ImGuiKey_DownArrow)) pressed |= select::kDown;
+        if (key(ImGuiKey_X)) pressed |= select::kManage;
+        if (key(ImGuiKey_Delete)) pressed |= select::kDrop;
+        if (pressed) take(pressed, keyboard_seat(plan.joined), -1);
     }
-
-    // Only the joined move through the page.
-    const auto at = resolve(plan.joined, pads);
-    std::vector<SDL_GameController*> nav;
-    for (int seat = 0; seat < kPadPlayers; ++seat) {
-        if (plan.joined[seat].device != Device::Pad || at[seat] >= static_cast<int>(pads.size())) continue;
-        const int instance = pads[at[seat]].instance;
-        if (!(pad_was[instance] & kAny)) nav_ready.insert(instance);
-        if (!nav_ready.count(instance)) continue;
-        if (SDL_GameController* c = SDL_GameControllerFromInstanceID(instance)) nav.push_back(c);
-    }
-    if (!local_nav || nav != nav_pads) {
-        // Dear ImGui keeps the pointers it is given and reads them before this
-        // runs again: a reference of our own keeps an unplugged pad's alive.
-        std::vector<SDL_GameController*> held;
-        for (SDL_GameController* c : nav) {
-            SDL_Joystick* joy = SDL_GameControllerGetJoystick(c);
-            if (SDL_GameController* own = SDL_GameControllerFromInstanceID(SDL_JoystickInstanceID(joy))) {
-                for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-                    if (SDL_JoystickGetDeviceInstanceID(i) != SDL_JoystickInstanceID(joy)) continue;
-                    if (SDL_GameControllerOpen(i) == own) held.push_back(own);
-                    break;
-                }
-            }
-        }
-        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, held.data(),
-                                      static_cast<int>(held.size()));
-        for (SDL_GameController* c : nav_pads) SDL_GameControllerClose(c);
-        nav_pads = held;
-        local_nav = true;
-    }
-    // Until the keyboard has joined, its Enter joins and presses nothing else.
-    ImGuiIO& config = ImGui::GetIO();
-    if (keyboard_seat(plan.joined) >= 0 && !config.KeyAlt) config.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    else config.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
-    return back;
+    return outcome;
 }
 
 void Launcher::Impl::release_nav() {
     if (!local_nav) return;
+    // The press that left the page has to be let go first: Dear ImGui would
+    // read it as a new one, and a B would go on to ask about quitting.
+    for (const LocalPad& pad : local_pads()) {
+        SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance);
+        for (SDL_GameControllerButton button :
+             {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X,
+              SDL_CONTROLLER_BUTTON_START}) {
+            if (c && SDL_GameControllerGetButton(c, button)) return;
+        }
+    }
     local_nav = false;
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoFirst);
-    for (SDL_GameController* c : nav_pads) SDL_GameControllerClose(c);
-    nav_pads.clear();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    ImGui::SetNavCursorVisible(true);   // the page arrived at shows its focus
 }
 
 void Launcher::Impl::file_page(LauncherModel* m, const LauncherTheme& th) {
@@ -2384,10 +2123,10 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     heading(th, tr("Display settings", "Ajustes de imagen"));
     text(nullptr, th.text_muted,
          window::handle()
-             ? tr("Theme, language and display mode are saved at once; the rest when you start a game.",
-                  "Tema, idioma y modo de pantalla se guardan al momento; el resto, al empezar a jugar.")
-             : tr("Saved when you start a game; theme and language at once.",
-                  "Se guardan al empezar a jugar; tema e idioma, al momento."));
+             ? tr("Theme, language, display mode and the local picture are saved at once; the rest when you start a game.",
+                  "Tema, idioma, modo de pantalla e imagen del juego local se guardan al momento; el resto, al empezar a jugar.")
+             : tr("Theme, language and the local picture are saved at once; the rest when you start a game.",
+                  "Tema, idioma e imagen del juego local se guardan al momento; el resto, al empezar a jugar."));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.0f, 10.0f));
 
@@ -2450,15 +2189,43 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         launcher_model_toggle_filter(m);
     }
 
-    ImGui::AlignTextToFramePadding();
-    text(nullptr, th.text_muted,
-         tr("Local image size and aspect ratio", "Tamaño y proporción del juego local"));
-    ImGui::SameLine(0.0f, 28.0f);
-    focus_before("set.local");
-    ImGui::BeginDisabled(setup.fixed_slot >= 0);
-    const bool open_local = ImGui::Button(
-        tr("Open Local play  >", "Abrir Multijugador local  >"));
-    ImGui::EndDisabled();
+    // The local game's picture, kept as soon as it is chosen.
+    {
+        LocalPlan& plan = files(m).local();
+        bool changed = false;
+        const char* const sizes[] = {tr("Fit to the window", "Ajustar a la ventana"),
+                                     tr("Whole-number scale", "Escala entera")};
+        int size = plan.integer_scale ? 1 : 0;
+        if (choice(th, "set.image", tr("Local image", "Imagen del juego local"),
+                   plan.integer_scale
+                       ? tr("Every pixel the same size, with larger borders.",
+                            "Todos los p\xC3\xADxeles iguales, con bordes mayores.")
+                       : tr("As large as possible, without stretching or cropping.",
+                            "Lo m\xC3\xA1s grande posible, sin deformar ni recortar."),
+                   sizes, 2, size)) {
+            plan.integer_scale = size == 1;
+            changed = true;
+        }
+        const char* const ratios[] = {"3:2 (original)",
+                                      tr("16:9 (experimental)", "16:9 (experimental)")};
+        int ratio = plan.wide ? 1 : 0;
+        if (choice(th, "set.aspect", tr("Local aspect ratio", "Proporci\xC3\xB3n del juego local"),
+                   plan.wide
+                       ? tr("16:9 shows more of the stage. Some screens stay 3:2 with bands; an object "
+                            "may appear late on the left.",
+                            "16:9 muestra m\xC3\xA1s escenario. Algunas pantallas siguen en 3:2 con "
+                            "bandas; un objeto puede aparecer tarde por la izquierda.")
+                       : tr("3:2 is the original picture.", "3:2 es la imagen original."),
+                   ratios, 2, ratio)) {
+            plan.wide = ratio == 1;
+            changed = true;
+        }
+        std::string error;
+        if (changed && !setup.prefs_file.empty() &&
+            !fsr::prefs::store_view(setup.prefs_file, plan, &error)) {
+            std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
+        }
+    }
 
     ImGui::AlignTextToFramePadding();
     text(nullptr, th.text_muted, tr("Your game ROM", "La ROM de tu juego"));
@@ -2537,12 +2304,6 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         go(m, Tab::GameFiles);
         files_from_settings = true;
         restore = "files.browse";
-    } else if (open_local) {
-        if (!playable(m)) {
-            need_game_files(m);
-        } else {
-            show_local(m, "local.files");
-        }
     }
 }
 
@@ -2597,8 +2358,20 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
             SDL_Event close{};
             close.type = SDL_QUIT;
             SDL_PushEvent(&close);
-        } else if (skip) launcher_model_skip_confirm(m);
-        else launcher_model_restore_defaults(m);
+        } else if (skip) {
+            launcher_model_skip_confirm(m);
+        } else {
+            launcher_model_restore_defaults(m);
+            // The local picture's two choices are this program's own.
+            LocalPlan& plan = files(m).local();
+            plan.integer_scale = false;
+            plan.wide = false;
+            std::string error;
+            if (!setup.prefs_file.empty() &&
+                !fsr::prefs::store_view(setup.prefs_file, plan, &error)) {
+                std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
+            }
+        }
     }
     if (accept || cancel) {
         confirm = Confirm::None;

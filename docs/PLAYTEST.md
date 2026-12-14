@@ -47,22 +47,23 @@ If something goes wrong with saving, put the copy back with the game closed.
   **Files are not remembered between runs:** the first time the page is opened it
   gives player N the N-th file in use and makes the others guests, so check each
   player's file):
-  - A file or **Guest** on each joined player's card.
-  - **Image**: *Fit to the window* (the picture fills more of the screen) or
-    *Whole-number scale* (every pixel the same size, with larger borders). Pick
-    one and keep it for the whole test.
-  - **Aspect ratio**: *3:2 (original)* for the first part.
+  - A file or **Guest** in each joined player's column.
+  - In **Settings**, **Local image**: *Fit to the window* (the picture fills more
+    of the screen) or *Whole-number scale* (every pixel the same size, with larger
+    borders). Pick one and keep it for the whole test.
+  - In **Settings**, **Local aspect ratio**: *3:2 (original)* for the first part.
 
 ## 2. Join with each controller
 
 1. Connect every controller.
-2. On the Local page, each person presses **A** or **Start** on their own
+2. After **Play**, each person presses **A** or **Start** on their own
    controller, in the order P1, P2, P3, P4: it rumbles and takes the first free
-   card. Whoever uses the keyboard presses **Enter** and takes a card too.
-3. A wrong place is left with **B** (Escape on the keyboard). The game starts
-   with at least 2 players and no free card before the last one.
-4. Holding the button the card shows (Back, View, – , SHARE or Create)
-   highlights that card.
+   column. Whoever uses the keyboard presses **Enter** and takes a column too.
+3. Up and down pick the file, **A** marks ready, **B** (Escape on the keyboard)
+   steps back or leaves. The game starts 3 seconds after at least 2 players,
+   with no free column before the last one, are all ready.
+4. Holding the button the column shows (Back, View, – , SHARE or Create)
+   highlights that column.
 5. A connected controller that did not join does nothing during the game, not
    even when another player's controller is unplugged.
 6. Write down which person is P1, P2, P3 and P4, with which controller and

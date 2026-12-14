@@ -54,6 +54,10 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
 bool store_picture(const std::filesystem::path& file, const LocalPlan& plan,
                    std::string* error = nullptr);
 
+// The same for integer_scale and wide: what the launcher's Settings changes.
+bool store_view(const std::filesystem::path& file, const LocalPlan& plan,
+                std::string* error = nullptr);
+
 // Sets only the fields whose flag was given, so they win over the file.
 void apply_flags(const LocalFlags& flags, LocalPlan& plan);
 

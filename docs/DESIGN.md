@@ -3300,6 +3300,22 @@ stronger.
 **Emblem on the menu (14 Dec 2026).** Beside the name, the project's provisional emblem (`assets/brand/`), drawn from
 `src/fs_logo_data.h`; after changing the SVG run `tools/brand_render.py menu src`.
 
+**Character-select page (14 Dec 2026, part 2 of the redesign).** It replaces the four cards, the two picture lists and the
+Start button. A column per player: free ("Press A"), choosing (the figure stands; up and down pick a file or Guest,
+skipping files another player holds) and ready (it walks). A or Enter joins and then marks ready, B or Esc steps back
+(ready, choosing, out, and to the menu only when nobody has joined; from a device without a column it stops a running
+count and takes every ready away). With 2 or more players in places 1 to N, all
+ready, a 3 s countdown starts the game; anything that breaks that cancels it. X opens the Save files page (part 3 will
+move that into the column), Y or Delete takes out players whose controller is gone. Each device acts on its own column,
+so Dear ImGui moves no focus on this page; leaving it waits for the buttons to be let go, or the B that left would be
+read again and ask about quitting (seen in a scripted capture, fixed). Image size and aspect ratio moved to Settings,
+which saves them at once (`prefs::store_view`). Rules: `src/fs_select.*` (test `fs_select`); drawing:
+`src/fs_select_page.*`. **Checked by script** with the keyboard, the mouse and one virtual controller, dark and light,
+including a game started by the countdown with the chosen files on a copy of the save. **Not checked:** physical
+controllers, several at once, four players, the stick, Y with a real disconnection, scaled displays. Where this
+section or section 10 speaks of Local-page cards, a Start button or the two picture lists, that is the page before
+this change.
+
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly
 and faint (fainter on pages other than the menu, whose column is shaded). What it follows, found by disassembling the

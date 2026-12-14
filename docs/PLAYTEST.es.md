@@ -50,23 +50,24 @@ juego cerrado.
   primera vez que se abre la página, el jugador N recibe el N-ésimo archivo en
   uso y los demás entran como invitados, así que comprueba el archivo de cada
   jugador):
-  - Un archivo o **Guest** en la tarjeta de cada jugador unido.
-  - **Image** (*Imagen*): *Fit to the window* (*Ajustar a la ventana*; la imagen
-    ocupa más pantalla) o *Whole-number scale* (*Escala entera*; todos los
-    píxeles del mismo tamaño, con bordes más grandes). Elige uno y no lo cambies
-    durante la prueba.
-  - **Aspect ratio**: *3:2 (original)* para la primera parte.
+  - Un archivo o **Invitado** en la columna de cada jugador unido.
+  - En **Ajustes**, **Imagen del juego local**: *Ajustar a la ventana* (la imagen
+    ocupa más pantalla) o *Escala entera* (todos los píxeles del mismo tamaño,
+    con bordes más grandes). Elige uno y no lo cambies durante la prueba.
+  - En **Ajustes**, **Proporción del juego local**: *3:2 (original)* para la
+    primera parte.
 
 ## 2. Unirse con cada mando
 
 1. Conecta todos los mandos.
-2. En la página Local, cada persona pulsa **A** o **Start** en su mando, en el
-   orden J1, J2, J3, J4: vibra y ocupa la primera tarjeta libre. Quien use el
-   teclado pulsa **Intro** y ocupa también una tarjeta.
-3. Un puesto equivocado se deja con **B** (Escape en el teclado). La partida
-   empieza con 2 jugadores como mínimo y sin tarjetas libres antes de la última.
-4. Mantener el botón que muestra la tarjeta (Back, Vista, –, SHARE o Crear)
-   resalta esa tarjeta.
+2. Después de **Jugar**, cada persona pulsa **A** o **Start** en su mando, en el
+   orden J1, J2, J3, J4: vibra y ocupa la primera columna libre. Quien use el
+   teclado pulsa **Intro** y ocupa también una columna.
+3. Arriba y abajo eligen la partida, **A** marca listo, **B** (Escape en el
+   teclado) retrocede o sale. La partida empieza 3 segundos después de que al
+   menos 2 jugadores, sin columnas libres antes de la última, estén todos listos.
+4. Mantener el botón que muestra la columna (Back, Vista, –, SHARE o Crear)
+   resalta esa columna.
 5. Un mando conectado que no se ha unido no hace nada durante la partida, ni
    siquiera si se desconecta el de otro jugador.
 6. Apunta qué persona es J1, J2, J3 y J4, con qué mando y qué archivo.
