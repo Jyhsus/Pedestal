@@ -39,7 +39,7 @@ mkdir -p "$D/prebuilt/obj" "$D/prebuilt/lib" "$D/data/symbols" "$D/tools" "$TOOL
 for o in fs_boot fs_save fs_wide fs_bios; do
     cp "$BUILD/CMakeFiles/fsr_game.dir/src/$o.cpp.obj" "$D/prebuilt/obj/$o.obj"
 done
-for o in main fs_sysinfo fs_full_build fs_local fs_pads fs_prefs fs_pause fs_interp; do
+for o in main fs_sysinfo fs_full_build fs_join fs_local fs_pads fs_prefs fs_pause fs_interp; do
     cp "$BUILD/CMakeFiles/FourSwordsRecomp.dir/src/$o.cpp.obj" "$D/prebuilt/obj/$o.obj"
 done
 for l in runtime debug gba armv4t netplay recompile_core heal_gate; do
@@ -120,7 +120,7 @@ for d in $DLLS; do cp "$M/bin/$d" "$TOOLS/bin/"; done
 L=prebuilt/lib/
 LIBS="-mwindows -Wl,--start-group ${L}libgbarecomp_runtime.a ${L}libgbarecomp_debug.a ${L}libgbarecomp_gba.a ${L}libgbarecomp_armv4t.a -Wl,--end-group ${L}libgbarecomp_netplay.a ${L}libgame_launcher_ui.a ${L}libgbarecomp_netplay.a ${L}libgbarecomp_runtime.a ${L}libgbarecomp_debug.a ${L}libgbarecomp_recompile_core.a ${L}libgbarecomp_heal_gate.a ${L}libgbarecomp_gba.a ${L}libgbarecomp_armv4t.a ${L}libSDL2.dll.a -lcomdlg32 -luser32 -lwinmm ${L}libretcomm_rbengine.a -lopengl32 -ld2d1 -ldwrite -lwindowscodecs -lole32 -lopengl32 -ld2d1 -ldwrite -lwindowscodecs -lole32 ${L}librecomp_launcher_netplay.a ${L}librecomp_net.a -lws2_32 -liphlpapi -lbcrypt -lshell32 ${L}libSDL2.dll.a -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32"
 HEAD="fs_boot fs_save fs_wide fs_bios"
-TAIL="main fs_sysinfo fs_local fs_pads fs_prefs fs_pause fs_interp fs_full_build manifest"
+TAIL="main fs_sysinfo fs_join fs_local fs_pads fs_prefs fs_pause fs_interp fs_full_build manifest"
 printf 'head=%s\ntail=%s\nlibs=%s\n' "$HEAD" "$TAIL" "$LIBS" > "$D/prebuilt/link.txt"
 # Pedestal.exe: the same objects without the generated code and without fs_full_build, with the
 # launcher-only marker and an empty dispatch table (src/fs_launcher_only.cpp)
@@ -146,7 +146,7 @@ g++ -O3 -DNDEBUG -std=gnu++20 -I"$HERE/src" -c "$HERE/src/fs_launcher_only.cpp" 
 OBJS=""
 for o in $HEAD; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
 OBJS="$OBJS prebuilt/obj/fs_launcher_only.obj"
-for o in main fs_sysinfo fs_local fs_pads fs_prefs fs_pause fs_interp manifest${ICONO}; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
+for o in main fs_sysinfo fs_join fs_local fs_pads fs_prefs fs_pause fs_interp manifest${ICONO}; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
 # shellcheck disable=SC2086
 g++ -O3 -DNDEBUG -Wl,--stack,16777216 -o Pedestal.exe $OBJS $LIBS
 rm -f prebuilt/obj/fs_launcher_only.obj

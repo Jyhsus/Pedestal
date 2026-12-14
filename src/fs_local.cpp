@@ -597,7 +597,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     };
     set_interp(smooth);
 
-    PadSeats seats(plan.pad, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
+    // Who joined by pressing a button is found again here: the controllers
+    // were reopened since the launcher, so only their identity still holds.
+    const std::array<int, kPadPlayers> at =
+        plan.by_join ? resolve(plan.joined, local_pads()) : plan.pad;
+    PadSeats seats(at, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
     // Escape: the pause menu, over the running picture (fs_pause.h). Declared
     // after the window, which it draws in, so that it goes first.
     PauseMenu::Display shown;
@@ -1263,14 +1267,15 @@ int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNet
 
 bool valid_local_plan(const LocalPlan& plan, const std::array<save::Slot, save::kFileCount>& slots) {
     if (plan.players < 2 || plan.players > kLocalMaxPlayers) return false;
+    if (plan.by_join && plan.players != ready_players(plan.joined)) return false;
     if (plan.keyboard < -1 || plan.keyboard >= plan.players) return false;
     for (int a = 0; a < plan.players; ++a) {
         const int file = plan.file[a];
         if (file != kGuestFile && (file < 0 || file >= save::kFileCount || !slots[file].used)) return false;
-        if (plan.pad[a] < kNoPad) return false;
+        if (!plan.by_join && plan.pad[a] < kNoPad) return false;
         for (int b = a + 1; b < plan.players; ++b) {
             if (file != kGuestFile && plan.file[b] == file) return false;
-            if (plan.pad[a] != kNoPad && plan.pad[b] == plan.pad[a]) return false;
+            if (!plan.by_join && plan.pad[a] != kNoPad && plan.pad[b] == plan.pad[a]) return false;
         }
     }
     return true;

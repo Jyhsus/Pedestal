@@ -298,7 +298,7 @@ if(GBAGAME_RECOMP_UI)
     endif()
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
-    target_sources(FourSwordsRecomp PRIVATE src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
+    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
         src/fs_pause.cpp
         src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
@@ -331,6 +331,10 @@ if(BUILD_TESTING)
     add_executable(fs_priority_test tests/fs_priority_test.cpp src/fs_sysinfo.cpp)
     target_include_directories(fs_priority_test PRIVATE src)
     add_test(NAME fs_priority COMMAND fs_priority_test)
+    # Joining by pressing a button: ctest --test-dir build -R fs_join
+    add_executable(fs_join_test tests/fs_join_test.cpp src/fs_join.cpp)
+    target_include_directories(fs_join_test PRIVATE src)
+    add_test(NAME fs_join COMMAND fs_join_test)
     # Launcher theme and language file: ctest --test-dir build -R fs_ui_prefs
     add_executable(fs_ui_prefs_test tests/fs_ui_prefs_test.cpp src/fs_ui_prefs.cpp)
     target_include_directories(fs_ui_prefs_test PRIVATE src)

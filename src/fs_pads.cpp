@@ -39,6 +39,10 @@ std::vector<LocalPad> local_pads() {
         pad.name = name ? name : "Controller";
         pad.guid = device_guid(device);
         pad.type = SDL_GameControllerTypeForIndex(device);
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+        const char* path = SDL_JoystickPathForIndex(device);
+        pad.path = path ? path : "";
+#endif
         pads.push_back(std::move(pad));
     }
     std::stable_sort(pads.begin(), pads.end(), [](const LocalPad& a, const LocalPad& b) {
@@ -55,7 +59,7 @@ PadSeats::PadSeats(const std::array<int, kPadPlayers>& plan, unsigned players, L
     for (std::size_t i = 0; i < pads.size(); ++i) {
         say("  controller " + std::to_string(i + 1) + ": \"" + pads[i].name + "\" light=" +
             std::to_string(pads[i].light < 0 ? 0 : pads[i].light + 1) +
-            " instance=" + std::to_string(pads[i].instance));
+            " instance=" + std::to_string(pads[i].instance) + " path=" + pads[i].path);
     }
     for (unsigned p = 0; p < players_; ++p) {
         seats_[p].wanted = plan[p] != kNoPad;

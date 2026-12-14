@@ -39,36 +39,30 @@ If something goes wrong with saving, put the copy back with the game closed.
   simulate GBA screens and change the colours on purpose).
 - Fullscreen: either option works; local multiplayer always uses the desktop
   resolution. You can also play in a window and resize it.
-- On the launcher's Home, the **Local play** card (the page opens with the
-  player count, controllers, keyboard, scale and view last started, checked by
-  hand on 25 Nov 2026 with one controller at most, so check every setting;
-  controllers are remembered by their place in the list, not by device. **Files are not remembered between runs:**
-  the first time the page is opened it gives player N the N-th file in use and
-  makes the others guests, so check each player's file; until the launcher closes
-  or a game starts, coming back from **Save files**, Home or another tab keeps
-  them):
-  - **Players**: 2, 3 or 4.
-  - One row per player: a file or **Guest**, a **controller** and, for one of
-    them only, **Keyboard**.
+- On the launcher's Home, the **Local play** card (the scale and view last
+  started are kept; who plays is chosen each time the program is opened.
+  **Files are not remembered between runs:** the first time the page is opened it
+  gives player N the N-th file in use and makes the others guests, so check each
+  player's file):
+  - A file or **Guest** on each joined player's card.
   - **Image**: *Fit to the window* (the picture fills more of the screen) or
     *Whole-number scale* (every pixel the same size, with larger borders). Pick
     one and keep it for the whole test.
   - **Aspect ratio**: *3:2 (original)* for the first part.
 
-## 2. Assign and identify each controller
+## 2. Join with each controller
 
-1. Connect every controller **before** opening the Local page.
-2. On the Local page, have each person **hold the button shown in the
-   Identify column** (Back on an Xbox 360 pad, View on Xbox One, – on a Switch
-   Pro, SHARE or Create on PlayStation): only the row of that controller lights
-   up and says **pressed**. It confirms nothing, goes nowhere and changes no
-   tab. During normal use, the icons in the **Input** column light up green while
-   that player's controller or keyboard sends something the game reads.
-3. Give each player their controller. Picking another player's controller
-   swaps the two, so one controller never ends up with two players.
-4. A connected controller given to nobody does nothing during the game, not
+1. Connect every controller.
+2. On the Local page, each person presses **A** or **Start** on their own
+   controller, in the order P1, P2, P3, P4: it rumbles and takes the first free
+   card. Whoever uses the keyboard presses **Enter** and takes a card too.
+3. A wrong place is left with **B** (Escape on the keyboard). The game starts
+   with at least 2 players and no free card before the last one.
+4. Holding the button the card shows (Back, View, – , SHARE or Create)
+   highlights that card.
+5. A connected controller that did not join does nothing during the game, not
    even when another player's controller is unplugged.
-5. Write down which person is P1, P2, P3 and P4, with which controller and
+6. Write down which person is P1, P2, P3 and P4, with which controller and
    which file.
 
 What must hold for the whole game:

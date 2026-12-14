@@ -25,6 +25,7 @@ struct LocalPad {
     std::string name;
     std::string guid;    // the model: two controllers of the same model share it
     int type = 0;        // SDL_GameControllerType: whose names its buttons carry
+    std::string path;    // the device itself; empty when SDL cannot tell
 };
 
 // The connected controllers, in the order players count them: by player light

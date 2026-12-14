@@ -1522,6 +1522,51 @@ The session lasted about 19 seconds, so sound at 60.00 Hz over a long game is
 still not checked; the log does not show a later session reading the settings
 back.
 
+### Joining by pressing a button (14 Dec 2026)
+
+Testers kept starting with players 1 and 2 swapped: the Local page gave each
+place a position in a list ordered by player light, so the first controller was
+player 1 whoever held it (session logs of 6-8 Dec 2026; not checked against the
+physical lights). On Sala's Local page each person now presses **A or Start** on
+their own controller, or **Enter** on the keyboard, and takes the first free
+place; the controller rumbles. **B** (Escape) leaves. Who plays is who joined:
+the players selector is gone, the keyboard takes a place of its own, and a game
+starts with P1..PN taken, N of at least 2.
+
+* A place keeps the controller's identity (`src/fs_join.{h,cpp}`): SDL's device
+  path, else its model and light. It is turned into list positions when the
+  session starts, because the controllers are reopened after the launcher.
+* Only joined controllers move through the page, once they let go of the press
+  that joined them; until the keyboard joins, its Enter and arrows press nothing there (Q and E
+  still change tabs).
+* Joins last until the program closes: which controller joined is not written
+  to disk (the player count and the keyboard's place still go to
+  `fsr_local_settings.ini`). The standalone file screen and `--local` still
+  choose by position; started through the launcher, the page overrides
+  `--local-keyboard`.
+* A device path is per device with RawInput/HIDAPI (seen with one pad); SDL's
+  XInput backend gives only the slot number, so two controllers of one model
+  that come back in the other order can change places. The session log lists
+  each path.
+* Start stays off while a joined controller is not connected.
+* This replaces, on Sala's Local page only, what the text above says about the
+  shared keyboard, the controller lists and places kept by position.
+
+**Checked (14 Dec 2026, Windows):** `fs_join` (seen failing against empty stubs
+first) and the `fs_` tests, 13 of 13. In the launcher with script-made virtual
+controllers: joining, the keyboard, B and Escape, both languages at 800×600, and
+a game started from the page, whose log had the joined (virtual) controller's
+place waiting and left the real pad, which had not joined, alone. With one real
+controller, its device path was the same after SDL was restarted and its
+instance number was not. **Maintainer, one real controller and the keyboard (14 Dec 2026):** joining
+(with the rumble), leaving, and unplugging and replugging on the page worked, as
+reported. In a game started with the keyboard joined first, the session log
+(`build/sessions/2026-12-14_12-53-05`) has the keyboard as player 1 and the
+controller as player 2; the game reached a stage and returned to the launcher
+from the pause menu. **Not checked:** several people with their own controllers,
+two identical controllers (that their paths differ is expected, not seen),
+whether the joins are still there after that return, the mouse's *leave* button.
+
 ## 11. Real widescreen 🔬 (findings, 16 Nov 2026)
 
 Goal: a 16:9 view that shows more of the world, with the 3:2 picture kept as

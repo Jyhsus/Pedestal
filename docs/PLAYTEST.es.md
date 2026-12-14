@@ -41,39 +41,32 @@ juego cerrado.
 - Pantalla completa: cualquiera de las dos opciones vale; en multijugador
   local siempre se usa la resolución del escritorio. También puedes jugar en
   ventana y cambiar su tamaño.
-- En Inicio del launcher, la tarjeta **Local play** (Multijugador local; la página se abre
-  con el número de jugadores, los mandos, el teclado, la escala y la vista que
-  se iniciaron la última vez, comprobado a mano el 25 nov 2026 con un mando
-  como máximo, así que revisa todos los ajustes; los mandos se recuerdan por su
-  puesto en la lista, no por aparato. **Los archivos no se recuerdan entre ejecuciones:** la
-  primera vez que se abre la página, el jugador N recibe el N-ésimo archivo en uso
-  y los demás entran como invitados, así que comprueba el archivo de cada jugador;
-  hasta que se cierre el launcher o empiece una partida, volver desde
-  **Partidas**, Inicio u otra pestaña los conserva):
-  - **Players**: 2, 3 o 4.
-  - Una fila por jugador: un archivo o **Guest**, un **mando** y, para uno
-    solo, **Keyboard**.
+- En Inicio del launcher, la tarjeta **Local play** (Multijugador local; se
+  conservan la escala y la vista de la última vez; quién juega se elige cada vez
+  que se abre el programa. **Los archivos no se recuerdan entre ejecuciones:** la
+  primera vez que se abre la página, el jugador N recibe el N-ésimo archivo en
+  uso y los demás entran como invitados, así que comprueba el archivo de cada
+  jugador):
+  - Un archivo o **Guest** en la tarjeta de cada jugador unido.
   - **Image** (*Imagen*): *Fit to the window* (*Ajustar a la ventana*; la imagen
     ocupa más pantalla) o *Whole-number scale* (*Escala entera*; todos los
     píxeles del mismo tamaño, con bordes más grandes). Elige uno y no lo cambies
     durante la prueba.
   - **Aspect ratio**: *3:2 (original)* para la primera parte.
 
-## 2. Asignar e identificar cada mando
+## 2. Unirse con cada mando
 
-1. Conecta todos los mandos **antes** de abrir la página Local.
-2. En la página Local, que cada persona **mantenga pulsado el botón que
-   aparece en la columna Identificar** (Back en un mando de Xbox 360, Vista en
-   Xbox One, – en un Switch Pro, SHARE o Crear en PlayStation): se enciende solo
-   la fila de ese mando y dice **pulsado**. No confirma nada, no navega ni cambia
-   de pestaña. En el uso normal, los iconos de la columna **Entrada** se encienden
-   en verde mientras el mando o el teclado de ese jugador envía algo que el juego
-   lee.
-3. Asigna a cada jugador su mando. Elegir el mando de otro jugador
-   intercambia los dos, así que un mando nunca queda en dos jugadores.
-4. Un mando conectado que no se asigna a nadie no hace nada durante la
-   partida, ni siquiera si se desconecta el de otro jugador.
-5. Apunta qué persona es J1, J2, J3 y J4, con qué mando y qué archivo.
+1. Conecta todos los mandos.
+2. En la página Local, cada persona pulsa **A** o **Start** en su mando, en el
+   orden J1, J2, J3, J4: vibra y ocupa la primera tarjeta libre. Quien use el
+   teclado pulsa **Intro** y ocupa también una tarjeta.
+3. Un puesto equivocado se deja con **B** (Escape en el teclado). La partida
+   empieza con 2 jugadores como mínimo y sin tarjetas libres antes de la última.
+4. Mantener el botón que muestra la tarjeta (Back, Vista, –, SHARE o Crear)
+   resalta esa tarjeta.
+5. Un mando conectado que no se ha unido no hace nada durante la partida, ni
+   siquiera si se desconecta el de otro jugador.
+6. Apunta qué persona es J1, J2, J3 y J4, con qué mando y qué archivo.
 
 Correspondencias que deben cumplirse durante toda la partida:
 

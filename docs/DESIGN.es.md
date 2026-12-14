@@ -1637,6 +1637,52 @@ tres casos en sí no se ejecutaron.
 una partida larga sigue sin comprobar; el log no muestra una sesión posterior
 que releyera los ajustes.
 
+### Unirse pulsando un botón (14 dic 2026)
+
+Los probadores empezaban con los jugadores 1 y 2 cambiados: la página Local daba
+a cada puesto una posición en una lista ordenada por la luz del mando, así que
+el primer mando era el jugador 1 fuera de quien fuera (registros del 6-8 dic
+2026; sin contrastar con las luces físicas). En la página Local de Sala cada
+persona pulsa ahora **A o Start** en su mando, o **Intro** en el teclado, y
+ocupa el primer puesto libre; el mando vibra. **B** (Escape) sale. Juegan quienes
+se hayan unido: desaparece el selector de jugadores, el teclado ocupa un puesto
+propio y la partida empieza con J1..JN ocupados, con N de 2 como mínimo.
+
+* El puesto guarda la identidad del mando (`src/fs_join.{h,cpp}`): la ruta de
+  dispositivo de SDL y, si no, su modelo y luz. Se traduce a posiciones de la
+  lista al empezar la sesión, porque los mandos se reabren tras el launcher.
+* Solo los mandos unidos mueven la página, una vez soltada la pulsación con la
+  que se unieron; hasta que el teclado se une, su Intro y sus flechas no pulsan nada ahí (Q y E
+  siguen cambiando de pestaña).
+* Las uniones duran hasta cerrar el programa: qué mando se unió no se escribe
+  en disco (el número de jugadores y el puesto del teclado sí van a
+  `fsr_local_settings.ini`). La pantalla de archivos independiente y `--local`
+  siguen eligiendo por posición; al arrancar por el launcher, la página pasa
+  por encima de `--local-keyboard`.
+* La ruta de dispositivo es propia de cada mando con RawInput/HIDAPI (visto con
+  uno); el backend XInput de SDL solo da el número de slot, así que dos mandos
+  del mismo modelo que vuelvan en orden inverso pueden intercambiar puesto. El
+  registro de la sesión lista cada ruta.
+* Empezar queda desactivado mientras un mando unido no esté conectado.
+* Esto sustituye, solo en la página Local de Sala, lo que el texto anterior
+  dice del teclado compartido, las listas de mandos y los puestos guardados por
+  posición.
+
+**Comprobado (14 dic 2026, Windows):** `fs_join` (vista fallar antes con
+implementaciones vacías) y las pruebas `fs_`, 13 de 13. En el launcher con
+mandos virtuales creados por guion: unirse, el teclado, B y Escape, los dos
+idiomas a 800×600 y una partida empezada desde la página, cuyo registro dejaba
+en espera el puesto del mando (virtual) unido y no tocaba el mando real, que no
+se había unido. Con un mando real, su ruta de dispositivo fue la misma tras
+reiniciar SDL y su número de instancia no. **Mantenedor, un mando real y el teclado (14 dic 2026):** unirse (con la
+vibración), salir, y desenchufar y volver a enchufar en la página funcionaron,
+según su informe. En una partida empezada uniendo primero el teclado, el registro
+de la sesión (`build/sessions/2026-12-14_12-53-05`) tiene el teclado como
+jugador 1 y el mando como jugador 2; la partida llegó a una fase y volvió al
+launcher desde el menú de pausa. **Sin comprobar:** varias personas con sus
+mandos, dos mandos idénticos (que sus rutas difieran es lo esperado, no visto),
+si las uniones siguen tras esa vuelta, el botón *salir* con el ratón.
+
 ## 11. Pantalla ancha real 🔬 (hallazgos, 16 nov 2026)
 
 Objetivo: una vista 16:9 que enseñe más mundo, conservando la imagen 3:2 como

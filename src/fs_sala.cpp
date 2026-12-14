@@ -6,10 +6,13 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <map>
+#include <set>
 #include <string>
 #include <system_error>
 
 #include "imgui.h"
+#include "imgui_impl_sdl2.h"
 #include "imgui_internal.h"
 #include "launcher_backend.h"
 #include "launcher_binds.h"
@@ -135,6 +138,15 @@ struct Launcher::Impl {
     bool local_planned = false;
     LinkSprites sprites;   // its four seats' pictures, from the player's ROM
     InputActivity activity;   // which devices are sending the game's input
+    // Local play, joining by pressing a button (fs_join.h). What each controller
+    // held last frame (a press is what was not), the joined ones that have let go
+    // since (only those move through the page, so that the press that joined
+    // does nothing else) and the list given to Dear ImGui for that.
+    std::map<int, unsigned> pad_was;
+    std::set<int> nav_ready;
+    std::vector<SDL_GameController*> nav_pads;
+    int local_frame = -2;     // the last frame the Local page was drawn
+    bool local_nav = false;   // Dear ImGui's controllers are ours to choose
     // --slot is the developer's single-player route and keeps working.
     bool single_offered() const { return kSinglePlayerOffered || setup.fixed_slot >= 0; }
     // What the last frame left under way, read before this one takes its input:
@@ -203,10 +215,15 @@ struct Launcher::Impl {
     // What one card needs of the page's frame.
     struct Seats {
         const std::vector<LocalPad>& pads;
+        std::array<int, kPadPlayers> at;   // each place's position in `pads`
         std::uint64_t now = 0;
         bool key_lit = false;
     };
     void player_card(const LauncherTheme& th, const Seats& seats, int p, ImVec2 at, ImVec2 size);
+    // Joins and leaves from this frame's presses; true when Back was pressed by
+    // somebody who has not joined.
+    bool local_input(const std::vector<LocalPad>& pads);
+    void release_nav();   // Dear ImGui's own controller and keyboard again
     void save_prefs();
 
     void text(ImFont* font, const LngColor& c, const char* s);
@@ -793,7 +810,9 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     // or was the button being bound: that capture ends before the frame, and a
     // pad's B then reads as a new press.
     const bool capturing = m->capturing || m->hk_capturing || m->camera_capturing;
-    if (back && popups_open == 0 && !in_panel && !editing && !io.WantTextInput &&
+    const bool on_local = m->view == LNG_VIEW_DASHBOARD && section == Section::Local;
+    if (!on_local) release_nav();
+    if (!on_local && back && popups_open == 0 && !in_panel && !editing && !io.WantTextInput &&
                !capturing && !was_capturing) {
         if (m->view == LNG_VIEW_DASHBOARD && section == Section::Home) keep_selection();
         else go_back(m);
@@ -953,7 +972,7 @@ int Launcher::Impl::body(LauncherModel* m, const LauncherTheme& th) {
     if (open_local_pending && section == Section::Home && m->view == LNG_VIEW_DASHBOARD) {
         if (playable(m)) {
             open_local_pending = false;
-            show_local(m, "local.players");
+            show_local(m, "local.files");
         } else if (++open_local_frames > 300) {
             open_local_pending = false;   // no ROM to go on with: stay on Home
         }
@@ -1040,7 +1059,7 @@ void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
                  : tr("Not available with --slot", "No disponible con --slot"),
              nullptr, size, local_offered)) {
         if (!playable(m)) need_game_files(m);
-        else show_local(m, "local.players");
+        else show_local(m, "local.files");
     }
     if (row) ImGui::SameLine(0.0f, gap);
     const bool online = kOnlineOffered && m->netplay_supported;
@@ -1094,16 +1113,6 @@ void device_icon(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, ImVec2 si
     draw->AddCircleFilled(ImVec2(c.x + 8.0f, c.y - 3.5f), 1.7f, under);
 }
 
-// The controller as a card or its list names it. It is chosen by name, never by
-// SDL's device order.
-static std::string pad_label(const std::vector<LocalPad>& pads, int index) {
-    if (index == kNoPad) return tr("No controller", "Sin mando");
-    const std::string text = tr("Controller ", "Mando ") + std::to_string(index + 1);
-    return index < static_cast<int>(pads.size())
-               ? text + "  " + pads[index].name
-               : text + tr("  (not connected)", "  (no conectado)");
-}
-
 // One player's card: the seat and its Link, the save or guest, the controller,
 // the keyboard, what those devices are sending and the button that identifies
 // the controller. A seat that plays has its Link walking, whatever its devices
@@ -1120,14 +1129,16 @@ void Launcher::Impl::player_card(const LauncherTheme& th, const Seats& seats, in
     ImFont* big = card_font ? card_font : ImGui::GetFont();
     ImFont* small = small_font ? small_font : ImGui::GetFont();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const bool playing = p < plan.players;
-    const bool connected =
-        playing && plan.pad[p] >= 0 && plan.pad[p] < static_cast<int>(pads.size());
-    const bool has_keys = playing && plan.keyboard == p;
+    const Device device = plan.joined[p].device;
+    const bool playing = device != Device::None;
+    const int pad_at = seats.at[p];
+    const bool has_pad = device == Device::Pad;
+    const bool connected = has_pad && pad_at >= 0 && pad_at < static_cast<int>(pads.size());
+    const bool has_keys = device == Device::Keyboard;
     // One button only: it confirms nothing, goes nowhere and changes no tab, so
     // it can be held to find the card of the pad in hand.
     const bool pressed =
-        connected && panel.pad_held(pads[plan.pad[p]], SDL_CONTROLLER_BUTTON_BACK);
+        connected && panel.pad_held(pads[pad_at], SDL_CONTROLLER_BUTTON_BACK);
 
     ImGui::PushID(p);
     if (!playing) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.42f);
@@ -1188,10 +1199,15 @@ void Launcher::Impl::player_card(const LauncherTheme& th, const Seats& seats, in
     write(big, x + 7.0f, stage_y + 3.0f, colour, seat);
 
     if (!playing) {
-        const char* idle = tr("Not playing", "No juega");
+        const char* idle = keyboard_seat(plan.joined) < 0
+            ? tr("Press A to join, or Enter on the keyboard",
+                 "Pulsa A para unirte, o Intro en el teclado")
+            : tr("Press A to join", "Pulsa A para unirte");
         ImGui::PopStyleVar();   // the words at full strength
-        write(small, x + (width - text_w(small, idle)) * 0.5f, device_y + 10.0f, th.text_muted,
-              idle);
+        const ImVec2 tall = small->CalcTextSizeA(small->FontSize, FLT_MAX, width, idle);
+        draw->AddText(small, small->FontSize,
+                      ImVec2(x + std::max((width - tall.x) * 0.5f, 0.0f), device_y), u32(th.text),
+                      idle, nullptr, width);
         ImGui::PopID();
         return;
     }
@@ -1225,58 +1241,35 @@ void Launcher::Impl::player_card(const LauncherTheme& th, const Seats& seats, in
     }
     ImGui::PopStyleVar();
 
-    // Closed, the controller shows as its number over its name.
+    // What this player joined with; nothing to choose.
     write(small, x + 2.0f, device_y - kLabel - 4.0f, th.text_muted, tr("Device", "Dispositivo"));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                        ImVec2(8.0f, (kPad2 - ImGui::GetFontSize()) * 0.5f));
-    ImGui::SetCursorScreenPos(ImVec2(x, device_y));
-    ImGui::SetNextItemWidth(width);
-    const ImVec2 box(x, device_y);
-    const bool open = ImGui::BeginCombo("##pad", "");
     {
-        const bool none = plan.pad[p] == kNoPad;
-        const std::string first =
-            none ? std::string(tr("No controller", "Sin mando"))
-                 : tr("Controller ", "Mando ") + std::to_string(plan.pad[p] + 1);
-        const char* second = none ? nullptr
-                             : connected ? pads[plan.pad[p]].name.c_str()
+        const ImVec2 box(x, device_y), far_end(x + width, device_y + kPad2);
+        draw->AddRectFilled(box, far_end, ImGui::GetColorU32(ImGuiCol_FrameBg), th.radius_sm);
+        const char* first = has_keys ? tr("Keyboard", "Teclado") : tr("Controller", "Mando");
+        const char* second = has_keys ? nullptr
+                             : connected ? pads[pad_at].name.c_str()
                                          : tr("Not connected", "Sin conectar");
-        // Short of the list's arrow.
-        const ImVec4 clip(box.x, box.y, box.x + width - kPad2 + 4.0f, box.y + kPad2);
+        const ImVec4 clip(box.x, box.y, far_end.x - 4.0f, far_end.y);
         ImFont* plain = ImGui::GetFont();
         const float top = second ? box.y + 3.0f : box.y + (kPad2 - plain->FontSize) * 0.5f;
-        draw->AddText(plain, plain->FontSize, ImVec2(box.x + 8.0f, top),
-                      u32(connected ? th.text : th.text_muted), first.c_str(), nullptr, 0.0f,
-                      &clip);
+        draw->AddText(plain, plain->FontSize, ImVec2(box.x + 8.0f, top), u32(th.text), first,
+                      nullptr, 0.0f, &clip);
         if (second) {
             draw->AddText(small, small->FontSize,
                           ImVec2(box.x + 8.0f, box.y + kPad2 - small->FontSize - 3.0f),
                           u32(th.text_muted), second, nullptr, 0.0f, &clip);
         }
     }
-    if (open) {
-        for (int index = kNoPad; index < static_cast<int>(pads.size()); ++index) {
-            if (!ImGui::Selectable(pad_label(pads, index).c_str(), plan.pad[p] == index)) continue;
-            // Taking another player's controller swaps the two.
-            for (int q = 0; q < kLocalMaxPlayers; ++q) {
-                if (q != p && index != kNoPad && plan.pad[q] == index) plan.pad[q] = plan.pad[p];
-            }
-            plan.pad[p] = index;
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::PopStyleVar();
 
     ImGui::SetCursorScreenPos(ImVec2(x, key_y));
-    if (pill(th, "local.keyboard", tr("Keyboard", "Teclado"), has_keys, width, kKey)) {
-        plan.keyboard = has_keys ? -1 : p;
-    }
+    const char* quit = has_keys ? tr("Esc: leave", "Esc: salir") : tr("B: leave", "B: salir");
+    if (pill(th, "local.leave", quit, false, width, kKey)) leave(plan.joined, p);
 
-    // The footer. Without a device that can move this player, what to do; else
-    // what its devices are sending (not controls) and the button of its pad.
-    if (!connected && plan.keyboard != p) {
-        const char* what = tr("Connect a controller or assign the keyboard",
-                              "Conecta un mando o asigna el teclado");
+    // The footer: a controller that went away, else what the device is sending
+    // (not controls) and the button that identifies a pad.
+    if (has_pad && !connected) {
+        const char* what = tr("Controller not connected", "Mando sin conectar");
         const float tall =
             small->CalcTextSizeA(small->FontSize, FLT_MAX, width, what).y;
         draw->AddText(small, small->FontSize,
@@ -1285,21 +1278,20 @@ void Launcher::Impl::player_card(const LauncherTheme& th, const Seats& seats, in
     } else {
         constexpr ImVec2 kIcon(34.0f, 23.0f);
         ImVec2 spot(x, foot_y + (kFoot - kIcon.y) * 0.5f);
-        if (plan.pad[p] != kNoPad) {
+        if (connected) {
             const bool pad_lit =
-                connected &&
-                activity.pad(pads[plan.pad[p]].instance,
-                             SDL_GameControllerFromInstanceID(pads[plan.pad[p]].instance),
+                activity.pad(pads[pad_at].instance,
+                             SDL_GameControllerFromInstanceID(pads[pad_at].instance),
                              seats.now);
             device_icon(draw, th, spot, kIcon, false, pad_lit);
             spot.x += kIcon.x + 3.0f;
         }
-        if (plan.keyboard == p) {
+        if (has_keys) {
             device_icon(draw, th, spot, kIcon, true, seats.key_lit);
             spot.x += kIcon.x + 3.0f;
         }
         if (connected) {
-            const char* button = controls::identify_button(pads[plan.pad[p]].type);
+            const char* button = controls::identify_button(pads[pad_at].type);
             const float chip =
                 std::max(text_w(strong, button) + 16.0f, 30.0f);
             const char* note = pressed ? tr("pressed", "pulsado") : tr("identify", "identificar");
@@ -1354,31 +1346,23 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         ImGui::Dummy(ImVec2(0.0f, std::floor((spare - air * 2.0f) * 0.4f)));
     }
 
-    // The title and how many play, on one line.
-    constexpr float kCount = 52.0f, kCountGap = 8.0f;
     const ImVec2 head = ImGui::GetCursorScreenPos();
     text(title_font, th.text, tr("Local play", "Multijugador local"));
-    const char* how_many = tr("Players", "Jugadores");
-    float x = head.x + width - 3.0f * kCount - 2.0f * kCountGap;
-    write(strong, x - 14.0f - strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, how_many).x,
-          head.y + (kHead - strong->FontSize) * 0.5f, th.text_muted, how_many);
-    for (int n = 2; n <= kLocalMaxPlayers; ++n, x += kCount + kCountGap) {
-        char name[16], label[4];
-        std::snprintf(name, sizeof(name), "local.n%d", n);
-        std::snprintf(label, sizeof(label), "%d", n);
-        ImGui::SetCursorScreenPos(ImVec2(x, head.y));
-        if (plan.players == n) focus_before("local.players");
-        if (pill(th, name, label, plan.players == n, kCount, 36.0f)) plan.players = n;
-    }
     ImGui::SetCursorScreenPos(head);
     ImGui::Dummy(ImVec2(width, kHead + kBetween + air - 4.0f));
-    if (plan.keyboard >= plan.players) plan.keyboard = -1;
+
+    // Who plays is who has joined.
+    plan.by_join = true;
+    const bool back = local_input(pads);
+    const int ready = ready_players(plan.joined);
+    plan.players = ready ? ready : 2;
+    plan.keyboard = keyboard_seat(plan.joined);
 
     // The keys the game reads, as keybinds.ini gives them to the launcher.
     const char* keys_bound[controls::kInputs];
     for (int b = 0; b < controls::kInputs; ++b) keys_bound[b] = m->binds[0][b];
     activity.watch(keys_bound, controls::kInputs);
-    Seats seats{pads};
+    Seats seats{pads, resolve(plan.joined, pads)};
     seats.now = SDL_GetTicks64();
     seats.key_lit = activity.keyboard(SDL_GetKeyboardState(nullptr), seats.now);
     const ImVec2 cards = ImGui::GetCursorScreenPos();
@@ -1453,7 +1437,9 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     // A .sav that cannot be read leaves every player a guest, and the session
     // would end with an error; the files page says why.
     const bool folder_ok = panel.folder_problem().empty();
-    const bool valid = !panel.broken() && folder_ok && valid_local_plan(plan, slots);
+    const int missing = missing_seat(plan.joined, pads);
+    const bool valid =
+        !panel.broken() && folder_ok && missing < 0 && valid_local_plan(plan, slots);
     if (panel.broken()) {
         add(tr("The save file cannot be read, so local play cannot start.",
                "El guardado no se puede leer: el juego local no puede empezar."));
@@ -1463,19 +1449,39 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         add(tr("Progress cannot be saved: ", "No se puede guardar el progreso: ") +
             panel.folder_problem());
     }
+    if (!ready) {
+        int gap = -1;
+        bool after = false;
+        for (int p = 0; p < kLocalMaxPlayers; ++p) {
+            if (plan.joined[p].device == Device::None) {
+                if (gap < 0) gap = p;
+            } else if (gap >= 0) {
+                after = true;
+            }
+        }
+        add(after ? "P" + std::to_string(gap + 1) + tr(" is free: somebody has to take it.",
+                                                      " est\xC3\xA1 libre: alguien tiene que ocuparlo.")
+                  : std::string(tr("At least 2 players are needed to start.",
+                                   "Hacen falta 2 jugadores para empezar.")));
+    }
+    if (missing >= 0) {
+        add("P" + std::to_string(missing + 1) +
+            tr(": controller not connected. Connect it, or take the player out.",
+               ": mando sin conectar. Con\xC3\xA9\x63talo o saca al jugador."));
+    }
     // Measured 19 Nov 2026 (docs/DESIGN.md section 11): four GBAs in 16:9 need
     // about as much time per frame as the GBA gives.
-    if (plan.wide && plan.players == 4) {
+    if (plan.wide && ready == 4) {
         add(tr("4 players in 16:9 may run below full speed.",
                "4 jugadores en 16:9 pueden ir por debajo de la velocidad completa."));
     }
     if (status.empty()) {
         ink = th.text_muted;
         add(help ? help
-                 : tr("To see whose a controller is, hold the button its card shows. A "
-                      "guest's progress is not saved.",
-                      "Para saber de quién es un mando, mantén el botón que muestra su "
-                      "tarjeta. Lo de un invitado no se guarda."));
+                 : tr("Each person joins with their own controller and keeps it in the game. "
+                      "A guest's progress is not saved.",
+                      "Cada persona se une con su mando y lo conserva en el juego. Lo de un "
+                      "invitado no se guarda."));
     }
 
     constexpr float kStart = 150.0f, kFiles = 130.0f, kGap = 8.0f;
@@ -1516,7 +1522,105 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         notice.clear();
         section = Section::Files;
         files_from_local = true;
+    } else if (back) {
+        go_back(m);
     }
+}
+
+bool Launcher::Impl::local_input(const std::vector<LocalPad>& pads) {
+    SlotPanel& panel = *this->panel;
+    LocalPlan& plan = panel.local();
+    const int frame = ImGui::GetFrameCount();
+    const bool fresh = frame != local_frame + 1;
+    local_frame = frame;
+    if (fresh) {
+        pad_was.clear();
+        nav_ready.clear();
+    }
+    bool back = false;
+    constexpr unsigned kJoin = 1, kBack = 2, kAny = 4;
+    for (int i = 0; i < static_cast<int>(pads.size()); ++i) {
+        const LocalPad& pad = pads[i];
+        unsigned held = 0;
+        if (panel.pad_held(pad, SDL_CONTROLLER_BUTTON_A) ||
+            panel.pad_held(pad, SDL_CONTROLLER_BUTTON_START)) held |= kJoin;
+        if (panel.pad_held(pad, SDL_CONTROLLER_BUTTON_B)) held |= kBack;
+        if (panel.pad_held(pad, -1)) held |= kAny;
+        const auto was = pad_was.find(pad.instance);
+        // Seen for the first time: what it already holds is not a press.
+        const unsigned pressed = was == pad_was.end() ? 0u : held & ~was->second;
+        pad_was[pad.instance] = held;
+        const int seat = seat_of(plan.joined, pads, i);
+        if (popups_open == 0 && seat < 0) {
+            if ((pressed & kJoin) && join_pad(plan.joined, pads, i) >= 0) {
+                nav_ready.erase(pad.instance);
+                if (SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance)) {
+                    SDL_GameControllerRumble(c, 0x9000, 0x9000, 250);
+                }
+            } else if (pressed & kBack) {
+                back = true;
+            }
+        } else if (popups_open == 0 && (pressed & kBack)) {
+            leave(plan.joined, seat);
+        }
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    if (!fresh && popups_open == 0 && !io.WantTextInput) {
+        const int keys = keyboard_seat(plan.joined);
+        if (keys < 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                         ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+            join_keyboard(plan.joined);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            if (keys >= 0) leave(plan.joined, keys);
+            else back = true;
+        }
+    }
+
+    // Only the joined move through the page.
+    const auto at = resolve(plan.joined, pads);
+    std::vector<SDL_GameController*> nav;
+    for (int seat = 0; seat < kPadPlayers; ++seat) {
+        if (plan.joined[seat].device != Device::Pad || at[seat] >= static_cast<int>(pads.size())) continue;
+        const int instance = pads[at[seat]].instance;
+        if (!(pad_was[instance] & kAny)) nav_ready.insert(instance);
+        if (!nav_ready.count(instance)) continue;
+        if (SDL_GameController* c = SDL_GameControllerFromInstanceID(instance)) nav.push_back(c);
+    }
+    if (!local_nav || nav != nav_pads) {
+        // Dear ImGui keeps the pointers it is given and reads them before this
+        // runs again: a reference of our own keeps an unplugged pad's alive.
+        std::vector<SDL_GameController*> held;
+        for (SDL_GameController* c : nav) {
+            SDL_Joystick* joy = SDL_GameControllerGetJoystick(c);
+            if (SDL_GameController* own = SDL_GameControllerFromInstanceID(SDL_JoystickInstanceID(joy))) {
+                for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+                    if (SDL_JoystickGetDeviceInstanceID(i) != SDL_JoystickInstanceID(joy)) continue;
+                    if (SDL_GameControllerOpen(i) == own) held.push_back(own);
+                    break;
+                }
+            }
+        }
+        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, held.data(),
+                                      static_cast<int>(held.size()));
+        for (SDL_GameController* c : nav_pads) SDL_GameControllerClose(c);
+        nav_pads = held;
+        local_nav = true;
+    }
+    // Until the keyboard has joined, its Enter joins and presses nothing else.
+    ImGuiIO& config = ImGui::GetIO();
+    if (keyboard_seat(plan.joined) >= 0) config.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    else config.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+    return back;
+}
+
+void Launcher::Impl::release_nav() {
+    if (!local_nav) return;
+    local_nav = false;
+    ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoFirst);
+    for (SDL_GameController* c : nav_pads) SDL_GameControllerClose(c);
+    nav_pads.clear();
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 }
 
 void Launcher::Impl::file_page(LauncherModel* m, const LauncherTheme& th) {
@@ -1753,7 +1857,7 @@ void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
         launcher_backend_browse_rom(m, tr("Choose the game ROM (.gba)",
                                           "Elige la ROM del juego (.gba)"));
     } else if (go_on) {
-        show_local(m, "local.players");
+        show_local(m, "local.files");
     } else if (original) {
         notice.clear();
         section = Section::OriginalFiles;
@@ -2397,7 +2501,7 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         if (!playable(m)) {
             need_game_files(m);
         } else {
-            show_local(m, "local.players");
+            show_local(m, "local.files");
         }
     }
 }
@@ -2490,6 +2594,7 @@ void Launcher::Impl::mods_notice(const LauncherTheme& th) {
 }
 
 void Launcher::Impl::closing() {
+    release_nav();   // before the controllers it was given are closed
     if (panel) {
         if (result.pick != Pick::Local) result.local = panel->local();
         panel.reset();   // while SDL is still up: it may hold controllers
