@@ -12,8 +12,8 @@ This release has two files. Download both if you want the whole thing; only the 
 
 | File | What it is | SHA-256 |
 |---|---|---|
-| `Pedestal-win64.zip` | The launcher and the tools that make the game on your PC. **It contains no game**: no ROM, no Nintendo BIOS, no code generated from the game, no game pictures or sound. | `80d90c22373292ed77b8bedf6895297fc31142c1a2c8fd6bcdd3d79b85417d72` |
-| `Pedestal-sources-win64.zip` | The corresponding source (build recipes, patches and upstream code) of the free tools inside the first ZIP: 16 signed MSYS2 source packages, with `SHA256SUMS.txt`, `SIGNATURES.txt` and `SOURCES-README.txt`. About 328 MB; you do not need it to play. | `c45e9d2e15d5e1c1774177420784d429b946dab265357f7e009f36ae3ae4fd8f` |
+| `Pedestal-win64.zip` | The launcher and the tools that make the game on your PC. **It contains no game**: no ROM, no Nintendo BIOS, no code generated from the game, no game pictures or sound. | `70e8d550e1eecfcfb8094c89333898b2340155adbc259389952a9e0e3bf4f87e` |
+| `Pedestal-sources-win64.zip` | The corresponding source (build recipes, patches and upstream code) of the free tools inside the first ZIP: 16 signed MSYS2 source packages, with `SHA256SUMS.txt`, `SIGNATURES.txt` and `SOURCES-README.txt`. About 328 MB; you do not need it to play. | `da6bf201aa581f8403dc700f7c8dfb9868f06072f984ff984657c44655775bff` |
 
 ### What you need
 
@@ -48,8 +48,8 @@ Esta publicación tiene dos archivos. Descarga los dos si quieres todo; para jug
 
 | Archivo | Qué es | SHA-256 |
 |---|---|---|
-| `Pedestal-win64.zip` | El launcher y las herramientas que crean el juego en tu PC. **No lleva el juego**: ni ROM, ni BIOS de Nintendo, ni código generado a partir del juego, ni imágenes ni sonido del juego. | `80d90c22373292ed77b8bedf6895297fc31142c1a2c8fd6bcdd3d79b85417d72` |
-| `Pedestal-sources-win64.zip` | El código fuente correspondiente (recetas de compilación, parches y código original) de las herramientas libres del primer ZIP: 16 paquetes fuente de MSYS2 firmados, con `SHA256SUMS.txt`, `SIGNATURES.txt` y `SOURCES-README.txt`. Unos 328 MB; no lo necesitas para jugar. | `c45e9d2e15d5e1c1774177420784d429b946dab265357f7e009f36ae3ae4fd8f` |
+| `Pedestal-win64.zip` | El launcher y las herramientas que crean el juego en tu PC. **No lleva el juego**: ni ROM, ni BIOS de Nintendo, ni código generado a partir del juego, ni imágenes ni sonido del juego. | `70e8d550e1eecfcfb8094c89333898b2340155adbc259389952a9e0e3bf4f87e` |
+| `Pedestal-sources-win64.zip` | El código fuente correspondiente (recetas de compilación, parches y código original) de las herramientas libres del primer ZIP: 16 paquetes fuente de MSYS2 firmados, con `SHA256SUMS.txt`, `SIGNATURES.txt` y `SOURCES-README.txt`. Unos 328 MB; no lo necesitas para jugar. | `da6bf201aa581f8403dc700f7c8dfb9868f06072f984ff984657c44655775bff` |
 
 ### Qué necesitas
 
