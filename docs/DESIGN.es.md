@@ -1366,6 +1366,79 @@ fondo sigue abierta (sección 9).
   mixto. Los fallos plantados no se repitieron y no se midió ningún tiempo: los
   tiempos de arriba son los del árbol mixto.
 
+* **Cuatro jugadores, dispositivos locales perezosos (parche 0009, 8 dic
+  2026).** Un build de medición del planificador multijugador mostró, con
+  cuatro GBA, unas 13 000 pasadas por fotograma (el 95 % termina en un borde
+  de CPU) y unos 55 000 ticks de dispositivos de unos 20 ciclos cada uno, más
+  un bind y un capture por GBA y pasada. 0009 avanza solo los puertos serie en
+  cada pasada (el hub del cable necesita todos los puertos en el mismo ciclo);
+  el vídeo, el audio, los temporizadores, el DMA y el RTC de cada GBA se
+  quedan donde están y se ponen al día cuando les toca un evento, antes de
+  que esa GBA ejecute, al final de `run_until` y antes de que salga de ella
+  una excepción. Los límites de pasada y de tramo usan los mismos instantes
+  absolutos de evento, así que la emulación no debería cambiar: un build
+  instrumentado con la misma lógica dio hashes de estado, imagen y audio
+  idénticos cada 50 fotogramas en las repeticiones del bosque (11 500
+  fotogramas) y del tutorial (7800), y el build del juego recorrió la del
+  bosque con las mismas líneas de estado cada 600 fotogramas (allí sin
+  hashes). Tiempos, builds instrumentados, 6 pares alternados por repetición
+  con el PC en uso (carga sin registrar): mediana de 0,84 ms menos por
+  fotograma en el tramo del bosque y 1,63 ms en el tutorial, más rápido en 5
+  de 6 pares en cada uno; los otros dos pares tuvieron picos aislados del
+  equipo, y por media y dispersión la ganancia queda dentro del ruido. Mejora
+  parcial: cuatro jugadores siguen sin caber en 16,74 ms. Sin medir con el
+  equipo quieto, con 2–3 GBA, con inalámbrico ni con una GBA mucho tiempo en
+  pausa.
+* **Cuatro jugadores, puesta al día ligera de dispositivos (parche 0010, 8 dic
+  2026).** Con 0009 el build de medición seguía haciendo unos 40 000 binds por
+  fotograma con cuatro GBA, casi todos para poner al día dispositivos, y
+  vaciar el mapa de sitios de espera (siempre vacío) costaba unos 0,3–0,5 ms
+  por fotograma. Los dispositivos nunca usan el estado de la CPU, así que 0010
+  solo selecciona el bus, el vídeo y la temporización de la GBA para ponerla
+  al día; cada GBA sigue recibiendo un bind completo antes de ejecutar. Los
+  builds instrumentados dieron hashes de estado, imagen y audio idénticos a
+  0009 cada 50 fotogramas en las mismas dos repeticiones. Tiempos, 6 pares
+  alternados por repetición con el PC en uso: mediana de 0,65 ms (tutorial, 6
+  de 6 pares) y 0,47 ms (tramo del bosque, 5 de 6; dos pares con picos del
+  equipo, uno de ellos 1,5 ms más lento) menos por fotograma que con 0009. Sin
+  medir en el build normal del juego, con el equipo quieto ni con 2–3 GBA. El
+  tope de 63 ciclos por tramo es ahora el principal motivo de que terminen los
+  tramos nativos (cerca del 82 % en el tutorial); subirlo cambia cuándo se ven
+  los inicios de transferencia del cable, así que no es un cambio con hashes
+  idénticos.
+
+* **Cuatro jugadores, tope de tramo desde el puerto 0 (parche 0011, 8 dic
+  2026).** Solo el puerto 0 puede iniciar una transferencia de cable, así que
+  el tope de 63 ciclos por tramo se cuenta ahora desde el reloj del propio
+  puerto 0 (desde el ciclo de la sesión cuando una interrupción pendiente lo
+  despierta), el puerto 0 no lleva tope, y nadie lo lleva mientras el puerto 0
+  está en espera sin nada pendiente; el inalámbrico sigue con 63. Una
+  comprobación lanza un error si una transferencia iniciada en un despacho
+  fuera a completarse antes del límite del tramo de alguna GBA. La
+  comprobación solo cubre las transferencias iniciadas en un despacho de la
+  CPU, no una que pudiera iniciar un DMA mientras se ponen al día los
+  dispositivos, y también lanza el error en el build del juego, lo que cierra
+  la sesión. Al contrario de lo previsto en la entrada de 0010, dio hashes
+  idénticos: los builds instrumentados dieron hashes de estado, imagen y audio
+  idénticos a 0010 cada 50 fotogramas en las dos repeticiones y la
+  comprobación nunca saltó; el build del juego dio en la repetición del bosque
+  las mismas líneas de estado de juego que el build con 0010. Tramos por
+  fotograma 18 782 → 8827 y pasadas del planificador 13 780 → 6266 (tutorial).
+  Tiempos, 6 pares alternados por ventana con el PC sin usar: media de 1,3–1,6
+  ms menos por fotograma que con 0010 (5 de 6 pares en cada ventana), sin
+  superar la dispersión entre pares porque el equipo alternaba entre un estado
+  rápido (~15 ms/fotograma) y uno lento (~25 ms/fotograma) entre ejecuciones;
+  entre ejecuciones en el mismo estado del equipo fue más rápido en las 15
+  comparaciones (5–22 %). El 9 dic 2026, repeticiones del tutorial con 2 y 3
+  GBA (7800 fotogramas) dieron también hashes idénticos a 0010 y la
+  comprobación nunca saltó. También el 9 dic 2026: Con la BIOS original (un
+  build de referencia local `FSR_FREE_BIOS=OFF`, build del juego sin hashes),
+  la repetición del tutorial con 4 GBA enlazó en la sala y entró en la fase
+  con las mismas líneas de estado de juego que con 0010 y sin errores del
+  cable ni de la comprobación; la repetición del bosque, grabada arrancando
+  con la BIOS de sustitución, terminó en el fotograma 1004 con las dos, así
+  que ahí no comprobó nada. Sin comprobar con inalámbrico ni jugando.
+
 * Cada sesión local guarda ahora además `sessions/AAAA-MM-DD_HH-MM-SS/`
   junto al ejecutable (`session.log`, `inputs.inputs`, `start.sav`,
   `config.ini`, `keybinds.ini`), que nunca se sobrescribe. El registro
@@ -1427,6 +1500,77 @@ monitor de 144 Hz cada frame de GBA dura 2 o 3 refrescos de forma
 irregular, lo que puede hacer ese parpadeo de 30 Hz más visible que en la
 GBA; es presentación, sin probar a otras frecuencias.
 
+**Interpolación de imágenes (9–10 dic 2026, opcional).** Objetivo: en una
+pantalla de alta frecuencia, imágenes más fluidas que los 59,73 Hz del juego,
+**sin cambiar la velocidad del juego ni lo que hace**. `src/fs_interp.*`, se
+activa con `FSR_INTERP=1`, solo en la vista 3:2 (16:9 no está cubierta);
+`FSR_INTERP_HZ` fija la frecuencia de imágenes; si no, la frecuencia de la
+pantalla 0 (por debajo de 61 Hz: 120). Desde el 13 dic 2026 se ajusta en el menú de pausa (abajo). Cómo
+funciona:
+
+* El tick de las GBA corre en un hilo propio mientras el hilo principal
+  presenta imágenes extra en una rejilla fija a la frecuencia de la pantalla.
+  Cada vista se vuelve a dibujar con una PPU privada a partir de los
+  registros, VRAM, OAM y paleta del frame más reciente, con el scroll de cada
+  fondo normal y cada sprite llevados parte del camino hacia el frame
+  anterior, según el tiempo pasado desde que ese frame estuvo listo. Las vistas
+  se dibujan en paralelo, una por hilo.
+* Los sprites se mueven **por entidad**. Un intento anterior que emparejaba
+  entradas de la OAM entre frames rompía a los personajes y se descartó (9 dic
+  2026). El juego dibuja sus entidades con las rutinas de la ROM `0x08000CFC`,
+  `0x08000E6C` (sombras) y `0x08000EFC` (r0 = siguiente hueco de OAM, r1 =
+  entidad), y `0x08000BDE`, `0x08000BE4` y `0x08000BF0` cierran las listas;
+  estas seis son entradas `[[mod_function_hook]]` de `game.toml` cuyas
+  funciones solo leen memoria y siempre dejan correr la rutina. Una entidad
+  posee los huecos de OAM desde su r0 + 8 hasta el de la llamada siguiente;
+  sus piezas se mueven con su propia posición 16.16 (+0x30, +0x34) menos la
+  cámara (IWRAM `0x03000470`). Los sprites sin entidad (el HUD) no se mueven.
+  Medido el 9 dic 2026, E1: el 98,53 % de los sprites visibles en juego
+  pertenecen a una entidad.
+* La OAM vista en la línea 0 muestra la pasada de dibujo terminada antes de
+  la línea 159 del frame anterior (el juego copia su búfer de sprites en el
+  vblank; medido). Emparejadas así, las entidades comprobadas en las
+  repeticiones se movieron en pantalla como predicen su posición menos la
+  cámara en el 96–98 % de los casos (x) y el 93–98 % (y) (10 dic 2026, 2–4
+  jugadores); el movimiento de la cámara nunca discrepó del del fondo.
+* Las sombras se dibujan un frame sí y otro no (arriba): mostradas 2–3 veces
+  por tick parpadeaban, así que se dibujan a media intensidad (las sombras del
+  frame más reciente y las del anterior, promediadas; solo en sus líneas en
+  modo 0).
+* El tick va primero: una imagen que acabaría más de 0,5 ms después de la
+  hora del tick espera al tick siguiente, pero nunca pasa más de un tick sin
+  imagen. Sin esta última regla, una primera presentación lenta en una ventana
+  real (unos 33 ms) inflaba la estimación y la pantalla quedaba negra
+  (mantenedor, 9 dic 2026).
+
+Comprobado: las repeticiones de las sesiones grabadas por el mantenedor con
+2, 3 y 4 jugadores (3.000 frames cada una, 144 Hz, sin ventana) dan líneas de
+escena idénticas a las grabadas, antes y después de la limpieza del 10 dic
+2026. El mantenedor jugó con 2, 3 y 4 jugadores a 144 Hz (9 dic 2026): imagen
+visible, música a velocidad normal, "todo muy pulido", con algún tirón
+suelto. Sus registros: 6 ticks perdieron tiempo con 2 jugadores (unos 97 ms
+en total), 5 con 3, unos 190 con 4 (unos 570 ms): con cuatro GBA la emulación
+sola ocupa unos 11,4 ms de los 16,7 del tick en este PC, así que cualquier
+pico cuesta un tick. Cada imagen tarda unos 1,3–3,7 ms para todas las vistas
+juntas, según el estado del PC. A/B con cuatro jugadores el 10 dic 2026 (PC
+en su estado lento, igual para las dos versiones): 56,9 ticks por segundo la
+versión limpia frente a 52,6 y 55,5 el prototipo.
+
+Con la interpolación activa, la PPU de cada GBA ya no dibuja su propia imagen
+(solo se muestran las imágenes de las vistas; la PPU mantiene sus tiempos y
+todos los registros que lee el juego, como en 16:9). Ese mismo día, cuatro
+jugadores, 3000 frames, versiones antigua y nueva alternadas dos veces: tiempo
+de las GBA por tick 15,2 → 11,1–11,5 ms, ticks que perdieron tiempo 351–353 →
+79–87, líneas de escena aún idénticas. Medido con el juego del mantenedor
+abierto en segundo plano (igual para las dos versiones); el mantenedor aún no
+lo ha jugado.
+
+Sin comprobar: el audio con medidas (solo el oído del mantenedor), pantallas
+que no sean de 144 Hz, una pantalla que no sea la 0, cambios de sala y otros
+cortes frame a frame, inalámbrico, juego en línea (no conectado), Linux, PCs
+más lentos. Se espera que el tirón ocasional con cuatro jugadores necesite
+emular las GBA en paralelo (un cambio del motor, sin empezar).
+
 **Pendiente:**
 
 * Ninguna ejecución de 2.800 frames escribe la EEPROM, así que la fusión solo
@@ -1450,6 +1594,42 @@ GBA; es presentación, sin probar a otras frecuencias.
   máximo.
 * Los botones del mando son fijos (la disposición estándar de SDL); solo el
   teclado sigue a `keybinds.ini`.
+
+**Ajustes de movimiento (13 dic 2026, decisión del responsable: el tick de
+60 Hz opcional, no forzado).** El menú de pausa tiene una tercera categoría,
+*Movimiento*: movimiento suave (desactivado por defecto; no disponible en
+16:9), imágenes por segundo (automático, 120, 144, 240) y velocidad del juego
+(original, 59,73 Hz, por defecto; o 60,00 Hz). Los cambios se aplican al cerrar
+el menú, entre dos ticks. En una sesión abierta desde el launcher se conservan
+en `fsr_local_settings.ini` (`smooth`, `smooth_hz`, `speed`); una sesión
+`--local` nunca escribe el archivo. `FSR_INTERP` (0 o 1) y `FSR_INTERP_HZ`
+siguen fijando cómo empieza una sesión. A 60,00 Hz el juego va un 0,46 % más
+rápido; se espera que el control de frecuencia del audio (0,5 % como máximo) lo
+absorba. Es una categoría propia porque en la página Pantalla no cabían tres
+filas más.
+
+*Comprobado (13 dic 2026):* compilación; tests unitarios (12 de 12, incluidas
+las claves nuevas); una sesión grabada de 4 jugadores repetida 3.000
+fotogramas con el movimiento suave activado, desactivado, y activado (120 Hz,
+60,00 Hz) y desactivado desde el menú con `FSR_PAUSE_SCRIPT`, con líneas de
+escena idénticas a la grabación; pasadas alternadas del ejecutable anterior y
+del nuevo, misma carga. *Sin comprobar:* que los ajustes se conserven pasando
+por el launcher y volviendo, la página en 16:9, el sonido a 60,00 Hz de oído o
+por medición, si 60,00 Hz se ve más fluido en alguna pantalla, un mando real en
+la página nueva.
+`fsr-reviewer` (13 dic) encontró que una sesión 16:9 o `FSR_INTERP*` podían
+pisar la elección guardada, que apagar el suavizado en pausa dejaba las vistas
+en negro y que un archivo de ajustes ilegible podía reescribirse con los
+valores por defecto; corregido todo (solo se guarda lo que el jugador cambia, y
+los cambios empiezan con el tick siguiente), repetida la prueba por script; los
+tres casos en sí no se ejecutaron.
+*Prueba del responsable (13 dic 2026):* "va bien". Log (`jugar-suave`, sesión
+`2026-12-13_20-45-07`, desde el launcher, 4 jugadores): activó desde el menú
+60,00 Hz y el movimiento suave a 144 Hz y volvió al launcher;
+`fsr_local_settings.ini` conservó `smooth = on`, `smooth_hz = 144`,
+`speed = 60`. La sesión duró unos 19 segundos, así que el sonido a 60,00 Hz en
+una partida larga sigue sin comprobar; el log no muestra una sesión posterior
+que releyera los ajustes.
 
 ## 11. Pantalla ancha real 🔬 (hallazgos, 16 nov 2026)
 
@@ -3238,3 +3418,5 @@ de dos jugadores con dos invitados desde el juego preparado: los dos en modo 9 (
 0 bloqueos en los primeros 600 (audio ficticio, sin mando, teclado para el jugador 1). Página Controles vista (teclado y lista
 de asignaciones); Mods muestra el aviso «Mods en desarrollo» (según el diseño). Una captura anterior de Controles era errónea
 (el aviso de Mods la tapaba) y se repitió. No repetido en `cand2`: dos instancias, ejecutable dañado, cancelar, un PC limpio.
+
+**Renombrado en 0.0.2 (13 dic 2026).** Las carpetas y archivos del paquete nombrados arriba están ahora en inglés (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, un solo `READ-ME-FIRST.txt` y un solo `DOWNLOAD.md`); la lista completa está en PROGRESS. El texto anterior conserva los nombres antiguos como registro.

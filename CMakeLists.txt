@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FourSwordsRecomp VERSION 0.0.1 LANGUAGES C CXX)
+project(FourSwordsRecomp VERSION 0.0.2 LANGUAGES C CXX)
 
 # FourSwordsRecomp — native recompilation of The Legend of Zelda: Four Swords
 # (from the USA "A Link to the Past & Four Swords" cartridge, AZLE), built on
@@ -82,6 +82,23 @@ if(NOT _gbarecomp_runtime_h MATCHES "builtin_bios")
     message(FATAL_ERROR
         "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
         "../patches/gbarecomp/0008-runtime-builtin-bios.patch (see patches/README.md)")
+endif()
+file(READ "${GBARECOMP_ROOT}/src/runtime/runtime_bus_bridge.h" _gbarecomp_bus_bridge_h)
+if(NOT _gbarecomp_bus_bridge_h MATCHES "runtime_session_tick_local_devices")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0009-session-lazy-local-devices.patch (see patches/README.md)")
+endif()
+if(NOT _gbarecomp_bus_bridge_h MATCHES "devices without binding that machine")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0010-session-light-device-catch-up.patch (see patches/README.md)")
+endif()
+file(READ "${GBARECOMP_ROOT}/src/runtime/multiplayer_session.cpp" _gbarecomp_session_cpp)
+if(NOT _gbarecomp_session_cpp MATCHES "passes cable transfer end")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch (see patches/README.md)")
 endif()
 
 # ── GBA BIOS (DESIGN section 8.2) ──
@@ -282,7 +299,8 @@ if(GBAGAME_RECOMP_UI)
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
     target_sources(FourSwordsRecomp PRIVATE src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
-        src/fs_pause.cpp)
+        src/fs_pause.cpp
+        src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
         COMPILE_DEFINITIONS GBAGAME_RECOMP_UI)
 endif()

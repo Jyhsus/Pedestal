@@ -1278,6 +1278,66 @@ docs/PLAYTEST.md**).** Without people:
   committed 0005 and of 0006 on the mixed tree. The planted faults were not
   repeated and nothing was timed: the times above are the mixed tree's.
 
+* **Four players, lazy local devices (patch 0009, 8 Dec 2026).** A
+  measurement build of the multiplayer scheduler showed, with four GBAs, about
+  13,000 passes per frame (95 % ending at a CPU edge) and about 55,000 device
+  ticks of some 20 cycles each, plus a bind and capture per GBA per pass.
+  0009 advances only the serial ports on every pass (the link hub needs all
+  ports at the same cycle); each GBA's video, audio, timers, DMA and RTC stay
+  where they are and catch up when one of their events is due, before that
+  GBA executes, at the end of `run_until` and before an exception leaves it.
+  Pass and slice limits use the same absolute event times, so the emulation
+  should not change: an instrumented build with the same logic gave identical
+  state, frame and audio hashes every 50 frames on the forest (11,500 frames)
+  and tutorial (7,800) replays, and the game's build ran the forest replay
+  with the same game-state lines every 600 frames (no hashes there). Timing,
+  instrumented builds, 6 interleaved pairs per replay on a busy desktop (host
+  load not recorded): median 0.84 ms less per frame in the forest stretch and
+  1.63 ms in the tutorial, faster in 5 of 6 pairs each; the other two pairs
+  had isolated host spikes, and by mean and spread the gain is within the
+  noise. A partial gain: four players still miss 16.74 ms. Not measured on a
+  quiet machine, with 2–3 GBAs, with wireless or with a GBA halted for long.
+* **Four players, light device catch-up (patch 0010, 8 Dec 2026).** With 0009
+  the measurement build still did about 40,000 binds per frame with four GBAs,
+  most of them to catch devices up, and clearing the (always empty) idle-site
+  map cost about 0.3–0.5 ms per frame. The devices never use the CPU state, so
+  0010 only selects the GBA's bus, video and timing for the catch-up; every
+  GBA is still fully bound before it executes. Instrumented builds gave state,
+  frame and audio hashes identical to 0009 every 50 frames on the same two
+  replays. Timing, 6 interleaved pairs per replay on a desktop in use: median
+  0.65 ms (tutorial, 6 of 6 pairs) and 0.47 ms (forest stretch, 5 of 6; two
+  pairs with host spikes, one of them 1.5 ms slower) less per frame than 0009.
+  Not measured in the game's normal build, on a quiet machine or with 2–3
+  GBAs. The 63-cycle slice cap is now the main reason native slices end (about
+  82 % of them in the tutorial); raising it changes when cable starts are
+  seen, so it is not a hash-identical change.
+
+* **Four players, slice cap from port 0 (patch 0011, 8 Dec 2026).** Only port
+  0 can start a cable transfer, so the 63-cycle slice cap now counts from port
+  0's own clock (the session cycle when a pending interrupt wakes it), port 0
+  itself is uncapped, and nobody is capped while port 0 halts with nothing
+  pending; wireless keeps 63. A check throws if a transfer started in a
+  dispatch would complete before any GBA's slice limit. The check covers
+  transfers started by a CPU dispatch only, not one a DMA might start while
+  devices catch up, and it throws in the game's build too, ending the session.
+  Contrary to the expectation in the 0010 entry, it was hash-identical:
+  instrumented builds gave state, frame and audio hashes identical to 0010
+  every 50 frames on both replays and the check never fired; the game's build
+  ran the forest replay with the same game-state lines as the 0010 build.
+  Slices per frame 18,782 → 8,827 and scheduler passes 13,780 → 6,266
+  (tutorial). Timing, 6 interleaved pairs per window on an idle desktop: mean
+  1.3–1.6 ms less per frame than 0010 (5 of 6 pairs in each window), not above
+  the paired spread because the host switched between a fast (~15 ms/frame)
+  and a slow (~25 ms/frame) state between runs; among runs in the same host
+  state it was faster in all 15 comparisons (5–22 %). On 9 Dec 2026, 2- and
+  3-GBA tutorial replays (7,800 frames) also gave hashes identical to 0010 and
+  the check never fired. Also on 9 Dec 2026: With the retail BIOS (a local
+  `FSR_FREE_BIOS=OFF` reference build, game build without hashes), the 4-GBA
+  tutorial replay linked in the lobby and entered the stage with the same
+  game-state lines as with 0010 and no cable or check error; the forest
+  replay, recorded with the replacement BIOS boot, ended at frame 1004 with
+  both, so it checked nothing there. Not checked with wireless or in play.
+
 * Each local session now also keeps `sessions/YYYY-MM-DD_HH-MM-SS/` next to
   the executable (`session.log`, `inputs.inputs`, `start.sav`, `config.ini`,
   `keybinds.ini`), never overwritten. The log starts with the build's commit
@@ -1337,6 +1397,69 @@ for 2 or 3 refreshes, unevenly, which may make that 30 Hz blink more
 visible than on the GBA; that is presentation, untested on other refresh
 rates.
 
+**Frame interpolation (9–10 Dec 2026, opt-in).** Goal: on a high-refresh
+display, pictures smoother than the game's 59.73 Hz, **without changing the
+game's speed or what it does**. `src/fs_interp.*`, on with `FSR_INTERP=1`, in
+the 3:2 view only (16:9 is not covered); `FSR_INTERP_HZ` sets the picture rate,
+otherwise the refresh rate of display 0 (below 61 Hz: 120). Since 13 Dec 2026 the pause menu sets it (below). How it works:
+
+* The GBAs' tick runs on a thread of its own while the main thread presents
+  extra pictures on a fixed grid at the display's rate. Every view is drawn
+  again by a private PPU from the newest frame's registers, VRAM, OAM and
+  palette, with each regular background's scroll and each sprite moved part
+  of the way back toward the previous frame, by the time elapsed since that
+  frame was ready. Views are drawn in parallel, one per thread.
+* Sprites move **by entity**. An earlier attempt that paired OAM entries
+  between frames broke characters apart and was dropped (9 Dec 2026). The
+  game draws its entities through ROM routines `0x08000CFC`, `0x08000E6C`
+  (shadows) and `0x08000EFC` (r0 = next OAM slot, r1 = entity), with
+  `0x08000BDE`, `0x08000BE4` and `0x08000BF0` closing the lists; these six are
+  `[[mod_function_hook]]` entries in `game.toml` whose callbacks only read
+  memory and always let the routine run. An entity owns the OAM slots from
+  its r0 + 8 to the next call's; its pieces move by its own 16.16 position
+  (+0x30, +0x34) minus the camera (IWRAM `0x03000470`). Sprites with no entity
+  (the HUD) do not move. Measured 9 Dec 2026, E1: 98.53 % of the visible
+  gameplay sprites belong to an entity.
+* The OAM seen at line 0 shows the draw pass finished before the previous
+  frame's line 159 (the game copies its sprite buffer in vblank; measured).
+  Paired this way, entities checked in replays moved on screen as their
+  position minus the camera predicts in 96–98 % of the cases (x) and
+  93–98 % (y) (10 Dec 2026, 2–4 players); the camera move never disagreed with the background's.
+* Shadows are drawn every other frame (above): shown 2–3 times per tick they
+  strobed, so they are drawn at half strength (the newest frame's shadows and
+  the previous frame's, averaged; only on their lines in mode 0).
+* The tick comes first: a picture that would end more than 0.5 ms past the
+  tick's time waits for the next tick, but never more than one tick passes
+  without a picture. Without that last rule a slow first present in a real
+  window (about 33 ms) inflated the estimate and the screen stayed black
+  (maintainer, 9 Dec 2026).
+
+Checked: replays of the maintainer's recorded sessions with 2, 3 and 4
+players (3,000 frames each, 144 Hz, headless) give scene lines identical to
+the recordings, before and after the clean-up of 10 Dec 2026. The maintainer
+played 2, 3 and 4 players at 144 Hz (9 Dec 2026): picture visible, music at
+normal speed, "todo muy pulido", with an occasional hitch. Their logs: 6 ticks
+lost time with 2 players (about 97 ms in all), 5 with 3, about 190 with 4
+(about 570 ms): with four GBAs the emulation alone takes about 11.4 ms of the
+16.7 ms tick on this PC, so any spike costs a tick. Each picture takes about
+1.3–3.7 ms for all views together, depending on the PC's state. A/B with four
+players on 10 Dec 2026 (PC in its slow state, both builds alike): 56.9 ticks
+per second for the cleaned build against 52.6 and 55.5 for the prototype.
+
+With interpolation on, each GBA's own PPU no longer draws its picture (only
+the views' pictures are shown; the PPU keeps its timing and every register
+the game reads, as in 16:9). Same day, four players, 3,000 frames, old and
+new builds alternated twice: GBA time per tick 15.2 → 11.1–11.5 ms, ticks
+that lost time 351–353 → 79–87, scene lines still identical. Measured with
+the maintainer's game open in the background (both builds alike); not yet
+played by the maintainer.
+
+Not checked: audio by measurement (only the maintainer's ear), displays other
+than 144 Hz, a display other than display 0, room changes and other cuts
+frame by frame, wireless, netplay (not wired), Linux, slower PCs. The occasional
+hitch with four players is expected to need the GBAs emulated in parallel
+(an engine change, not started).
+
 **Still open:**
 
 * No 2,800-frame run writes the EEPROM, so only the unit tests check the
@@ -1357,6 +1480,40 @@ rates.
   position only; with real controllers it has been tried with one at most.
 * Controller buttons are fixed (SDL's standard layout); only the keyboard
   follows `keybinds.ini`.
+
+**Motion settings (13 Dec 2026, maintainer's choice: the 60 Hz tick optional,
+not forced).** The pause menu has a third category, *Motion*: smooth motion
+(off by default; disabled in 16:9), pictures per second (automatic, 120, 144,
+240) and game speed (original 59.73 Hz by default, or 60.00 Hz). Changes apply
+when the menu closes, between two ticks. In a session started from the
+launcher they are kept in `fsr_local_settings.ini` (`smooth`, `smooth_hz`,
+`speed`); a `--local` session never writes the file. `FSR_INTERP` (0 or 1) and
+`FSR_INTERP_HZ` still set how a session starts. 60.00 Hz runs the game 0.46%
+faster; the audio bridge's rate control (at most 0.5%) is expected to absorb
+it. It is a category of its own because the Display page had no room for three
+more rows.
+
+*Verified (13 Dec 2026):* build; unit tests (12 of 12, the new keys included);
+a recorded 4-player session replayed for 3,000 frames with smooth motion on,
+off, and turned on (120 Hz, 60.00 Hz) and off again from the menu by
+`FSR_PAUSE_SCRIPT`, scene lines identical to the recording; alternated runs
+of the previous and new executables, same load. *Not verified:* keeping the
+settings through the launcher and back, the page in 16:9, sound at 60.00 Hz by
+ear or measurement, whether 60.00 Hz looks smoother on any display, a real
+controller on the new page.
+`fsr-reviewer` (13 Dec) found that a 16:9 session or `FSR_INTERP*` could
+overwrite the kept choice, that turning smoothing off while paused left the
+views black, and that an unreadable settings file could be rewritten with
+defaults; all fixed (only what the player changes is kept, and changes start
+with the next tick), the scripted run repeated; the three cases themselves
+were not run.
+*Maintainer's test (13 Dec 2026):* "va bien". Log (`jugar-suave`, session
+`2026-12-13_20-45-07`, from the launcher, 4 players): 60.00 Hz and smooth
+motion at 144 Hz turned on from the menu, then back to the launcher;
+`fsr_local_settings.ini` kept `smooth = on`, `smooth_hz = 144`, `speed = 60`.
+The session lasted about 19 seconds, so sound at 60.00 Hz over a long game is
+still not checked; the log does not show a later session reading the settings
+back.
 
 ## 11. Real widescreen 🔬 (findings, 16 Nov 2026)
 
@@ -3028,3 +3185,5 @@ session with two guests from the prepared game: both players in mode 9 (the link
 the first 600 frames (dummy audio, no controller, keyboard for player 1). Controls page viewed (keyboard layout, assignment
 list); Mods shows the "Mods in development" notice (as designed). An earlier capture of Controls was wrong (the Mods
 notice was covering it) and was repeated. Not repeated on `cand2`: two instances, damaged executable, cancel, a clean PC.
+
+**Renamed in 0.0.2 (13 Dec 2026).** The package folders and files named above are now in English (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, one `READ-ME-FIRST.txt` and one `DOWNLOAD.md`); the full list is in PROGRESS. The earlier text keeps the old names as records.

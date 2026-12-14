@@ -1,0 +1,81 @@
+Subject: [PATCH] session: tick a lagging machine's devices without a full bind
+
+Patch 0009 brings a machine's local devices to the session cycle with
+bind(), tick, capture(). A full bind also copies the ARM context and its
+return stack and, through runtime_restore_timing_context, clears the idle
+proofs and bumps the state epochs. In an instrumented Four Swords build with
+four GBAs this meant about 40,000 binds per frame, and g_idle_sites.clear()
+alone took about 0.3-0.5 ms per frame although the map was always empty.
+
+tick_devices uses the active bus and PPU and the timing values only, never
+the CPU state. The catch-up now sets the machine's bus and PPU, restores and
+captures its timing values, and leaves the CPU state alone. Every machine is
+still fully bound before it executes, and ExecutionScope restores the
+caller's state when run_until leaves. runtime_restore_timing_context skips
+clearing an idle-site map that is already empty.
+
+Checked on Four Swords, 4 GBAs, 8 Dec 2026: an instrumented build with the
+same change gave identical state, frame and audio hashes every 50 frames to
+the 0009 build over two replays (7,800 and 11,500 frames, cable in use).
+Timing, same builds, 6 interleaved pairs per replay on a desktop in use:
+median 0.65 ms (tutorial, faster in 6 of 6 pairs) and 0.47 ms (forest
+stretch, faster in 5 of 6; two pairs had host spikes, and one of them was
+1.5 ms slower than 0009) less per frame than 0009. Not
+measured on a quiet machine, in the game's normal build, with 2-3 GBAs or
+with wireless.
+
+Applies on top of 0009.
+---
+diff --git a/src/runtime/multiplayer_session.cpp b/src/runtime/multiplayer_session.cpp
+index 7c57d99..a3d6297 100644
+--- a/src/runtime/multiplayer_session.cpp
++++ b/src/runtime/multiplayer_session.cpp
+@@ -167,10 +167,15 @@ void GbaMultiplayerSession::run_until(std::uint64_t target) {
+         const auto catch_up_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+         auto& instance = *machines_[i];
+         const auto lag = static_cast<std::uint32_t>(cycle_ - dev[i]);
+-        bind(instance);
++        // Devices only. tick_devices uses the active bus and PPU and the
++        // timing values, never the CPU state, so a full bind is not needed:
++        // every machine is fully bound before it executes, and ExecutionScope
++        // restores the caller's state when run_until leaves.
++        set_active_bus(&instance.bus); set_active_ppu(&instance.ppu);
++        runtime_restore_timing_values(instance.timing);
+         runtime_session_tick_local_devices(lag);
+         instance.bus.rtc().advance_emulated_clock(lag);
+-        capture(instance);
++        runtime_capture_timing_context(instance.timing);
+         instance.timing.cycles += instance.bus.io().take_dma_steal_cycles();
+         dev[i] = cycle_;
+         if (profile) device_time += ProfileClock::now() - catch_up_start;
+diff --git a/src/runtime/runtime_bus_bridge.h b/src/runtime/runtime_bus_bridge.h
+index 0cd2e95..48a6354 100644
+--- a/src/runtime/runtime_bus_bridge.h
++++ b/src/runtime/runtime_bus_bridge.h
+@@ -34,9 +34,10 @@ struct RuntimeTimingContext {
+ };
+ void runtime_capture_timing_context(RuntimeTimingContext&);
+ void runtime_restore_timing_context(const RuntimeTimingContext&);
+-// Diagnostic replay: reinstate the recorded scheduling values only. Unlike
+-// runtime_restore_timing_context (machine rebinding) this keeps the idle-loop
+-// proofs, which a replay that is in step shares with the recording.
++// Reinstate the scheduling values only. Unlike runtime_restore_timing_context
++// (machine rebinding) this keeps the idle-loop proofs: a diagnostic replay that
++// is in step shares them with the recording, and a multiplayer session uses it
++// to tick a machine's devices without binding that machine.
+ void runtime_restore_timing_values(const RuntimeTimingContext&);
+ // Conservative native execution backend for the local-link qualification
+ // harness. CPU instructions accrue cycle debt; the session advances devices
+diff --git a/src/runtime/runtime_bus_bridge.cpp b/src/runtime/runtime_bus_bridge.cpp
+index 499f94c..d8d73f7 100644
+--- a/src/runtime/runtime_bus_bridge.cpp
++++ b/src/runtime/runtime_bus_bridge.cpp
+@@ -1231,7 +1231,7 @@ void runtime_restore_timing_context(const RuntimeTimingContext& in) {
+     g_event_budget = in.event_budget;
+     // These are speculative idle proofs, not guest state. Invalidating them
+     // on rebinding prevents one machine's proof being applied to another.
+-    g_idle_sites.clear();
++    if (!g_idle_sites.empty()) g_idle_sites.clear();
+     g_last_mmio_read_addr = g_last_mmio_read_width = g_last_mmio_read_pc = 0;
+     g_vcount_spin_progress = 0;
+     ++g_idle_disturb_epoch;

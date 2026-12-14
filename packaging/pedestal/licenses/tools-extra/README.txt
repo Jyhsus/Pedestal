@@ -20,7 +20,7 @@ its own): pacman records "custom:Public Domain". The package has no licence file
 package says license=('custom:Public Domain') and builds the object from a short generated manifest.
 
 The LGPL-3.0 and GPL-3.0 texts above are also the licence texts of GMP, MPFR and MPC's own libraries as shipped: the
-DLLs libgmp-10.dll, libmpfr-6.dll, libmpc-3.dll and libisl-23.dll in herramientas\mingw64\bin are unmodified builds
+DLLs libgmp-10.dll, libmpfr-6.dll, libmpc-3.dll and libisl-23.dll in tools\mingw64\bin are unmodified builds
 of those versions. They are ordinary DLLs that the compiler loads from its own folder, so a rebuilt version can be
 put in their place; the corresponding source and the build recipes are in the source packages named in
 SOURCE-OFFER.txt. (This note is a description, not legal advice.)

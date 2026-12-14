@@ -2002,8 +2002,8 @@ void Launcher::Impl::prepare_page(LauncherModel* m, const LauncherTheme& th) {
         ImGui::PushTextWrapPos(0.0f);
         text(small, th.warn, shown.c_str());
         text(small, th.text_muted,
-             tr("Details: preparar.log next to the program.",
-                "Detalles: preparar.log junto al programa."));
+             tr("Details: prepare.log next to the program.",
+                "Detalles: prepare.log junto al programa."));
         ImGui::PopTextWrapPos();
     }
     ImGui::Dummy(ImVec2(0.0f, 8.0f));

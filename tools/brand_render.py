@@ -6,11 +6,10 @@
     python tools/brand_render.py preview <out-dir>     # icon at 16/32 px real size, README banner on light and dark pages
 
 Sources: the project's own logo, assets/brand/pedestal-symbol.svg (the emblem alone) and assets/brand/pedestal-inciso.svg
-(emblem + name), or another folder named in FSR_BRAND_DIR. The repository ships none yet (the first drawing, made with
-Recraft's free plan, was kept out of it: its permission to distribute was not available); with no logo in the folder the
-script stops, and CMake and tools/package_pedestal.sh build as before. When the logo exists: run `icons` and `header`
-into assets/brand/ (pedestal.ico there makes both build the icon in as resource 1: Explorer, title bar, taskbar).
-GREEN and CREAM below are the colours of the first drawing; change them with the new logo.
+(emblem + name), or another folder named in FSR_BRAND_DIR. The ones in the repository are a provisional logo drawn for the project
+(13 Dec 2026). After changing them run `icons` and copy pedestal.ico into assets/brand/ (it makes CMake and
+tools/package_pedestal.sh build the icon in as resource 1: Explorer, title bar, taskbar). The emblem keeps its own
+colours; GREEN is the tile behind the icon.
 The SVGs hold only filled paths (M, L, C, z), plain rectangles and affine transforms; anything else stops the script.
 Output is deterministic (same bytes on every run). Run it with any Python 3.8+ (no PIL, no cairo).
 """
@@ -274,7 +273,7 @@ def symbol_canvas(size, sym):
         if it[0] == 'path':
             a, b, c, d, e, f = it[2]
             m = (s * a, s * b, s * c, s * d, s * e + ox, s * f + oy)
-            fill(cv, size, size, flatten(it[3], m), CREAM)
+            fill(cv, size, size, flatten(it[3], m), it[1])
     return cv
 
 
