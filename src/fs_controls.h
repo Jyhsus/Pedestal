@@ -49,10 +49,6 @@ void draw_hints(const LauncherTheme& th, ImFont* small, Device device, ImVec2 ri
                 const char* back_word = nullptr, bool tabs = true,
                 const char* tabs_word = nullptr, bool backing = true);
 
-// What the left middle button of that kind of pad is called: SDL's Back, which
-// the launcher gives no use, so holding it says whose a pad is.
-const char* identify_button(int sdl_controller_type);
-
 // The height keyboard_map() takes in `width`, no taller than `max_height`.
 float keyboard_height(float width, float max_height);
 

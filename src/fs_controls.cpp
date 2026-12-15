@@ -125,20 +125,6 @@ Device navigating(Device current) {
     return current;
 }
 
-const char* identify_button(int type) {
-    switch (type) {
-        case SDL_CONTROLLER_TYPE_XBOXONE: return tr("View", "Vista");
-        case SDL_CONTROLLER_TYPE_PS3: return "Select";
-        case SDL_CONTROLLER_TYPE_PS4: return "SHARE";
-        case SDL_CONTROLLER_TYPE_PS5: return tr("Create", "Crear");
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return "\xE2\x80\x93";
-        default: return "Back";
-    }
-}
-
 const char* control_name(int input) {
     switch (input) {
         case 0: return tr("D-pad up", "Cruceta arriba");

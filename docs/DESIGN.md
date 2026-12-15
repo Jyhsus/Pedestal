@@ -2329,6 +2329,13 @@ menu dark Spanish 1280x800 (Xbox) and 800x600 (Switch); `ctest -R "^fs_"` (25).
 Nintendo lettering, the dead zone, the capture itself), moving through the rows
 with keyboard or pad, the light theme's Switch picture and 1100x700.
 
+**The Local page's controller icon (15 Dec 2026, maintainer's request).** A
+player's device line draws the Noun Project icon *Controller* by Umar Irshad
+(same licence question as above) instead of the hand-drawn pad, and no longer
+carries the "Back" chip: holding that button now puts the icon on a badge of the
+player's colour. Checked by script with a virtual pad at 1600x900 (the icon); the
+badge while holding was not captured or tried.
+
 ### Controls, visual revision (28 Nov 2026)
 
 **Maintainer's design assessment** of the page above: keep the Sala style and the

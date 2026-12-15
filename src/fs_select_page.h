@@ -21,7 +21,6 @@ struct Column {
     bool lit = false;           // the device is sending the game's input
     LngColor colour{};
     std::string file, device;          // what the column says it plays
-    const char* identify = nullptr;    // the name of the pad's identify button
 };
 
 struct Look {

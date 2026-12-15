@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "fs_pad_art.h"
 #include "fs_ui_prefs.h"
 
 namespace fsr::select {
@@ -67,12 +68,14 @@ void shadow(ImDrawList* draw, ImVec2 c, float rx, float ry, ImU32 ink) {
     }
 }
 
-// A device's drawing, quiet at rest and on a green badge while it sends input.
+// A device's drawing, quiet at rest, on a green badge while it sends input and on
+// one of the player's colour (`badge`) while the pad says whose it is.
 void device_icon(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, ImVec2 size, bool keyboard,
-                 bool lit) {
-    if (lit) draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), u32(th.good), 6.0f);
-    const ImU32 ink = u32(lit ? th.panel : th.text_muted);
-    const ImU32 under = u32(lit ? th.good : th.panel);   // what shows through the drawing
+                 bool lit, const LngColor* badge) {
+    const LngColor* plate = badge ? badge : lit ? &th.good : nullptr;
+    if (plate) draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), u32(*plate), 6.0f);
+    const ImU32 ink = u32(plate ? th.panel : th.text_muted);
+    const ImU32 under = u32(plate ? *plate : th.panel);   // what shows through the drawing
     const ImVec2 c(at.x + size.x * 0.5f, at.y + size.y * 0.5f);
     const auto box = [&](float x, float y, float w, float h, ImU32 colour, float round = 0.0f) {
         draw->AddRectFilled(ImVec2(c.x + x, c.y + y), ImVec2(c.x + x + w, c.y + y + h), colour,
@@ -85,13 +88,15 @@ void device_icon(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, ImVec2 si
         box(-8.0f, 3.5f, 16.0f, 2.0f, under);
         return;
     }
-    box(-12.0f, -7.0f, 24.0f, 10.0f, ink, 5.0f);
-    draw->AddCircleFilled(ImVec2(c.x - 8.5f, c.y + 2.5f), 5.5f, ink);
-    draw->AddCircleFilled(ImVec2(c.x + 8.5f, c.y + 2.5f), 5.5f, ink);
-    box(-9.0f, -3.0f, 8.0f, 2.5f, under);       // the d-pad
-    box(-6.25f, -5.75f, 2.5f, 8.0f, under);
-    draw->AddCircleFilled(ImVec2(c.x + 4.5f, c.y - 0.5f), 1.7f, under);
-    draw->AddCircleFilled(ImVec2(c.x + 8.0f, c.y - 3.5f), 1.7f, under);
+    // The pad is an icon (fs_pad_art.h) whose content spans 6..94 by 22..80 units.
+    const float unit = (size.x - 4.0f) / 88.0f;
+    for (const controls::art::Shape& shape : controls::art::kDeviceShapes) {
+        for (int i = 0; i < shape.count; ++i) {
+            draw->PathLineTo(ImVec2(c.x + (shape.xy[2 * i] - 50.0f) * unit,
+                                    c.y + (shape.xy[2 * i + 1] - 51.0f) * unit));
+        }
+        draw->PathFillConcave(shape.role == controls::art::Role::Hole ? under : ink);
+    }
 }
 
 // 3, 2 and 1 in blocks, five wide and seven high.
@@ -208,20 +213,13 @@ Click column(const Look& look, const Column& c, const LinkSprites& sprites, int 
         }
     }
 
-    // What this player joined with, and the button that identifies a pad.
+    // What this player joined with. Holding a pad's identify button puts its icon
+    // on the player's colour.
     {
         constexpr ImVec2 kIcon(34.0f, 23.0f);
         const ImVec2 spot(x, device_y + (kDevice - kIcon.y) * 0.5f);
-        device_icon(draw, th, spot, kIcon, c.keyboard, c.lit);
-        float right = x + width;
-        if (c.identify) {
-            const float chip = std::max(width_of(look.strong, c.identify) + 14.0f, 28.0f);
-            const ImVec2 a(right - chip, device_y + (kDevice - 24.0f) * 0.5f), b(right, a.y + 24.0f);
-            if (c.identifying) draw->AddRectFilled(a, b, u32(c.colour), 12.0f);
-            else draw->AddRect(a, b, u32(th.text_muted), 12.0f, 0, 1.5f);
-            centred(draw, look.strong, a, b, u32(c.identifying ? th.panel : th.text), c.identify);
-            right = a.x - 4.0f;
-        }
+        device_icon(draw, th, spot, kIcon, c.keyboard, c.lit, c.identifying ? &c.colour : nullptr);
+        const float right = x + width;
         const ImVec4 clip(x + kIcon.x + 6.0f, device_y, right, device_y + kDevice);
         const bool gone = !c.keyboard && !c.connected;
         const float top = device_y + (kDevice - look.small->FontSize) * 0.5f;

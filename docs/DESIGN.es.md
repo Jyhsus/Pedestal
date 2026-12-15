@@ -2500,6 +2500,14 @@ en el juego, un mando real (recorrido del gatillo, letras de Nintendo, zona
 muerta, la captura misma), recorrer las filas con teclado o mando, el dibujo del
 Switch en tema claro y 1100x700.
 
+**El icono de mando de la página Local (15 dic 2026, a petición del
+responsable).** La línea del dispositivo de un jugador dibuja el icono
+*Controller* de Umar Irshad, de Noun Project (la misma duda de licencia que
+arriba), en lugar del mando dibujado a mano, y ya no lleva la etiqueta «Back»:
+mantener ese botón pone ahora el icono sobre una placa del color del jugador.
+Comprobado con guion y un mando virtual a 1600x900 (el icono); la placa al
+mantener el botón no se capturó ni se probó.
+
 ### Controles, revisión visual (28 nov 2026)
 
 **Valoración de diseño del responsable** sobre la página anterior: conservar el

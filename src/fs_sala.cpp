@@ -1645,7 +1645,6 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
             const LocalPad& pad = pads[at[p]];
             c.device = pad.name;
             c.lit = activity.pad(pad.instance, SDL_GameControllerFromInstanceID(pad.instance), now);
-            c.identify = controls::identify_button(pad.type);
             c.identifying = panel.pad_held(pad, SDL_CONTROLLER_BUTTON_BACK);
         } else {
             c.device = tr("Controller not connected", "Mando sin conectar");
