@@ -2474,6 +2474,16 @@ the cards read the Links from the player's ROM, below.)
 * The launcher's idle loop draws some 40 frames a second, which would show steps
   unevenly: as a change comes within 34 ms the page wakes the loop, so the display
   paces it. Not while the window is minimized.
+* **Frame cap (14 Dec 2026).** The wait for the display cannot be relied on: on
+  the maintainer's PC (RTX 5060, 144 Hz) `SDL_GL_SetSwapInterval(1)` reports
+  success and reads back 0, and the menu drew 559–888 frames a second. Every
+  page of the launcher and the file screen now wait in `fsr::window::pace_frame`,
+  at the display's reported rate plus one; the drift over the areas wakes the
+  loop whether or not there is vertical sync. The game's pacing is not touched.
+  Measured: 144 a second with the window in front (mean interval 6.9–7.6 ms),
+  about 60 without focus (16.7 ms). The "some 40" above was the idle loop with
+  the wait for the display working; 60 is the same loop without it. Not checked: smoothness judged by eye, the
+  file screen's rate, a machine where vertical sync works.
 * Still drawn pixel by pixel at a whole number of screen pixels (twice at 100%).
   Rows grew from 56 to 60 and the page's spacing tightened, so that four players,
   two warnings and Start fit 800×600.
@@ -3313,8 +3323,8 @@ is plain.
 The same day the maintainer found the drift stuttering and the interface small:
 
 - The figures are textures, one smoothed quad each, instead of one rectangle per run of pixels; the pattern drifts at
-  18 px/s. While the window is in front and the display paces the frames, the launcher asks for one
-  at every refresh. On closing it writes the average rate to the console (`[fsr] menu: ...`).
+  18 px/s. While the window is in front, the launcher asks for one
+  at every refresh (capped as under "Frame cap" above; it used to require the display to pace the frames too). On closing it writes the average rate to the console (`[fsr] menu: ...`).
 - The launcher is drawn at 125 % of the desktop's scale, less where 800x600 would not fit (launcher patch 0004). At
   1920x1080 Settings now scrolls.
 

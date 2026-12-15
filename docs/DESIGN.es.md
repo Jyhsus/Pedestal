@@ -2656,6 +2656,17 @@ corren siempre, al mismo ritmo se usen o no sus dispositivos.
   mostraría los pasos de forma irregular: cuando faltan 34 ms o menos para un
   cambio, la página despierta el bucle y marca el ritmo la pantalla. No mientras la
   ventana está minimizada.
+* **Tope de fotogramas (14 dic 2026).** No se puede contar con la espera de la
+  pantalla: en el PC del mantenedor (RTX 5060, 144 Hz)
+  `SDL_GL_SetSwapInterval(1)` dice que funciona y al leerlo da 0, y el menú
+  dibujaba entre 559 y 888 fotogramas por segundo. Ahora todas las páginas del
+  launcher y la pantalla de archivos esperan en `fsr::window::pace_frame`, a la
+  frecuencia que declara la pantalla más uno; la deriva de las zonas despierta el
+  bucle haya o no sincronización vertical. El ritmo del juego no se toca.
+  Medido: 144 por segundo con la ventana delante (intervalo medio 6,9–7,6 ms) y
+  unos 60 sin foco (16,7 ms). Los «unos 40» de arriba eran el bucle en reposo
+  con la espera de la pantalla funcionando; 60 es el mismo bucle sin ella. Sin comprobar: la fluidez a ojo, el ritmo de la
+  pantalla de archivos y un equipo donde la sincronización vertical funcione.
 * Se siguen pintando píxel a píxel con un número entero de píxeles de pantalla (el
   doble al 100 %). Las filas pasan de 56 a 60 y la página se aprieta un poco, para
   que cuatro jugadores, dos avisos y Empezar quepan en 800×600.
@@ -3551,8 +3562,8 @@ eligió los sprites frente a las siluetas planas (14 dic). Sin ROM el fondo qued
 El mismo día el mantenedor vio que el movimiento iba a tirones y la interfaz pequeña:
 
 - Las figuras son texturas, un rectángulo suavizado cada una, en vez de uno por tramo de píxeles; el patrón avanza a
-  18 px/s. Con la ventana delante y la pantalla marcando el ritmo, el launcher pide un fotograma en cada
-  refresco. Al cerrarse escribe en la consola la media (`[fsr] menu: ...`).
+  18 px/s. Con la ventana delante, el launcher pide un fotograma en cada
+  refresco (el tope es el de «Tope de fotogramas», más arriba; antes exigía además que la pantalla marcara el ritmo). Al cerrarse escribe en la consola la media (`[fsr] menu: ...`).
 - El launcher se dibuja al 125 % de la escala del escritorio, menos donde no cabrían 800x600 (parche 0004 del launcher).
   A 1920x1080, Ajustes ahora se desplaza.
 

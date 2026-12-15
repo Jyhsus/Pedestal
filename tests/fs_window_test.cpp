@@ -54,6 +54,13 @@ int main() {
     // No monitor at all (nothing to ask): as kept.
     CHECK(same(restore_rect({100, 50, 1000, 700}, {}), {100, 50, 1000, 700}));
 
+    // The menus' pace: a frame is due one period after the last one's, so what a
+    // wait leaves over does not add up; a late one goes at once and starts again.
+    CHECK(fsr::window::next_frame(1000, 1010, 100) == 1100);
+    CHECK(fsr::window::next_frame(1100, 1099, 100) == 1200);
+    CHECK(fsr::window::next_frame(1000, 1500, 100) == 1500);
+    CHECK(fsr::window::next_frame(0, 5000, 100) == 5000);
+
     // The launcher's input choices do not reach the game: it starts them afresh,
     // as when SDL was shut down between the two.
     SDL_SetMainReady();

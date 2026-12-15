@@ -6,6 +6,7 @@
 // Fullscreen is a borderless window one pixel taller than its monitor: Windows
 // keeps composing it, so what OpenGL draws after a hand-over is still shown.
 
+#include <cstdint>
 #include <filesystem>
 #include <vector>
 
@@ -27,6 +28,14 @@ Rect fullscreen_rect(const Rect& display);
 // when its top edge's
 // middle is on a monitor, else centred on the first; never larger than it.
 Rect restore_rect(const Rect& saved, const std::vector<Rect>& displays);
+
+// When the menus' next frame is due, in counter ticks: one `period` after the
+// last one's `due`, or `now` when that has passed.
+std::uint64_t next_frame(std::uint64_t due, std::uint64_t now, std::uint64_t period);
+// Called once a frame by the menus' loops: waits so that they draw no faster
+// than the display of `window` refreshes. The wait for the display is not
+// enough: a driver with vertical sync forced off takes the request and ignores it.
+void pace_frame(SDL_Window* window);
 
 // Creates the window in the mode kept in `ui_file` (fs_ui_prefs.h). False, with
 // nothing created, when SDL cannot.

@@ -588,11 +588,10 @@ void Launcher::Impl::backdrop_draw(const LauncherModel* m, const LauncherTheme& 
     }
     draw->PopClipRect();
     if (!backdrop_frames++) backdrop_since = SDL_GetTicks64();
-    // Paced by the display while the window is in front: with only the loop's
-    // own wait the frames come unevenly and the drift stutters.
+    // At the display's rate while the window is in front (pace_frame): with only
+    // the loop's own wait the frames come unevenly and the drift stutters.
     SDL_Window* window = SDL_GL_GetCurrentWindow();
-    if (window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) &&
-        SDL_GL_GetSwapInterval() != 0) {
+    if (window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) {
         motion::wake_loop();
     }
 }
@@ -855,6 +854,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     }
     const LngView previous = last_view;
     last_view = m->view;
+    window::pace_frame(SDL_GL_GetCurrentWindow());   // every page's frames pass here
     if (netplay_view(m->view)) {
         // The stock pages keep their own header and Back.
         section = Section::Home;
@@ -1395,7 +1395,7 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         act(pads, used, click.action, pad < 0 ? -1 : click.seat, -1);
     }
     // Left to its own pace, the launcher would show a step of the walk or of the
-    // count early or late; not while minimized, where nothing holds it back.
+    // count early or late; not while minimized, where no one sees them.
     const std::uint64_t change = sprites.until_change(now);
     if (left >= 0 || (change && change <= 34)) {
         SDL_Window* window = SDL_GL_GetCurrentWindow();

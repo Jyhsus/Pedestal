@@ -24,6 +24,7 @@
 #include "fs_modes.h"
 #include "fs_save.h"
 #include "fs_ui_prefs.h"
+#include "fs_window.h"
 
 // The cartridge's own "CHOOSE A FILE" is skipped (--slot), so this screen is
 // where files are made and named. The name rules are the game's: 1 to 6
@@ -938,6 +939,7 @@ int run_slot_screen(SlotScreen& paths) {
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
+        window::pace_frame(window);
     }
     if (result == kSlotScreenLocal) paths.local = screen.local();
 

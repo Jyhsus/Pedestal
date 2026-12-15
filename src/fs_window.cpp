@@ -82,6 +82,26 @@ Rect restore_rect(const Rect& saved, const std::vector<Rect>& displays) {
     return {first.x + (first.w - w) / 2, first.y + std::max((first.h - h) / 2, kTitleBar), w, h};
 }
 
+std::uint64_t next_frame(std::uint64_t due, std::uint64_t now, std::uint64_t period) {
+    return std::max(due + period, now);
+}
+
+void pace_frame(SDL_Window* window) {
+    static std::uint64_t due = 0;
+    SDL_DisplayMode mode{};
+    const bool known = window && SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &mode) == 0 &&
+                       mode.refresh_rate > 0;
+    // One above: a 143.9 Hz display is reported as 143, and where vertical sync
+    // works it is the one to set the pace.
+    const std::uint64_t rate = known ? mode.refresh_rate + 1 : 60;
+    const std::uint64_t second = SDL_GetPerformanceFrequency();
+    const std::uint64_t now = SDL_GetPerformanceCounter();
+    due = next_frame(due, now, second / rate);
+    // Whole milliseconds only, no spinning: what is left over is made up by the
+    // next frame, which counts from `due` and not from here.
+    SDL_Delay(static_cast<Uint32>((due - now) * 1000 / second));
+}
+
 bool open(const std::filesystem::path& ui_file) {
     if (g_window) return true;
     // Read when the video starts: the program scales for the monitor itself,
