@@ -17,6 +17,16 @@ namespace {
 
 constexpr std::uint32_t kHandshake = 0, kFrame = 1, kClose = 2, kPing = 3, kPong = 4;
 
+// What the game keeps in its internal RAM: the mode, the stage being played and
+// its floor, and the team's rupees (four bytes). Each player's life is at 0x6CE0
+// (DESIGN section 12); it is not shown, as several play on this screen.
+constexpr std::size_t kMode = 0x6D10, kStage = 0x6C87, kFloor = 0x6C84, kRupees = 0x6C88;
+constexpr std::uint8_t kStageMode = 2;
+constexpr int kZones = 5;
+// The game's own names, in the order of the stage byte.
+constexpr const char* kZoneNames[kZones] = {"Talus Cave", "Death Mountain", "Vaati's Palace", "Sea of Trees",
+                                            "Chambers of Insight"};
+
 #ifdef _WIN32
 // The first of Discord's ten pipe names that opens.
 HANDLE open_pipe(const std::string& pipes) {
@@ -96,6 +106,29 @@ Program& program() {
 
 }  // namespace
 
+void read_game(const std::uint8_t* iwram, Activity& activity) {
+    // USA cartridge (docs/DESIGN.md section 12), offsets from 0x03000000.
+    const bool in_stage = iwram[kMode] == kStageMode && iwram[kStage] < kZones;
+    activity.stage = in_stage ? iwram[kStage] : -1;
+    activity.floor = in_stage ? iwram[kFloor] : 0;
+    activity.rupees = 0;
+    if (in_stage) {
+        for (int byte = 0; byte < 4; ++byte) {
+            activity.rupees |= static_cast<unsigned>(iwram[kRupees + byte]) << (8 * byte);
+        }
+    }
+}
+
+void game(const std::uint8_t* iwram) {
+    Program& p = program();
+    const std::lock_guard<std::mutex> lock(p.mutex);
+    Activity now = p.activity;
+    read_game(iwram, now);
+    if (now == p.activity) return;
+    p.activity = now;
+    if (p.presence) p.presence->set(p.activity);
+}
+
 std::string frame(std::uint32_t opcode, std::string_view json) {
     std::string bytes;
     const std::uint32_t length = static_cast<std::uint32_t>(json.size());
@@ -113,16 +146,26 @@ std::string handshake_json(std::string_view application) {
 std::string activity_json(const Activity& activity, unsigned long pid, long long since, unsigned nonce) {
     const bool es = activity.spanish;
     std::string json = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(pid) + ",\"activity\":{";
-    json += "\"details\":\"";
-    json += activity.playing ? (es ? "Jugando Four Swords" : "Playing Four Swords")
-                             : (es ? "En los menús" : "In the menus");
-    json += "\"";
-    if (activity.playing && activity.players > 0) {
-        json += ",\"state\":\"" + std::to_string(activity.players) + " ";
-        json += es ? (activity.players == 1 ? "jugador" : "jugadores")
-                   : (activity.players == 1 ? "player" : "players");
-        json += "\"";
+    const bool level = activity.playing && activity.stage >= 0 && activity.stage < kZones;
+    std::string details, state;
+    if (!activity.playing) {
+        details = es ? "En el menú" : "In the menu";
+    } else if (level) {
+        details = std::string(kZoneNames[activity.stage]) + (es ? " · Piso " : " · Floor ") +
+                  std::to_string(activity.floor + 1);
+        state = std::to_string(activity.rupees) + " " +
+                (es ? (activity.rupees == 1 ? "rupia" : "rupias") : (activity.rupees == 1 ? "rupee" : "rupees"));
+    } else {
+        details = es ? "Jugando Four Swords" : "Playing Four Swords";
     }
+    if (activity.playing && activity.players > 0) {
+        if (!state.empty()) state += " · ";
+        state += std::to_string(activity.players) + " ";
+        state += es ? (activity.players == 1 ? "jugador" : "jugadores")
+                    : (activity.players == 1 ? "player" : "players");
+    }
+    json += "\"details\":\"" + details + "\"";
+    if (!state.empty()) json += ",\"state\":\"" + state + "\"";
     if (activity.playing && since > 0) json += ",\"timestamps\":{\"start\":" + std::to_string(since) + "}";
     json += ",\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Pedestal\"}}},";
     json += "\"nonce\":\"" + std::to_string(nonce) + "\"}";
@@ -233,6 +276,9 @@ void show(bool playing, int players) {
     const std::lock_guard<std::mutex> lock(p.mutex);
     p.activity.playing = playing;
     p.activity.players = players;
+    p.activity.stage = -1;
+    p.activity.floor = 0;
+    p.activity.rupees = 0;
     if (p.presence) p.presence->set(p.activity);
 }
 

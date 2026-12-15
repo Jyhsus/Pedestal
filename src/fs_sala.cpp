@@ -2607,8 +2607,8 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         int shown = prefs.discord ? 1 : 0;
         if (discord::available() &&
             choice(th, "set.discord", tr("Show on Discord", "Mostrar en Discord"),
-                   tr("Your friends see that you are playing, and with how many players.",
-                      "Tus amigos ven que est\xC3\xA1s jugando y con cu\xC3\xA1ntos jugadores."),
+                   tr("Your friends see where you are: the menu, or the area, floor and rupees.",
+                      "Tus amigos ven d\xC3\xB3nde est\xC3\xA1s: el men\xC3\xBA, o la zona, el piso y las rupias."),
                    off_on, 2, shown)) {
             prefs.discord = shown == 1;
             discord::enable(prefs.discord);

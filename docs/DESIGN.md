@@ -3374,18 +3374,35 @@ the preparation of the game exclude each other (`prepare.lock`). `FSR_UPDATE_FEE
 too: whoever can set it can make Update install a local file; such a person can already change the folder.
 
 **Discord (14 Dec 2026, third delivery).** The launcher and the game tell Discord, through its local pipe
-(`\\.\pipe\discord-ipc-0` to `9`, no library), "In the menus" or "Playing Four Swords" with the number of players and
-the time played, in the program's language. Nothing about the player, the ROM or the saves is sent; closing the program
+(`\\.\pipe\discord-ipc-0` to `9`, no library), in the program's language: "In the menu" (the launcher); "Playing Four
+Swords" (the game's screens outside a level: lobby, stage choice, the scene after a stage); in a level, the zone and
+floor, then the team's rupees (no player's life: several play on one screen, the maintainer's choice; it would
+suit online play). Always with the number of players and the time played. Nothing about the player, the ROM or the saves is sent; closing the program
 takes it off the profile; without Discord open nothing happens. The program's process number goes too, and the
 title friends see is the application's name ("Pedestal"). Only the launcher connects, so a start without it (`--local`)
 shows nothing. Settings, General, *Show on Discord* turns it off
 (`discord = off`). The maintainer's application is "Pedestal" (its ID, not a secret, is `kApplication` in `src/fs_discord.h`);
 `FSR_DISCORD_APP=<id>` tries another, and a scripted run connects only with it. The image is the application's art
 asset named `logo` (the provisional emblem).
-Code: `src/fs_discord.*`; test `fs_discord`, against a pipe that stands in for Discord. **Checked:** that test and the
+Code: `src/fs_discord.*`; test `fs_discord`, against a pipe that stands in for Discord. The presence reads, every 30 frames, player 1's machine (`read_game`; found 14 Dec 2026 by replaying a forest session
+and stages 0 to 2 in `FourSwordsLinkProbe --dump 1` and matching the HUD on screen):
+
+| Address | What |
+|---|---|
+| `0x03006D10` (u8) | Mode 2 while a level is played (9 lobby, 5 stage choice, 4 the scene after a stage) |
+| `0x03006C87`, `0x03006C84` (u8) | Stage and floor (from 0): 0 Talus Cave, 1 Death Mountain, 2 Vaati's Palace, 3 Sea of Trees, 4 Chambers of Insight |
+| `0x03006C88` (u32) | The team's rupees |
+| `0x03006CE0` (4 x u8) | Each player's life in eighths of a heart, player 1 first (the four bytes after it read 6, the hearts shown). Not shown: kept here for online play |
+
+Only "Sea of Trees" was read off the game's own screen; the other names were matched to their scenery. Which floor holds
+the boss fight was not looked at.
+
+**Checked:** that test, `read_game` on the dumps of those replays, and the
 Settings row in Spanish; on 14 Dec 2026 the running Discord accepted the application and a "Jugando Four Swords,
 2 jugadores" activity sent by a probe with the program's own messages (its answer had no `logo` image: the asset was
-not there yet). **Not checked:** what friends see, the program itself against Discord, the menus-to-play change.
+not there yet). The maintainer saw the program show the menu and "playing" (14 Dec 2026).
+The maintainer then saw zone, floor and rupees right in a level.
+**Not checked:** loading a level, dying and the boss against Discord, what friends see.
 
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly

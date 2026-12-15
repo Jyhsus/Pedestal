@@ -58,8 +58,9 @@ NEW VERSIONS
  settings stay. The game is then made again from your ROM.
 
  DISCORD
- If Discord is open, your profile shows that you are in Pedestal and with how many players.
- Nothing else is sent. To turn that off: Settings, General.
+ If Discord is open, your profile shows where you are (menu, or zone, floor and
+ rupees), with how many players and for how long.
+ Nothing about you, your ROM or your saves is sent. To turn that off: Settings, General.
 
 SOUND
  A new installation starts at 50% volume. During play press Esc, then Game, then "Game
@@ -169,8 +170,9 @@ VERSIONES NUEVAS
  partidas y ajustes se quedan. Despues vuelve a hacer el juego desde tu ROM.
 
  DISCORD
- Con Discord abierto, tu perfil muestra que estas en Pedestal y con cuantos jugadores.
- No se envia nada mas. Para apagarlo: Ajustes, General.
+ Con Discord abierto, tu perfil muestra donde estas (menu, o zona, piso y rupias)
+ y con cuantos jugadores, y desde hace cuanto.
+ No se envia nada de ti, de tu ROM ni de tus partidas. Para apagarlo: Ajustes, General.
 
 SONIDO
  Una instalacion nueva empieza al 50 % de volumen. Durante la partida pulsa Esc, luego

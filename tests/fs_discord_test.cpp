@@ -9,6 +9,7 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <windows.h>
 
@@ -88,12 +89,47 @@ int main() {
 
     const std::string menus = activity_json({false, 0, false}, 42, 0, 7);
     CHECK(has(menus, "\"cmd\":\"SET_ACTIVITY\"") && has(menus, "\"pid\":42") && has(menus, "\"nonce\":\"7\""));
-    CHECK(has(menus, "\"details\":\"In the menus\"") && !has(menus, "\"state\"") && !has(menus, "timestamps"));
+    CHECK(has(menus, "\"details\":\"In the menu\"") && !has(menus, "\"state\"") && !has(menus, "timestamps"));
     CHECK(has(menus, "\"large_image\":\"logo\""));
     const std::string play = activity_json({true, 3, true}, 42, 1700000000, 8);
     CHECK(has(play, "\"details\":\"Jugando Four Swords\"") && has(play, "\"state\":\"3 jugadores\""));
     CHECK(has(play, "\"start\":1700000000"));
     CHECK(has(activity_json({true, 1, false}, 1, 0, 1), "\"state\":\"1 player\""));
+
+    {   // in a level: where, then what the whole team shares (no one's life: several play here)
+        std::vector<std::uint8_t> iwram(0x8000, 0);
+        iwram[0x6D10] = 2;      // the mode of a stage
+        iwram[0x6C87] = 3;      // Sea of Trees
+        iwram[0x6C84] = 1;      // its second floor
+        iwram[0x6C88] = 156;    // rupees, four bytes
+        iwram[0x6C89] = 1;
+        iwram[0x6CE0] = 44;     // player 1's life
+        Activity in{true, 2, false};
+        read_game(iwram.data(), in);
+        CHECK(in.stage == 3 && in.floor == 1 && in.rupees == 412);
+        const std::string en = activity_json(in, 1, 0, 1);
+        CHECK(has(en, "\"details\":\"Sea of Trees · Floor 2\""));
+        CHECK(has(en, "\"state\":\"412 rupees · 2 players\""));
+        in.spanish = true;
+        in.rupees = 1;
+        const std::string es = activity_json(in, 1, 0, 1);
+        CHECK(has(es, "\"details\":\"Sea of Trees · Piso 2\""));
+        CHECK(has(es, "\"state\":\"1 rupia · 2 jugadores\""));
+        const char* zones[] = {"Talus Cave", "Death Mountain", "Vaati's Palace", "Sea of Trees",
+                               "Chambers of Insight"};
+        for (int stage = 0; stage < 5; ++stage) {
+            in.stage = stage;
+            CHECK(has(activity_json(in, 1, 0, 1), zones[stage]));
+        }
+        iwram[0x6D10] = 9;      // the lobby: playing, no level
+        read_game(iwram.data(), in);
+        CHECK(in.stage == -1 && has(activity_json(in, 1, 0, 1), "Jugando Four Swords"));
+        iwram[0x6D10] = 2;
+        iwram[0x6C87] = 9;      // no such stage
+        read_game(iwram.data(), in);
+        CHECK(in.stage == -1);
+        CHECK(!(Activity{true, 2, false} == in));
+    }
 
     const std::string pipes = "\\\\.\\pipe\\fsr-test-discord-" + std::to_string(GetCurrentProcessId()) + "-";
     const HANDLE discord = serve(pipes + "1");   // not the first number: it looks further
@@ -105,7 +141,7 @@ int main() {
         CHECK(connected(discord));
         CHECK(has(next(discord, &opcode), "\"client_id\":\"123\"") && opcode == 0);
         reply(discord, 1, "{\"cmd\":\"DISPATCH\",\"evt\":\"READY\"}");
-        CHECK(has(next(discord, &opcode), "In the menus") && opcode == 1);
+        CHECK(has(next(discord, &opcode), "In the menu") && opcode == 1);
         reply(discord, 3, "{\"ping\":1}");
         CHECK(has(next(discord, &opcode), "\"ping\":1") && opcode == 4);
         presence.set({true, 2, false});

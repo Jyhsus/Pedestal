@@ -1108,6 +1108,8 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             }
             emu_ms = since(emu_start);
             ++tick;
+            // Where player 1 is, for Discord (every half second is plenty).
+            if (tick % 30 == 0) discord::game(session.machine(0).bus.iwram_ptr());
             if (tick % 600 == 0) {
                 // Mode, stage state, stage, floor and camera of every GBA:
                 // where each player was if something goes wrong later.

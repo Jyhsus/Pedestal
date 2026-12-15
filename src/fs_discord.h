@@ -24,10 +24,19 @@ struct Activity {
     bool playing = false;   // else in the menus
     int players = 0;        // shown while playing
     bool spanish = false;
+    // In a level (read_game): stage 0 to 4, else -1 and the rest unused. The
+    // floor from 0 and the team's rupees.
+    int stage = -1;
+    int floor = 0;
+    unsigned rupees = 0;
     bool operator==(const Activity& o) const {   // the launcher library is C++17
-        return playing == o.playing && players == o.players && spanish == o.spanish;
+        return playing == o.playing && players == o.players && spanish == o.spanish && stage == o.stage &&
+               floor == o.floor && rupees == o.rupees;
     }
 };
+
+// Fills the level's fields from a GBA's 32 KiB of internal RAM (0x03000000).
+void read_game(const std::uint8_t* iwram, Activity& activity);
 
 // A frame of the pipe's protocol: opcode and length, little endian, then JSON.
 std::string frame(std::uint32_t opcode, std::string_view json);
@@ -69,6 +78,8 @@ bool available();
 // speak() change what it says.
 void enable(bool on);
 void show(bool playing, int players);
+// What the game is doing now, from player 1's machine; cheap to call often.
+void game(const std::uint8_t* iwram);
 void speak(bool spanish);
 
 }  // namespace fsr::discord

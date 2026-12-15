@@ -3610,8 +3610,11 @@ está activo en el programa distribuido: quien pueda definirlo puede hacer que A
 persona ya puede cambiar la carpeta.
 
 **Discord (14 dic 2026, tercera entrega).** El launcher y el juego le dicen a Discord, por su tubería local
-(`\\.\pipe\discord-ipc-0` a `9`, sin librerías), «En los menús» o «Jugando Four Swords» con el número de jugadores y el
-tiempo jugado, en el idioma del programa. No se envía nada del jugador, de la ROM ni de las partidas; al cerrar el
+(`\\.\pipe\discord-ipc-0` a `9`, sin librerías), en el idioma del programa: «En el menú» (el launcher); «Jugando Four
+Swords» (las pantallas del juego fuera de un nivel: sala de enlace, elección de zona, la escena tras una zona); dentro de
+un nivel, la zona y el piso, y debajo las rupias del equipo (sin la vida de nadie: en local juegan varios en una pantalla, decisión del mantenedor;
+serviría para jugar en línea). Siempre con el número de jugadores y
+el tiempo jugado. No se envía nada del jugador, de la ROM ni de las partidas; al cerrar el
 programa desaparece del perfil; sin Discord abierto no pasa nada. También va el número de proceso del programa, y el
 título que ven los amigos es el nombre de la aplicación («Pedestal»). Solo el launcher se conecta: un arranque sin él
 (`--local`) no muestra nada. Ajustes, General, *Mostrar en Discord* lo apaga
@@ -3619,10 +3622,24 @@ título que ven los amigos es el nombre de la aplicación («Pedestal»). Solo e
 `FSR_DISCORD_APP=<id>` prueba otra, y una ejecución guionizada solo se conecta con él. La imagen es el recurso de la
 aplicación llamado `logo` (el emblema provisional).
 Código: `src/fs_discord.*`; prueba `fs_discord`, contra una tubería que hace de
-Discord. **Comprobado:** esa prueba y la fila de Ajustes en español; el 14 dic 2026 el Discord abierto aceptó la aplicación y una actividad «Jugando Four
+Discord. La presencia lee, cada 30 fotogramas, la máquina del jugador 1 (`read_game`; hallado el 14 dic 2026 reproduciendo una
+partida del bosque y las zonas 0 a 2 con `FourSwordsLinkProbe --dump 1` y comparando con el marcador en pantalla):
+
+| Dirección | Qué es |
+|---|---|
+| `0x03006D10` (u8) | Modo 2 mientras se juega un nivel (9 sala de enlace, 5 elección de zona, 4 la escena tras una zona) |
+| `0x03006C87`, `0x03006C84` (u8) | Zona y piso (desde 0): 0 Talus Cave, 1 Death Mountain, 2 Vaati's Palace, 3 Sea of Trees, 4 Chambers of Insight |
+| `0x03006C88` (u32) | Las rupias del equipo |
+| `0x03006CE0` (4 x u8) | La vida de cada jugador en octavos de corazón, primero el jugador 1 (los cuatro bytes siguientes valen 6, los corazones que se ven). No se muestra: queda aquí para el juego en línea |
+
+Solo «Sea of Trees» se leyó en una pantalla del propio juego; los demás nombres se asignaron por su escenario. No se ha
+mirado en qué piso está el jefe.
+
+**Comprobado:** esa prueba, `read_game` sobre los volcados de esas reproducciones y la fila de Ajustes en español; el 14 dic 2026 el Discord abierto aceptó la aplicación y una actividad «Jugando Four
 Swords, 2 jugadores» enviada por una sonda con los mismos mensajes del programa (su respuesta no traía la imagen `logo`:
-el recurso aún no estaba). **Sin comprobar:** lo que ven los amigos, el programa mismo contra Discord y el paso de menús
-a partida.
+el recurso aún no estaba). El mantenedor vio al programa mostrar el menú y «jugando»
+(14 dic 2026). Después vio bien la zona, el piso y las rupias en un nivel.
+**Sin comprobar:** la carga de un nivel, la muerte y el jefe contra Discord, lo que ven los amigos.
 
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
