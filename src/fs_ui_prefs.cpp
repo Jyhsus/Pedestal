@@ -39,6 +39,8 @@ void load(const std::filesystem::path& file, Prefs& prefs) {
             if (value == "fullscreen" || value == "window") prefs.fullscreen = value == "fullscreen";
         } else if (key == "updates") {
             if (value == "on" || value == "off") prefs.check_updates = value == "on";
+        } else if (key == "discord") {
+            if (value == "on" || value == "off") prefs.discord = value == "on";
         } else if (key == "window") {
             int x = 0, y = 0, w = 0, h = 0;
             char rest = 0;
@@ -50,6 +52,18 @@ void load(const std::filesystem::path& file, Prefs& prefs) {
             }
         }
     }
+}
+
+bool save_choices(const std::filesystem::path& file, const Prefs& prefs, std::string* error) {
+    Prefs there = prefs;
+    load(file, there);
+    Prefs merged = prefs;
+    merged.fullscreen = there.fullscreen;
+    merged.window_x = there.window_x;
+    merged.window_y = there.window_y;
+    merged.window_w = there.window_w;
+    merged.window_h = there.window_h;
+    return save(file, merged, error);
 }
 
 bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* error) {
@@ -66,7 +80,8 @@ bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* er
             << "screen = " << (prefs.fullscreen ? "fullscreen" : "window") << '\n'
             << "window = " << prefs.window_x << ',' << prefs.window_y << ',' << prefs.window_w << ','
             << prefs.window_h << '\n'
-            << "updates = " << (prefs.check_updates ? "on" : "off") << '\n';
+            << "updates = " << (prefs.check_updates ? "on" : "off") << '\n'
+            << "discord = " << (prefs.discord ? "on" : "off") << '\n';
         out.close();
         if (!out) {
             if (error) *error = "cannot write " + temporary.string();

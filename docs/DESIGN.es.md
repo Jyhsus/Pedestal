@@ -3609,6 +3609,21 @@ están resueltas. La actualización y la preparación del juego se excluyen (`pr
 está activo en el programa distribuido: quien pueda definirlo puede hacer que Actualizar instale un archivo local; esa
 persona ya puede cambiar la carpeta.
 
+**Discord (14 dic 2026, tercera entrega).** El launcher y el juego le dicen a Discord, por su tubería local
+(`\\.\pipe\discord-ipc-0` a `9`, sin librerías), «En los menús» o «Jugando Four Swords» con el número de jugadores y el
+tiempo jugado, en el idioma del programa. No se envía nada del jugador, de la ROM ni de las partidas; al cerrar el
+programa desaparece del perfil; sin Discord abierto no pasa nada. También va el número de proceso del programa, y el
+título que ven los amigos es el nombre de la aplicación («Pedestal»). Solo el launcher se conecta: un arranque sin él
+(`--local`) no muestra nada. Ajustes, General, *Mostrar en Discord* lo apaga
+(`discord = off`). La aplicación del mantenedor es «Pedestal» (su ID, que no es secreto, es `kApplication` en `src/fs_discord.h`);
+`FSR_DISCORD_APP=<id>` prueba otra, y una ejecución guionizada solo se conecta con él. La imagen es el recurso de la
+aplicación llamado `logo` (el emblema provisional).
+Código: `src/fs_discord.*`; prueba `fs_discord`, contra una tubería que hace de
+Discord. **Comprobado:** esa prueba y la fila de Ajustes en español; el 14 dic 2026 el Discord abierto aceptó la aplicación y una actividad «Jugando Four
+Swords, 2 jugadores» enviada por una sonda con los mismos mensajes del programa (su respuesta no traía la imagen `logo`:
+el recurso aún no estaba). **Sin comprobar:** lo que ven los amigos, el programa mismo contra Discord y el paso de menús
+a partida.
+
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
 despacio y tenues (más en las páginas que no son el menú, cuya columna va sombreada). Lo que sigue, hallado al

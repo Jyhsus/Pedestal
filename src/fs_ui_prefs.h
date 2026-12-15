@@ -31,6 +31,8 @@ struct Prefs {
     int window_x = -1, window_y = -1, window_w = 1280, window_h = 720;
     // Ask GitHub for a newer release when the launcher opens (fs_update_check.h).
     bool check_updates = true;
+    // Say on the player's Discord profile that they are playing (fs_discord.h).
+    bool discord = true;
 };
 
 // Reads the file into prefs. A missing or unreadable file, an absent key or a
@@ -40,6 +42,10 @@ void load(const std::filesystem::path& file, Prefs& prefs);
 // Writes the file through a temporary one. False, with *error set, when it
 // cannot be written; an older file then stays as it was.
 bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* error = nullptr);
+
+// Writes what Settings chooses, keeping the window's mode and place as the file
+// has them now (fs_window.h keeps those).
+bool save_choices(const std::filesystem::path& file, const Prefs& prefs, std::string* error = nullptr);
 
 // The language tr() answers in, for the launcher and the file screen.
 void set_language(Language language);

@@ -305,7 +305,7 @@ if(GBAGAME_RECOMP_UI)
         src/fs_maps.cpp
         src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp src/fs_update.cpp
         src/fs_update_check.cpp src/fs_fairy.cpp
-        src/fs_update_apply.cpp src/fs_update_job.cpp
+        src/fs_update_apply.cpp src/fs_update_job.cpp src/fs_discord.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -384,6 +384,13 @@ if(BUILD_TESTING)
         target_include_directories(fs_update_job_test PRIVATE src)
         target_link_libraries(fs_update_job_test PRIVATE winhttp bcrypt)
         add_test(NAME fs_update_job COMMAND fs_update_job_test)
+    endif()
+    # The Discord connection against a pipe made by the test: ctest --test-dir build -R fs_discord
+    if(WIN32)
+        add_executable(fs_discord_test tests/fs_discord_test.cpp src/fs_discord.cpp)
+        target_include_directories(fs_discord_test PRIVATE src)
+        target_compile_features(fs_discord_test PRIVATE cxx_std_20)
+        add_test(NAME fs_discord COMMAND fs_discord_test)
     endif()
     # The fairy read from the cartridge: ctest --test-dir build -R fs_fairy
     add_executable(fs_fairy_test tests/fs_fairy_test.cpp src/fs_fairy.cpp)

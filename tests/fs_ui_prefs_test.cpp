@@ -95,6 +95,36 @@ int main() {
           restored.window_w == 1000 && restored.window_h == 700);
 
     // Looking for updates: on unless turned off.
+    CHECK(Prefs{}.discord);
+    CHECK(!loaded(file, "discord = off\n").discord);
+    CHECK(loaded(file, "discord = maybe\n").discord);
+    {
+        Prefs hidden;
+        hidden.discord = false;
+        std::string why;
+        CHECK(save(file, hidden, &why));
+        Prefs kept;
+        load(file, kept);
+        CHECK(!kept.discord);
+    }
+    {   // Settings' choices win over what the file had; the window's stay the file's.
+        Prefs before;
+        before.fullscreen = false;
+        before.window_x = 7;
+        std::string why;
+        CHECK(save(file, before, &why));
+        Prefs chosen;
+        chosen.theme = Theme::Light;
+        chosen.language = Language::Spanish;
+        chosen.check_updates = false;
+        chosen.discord = false;
+        CHECK(save_choices(file, chosen, &why));
+        Prefs kept;
+        load(file, kept);
+        CHECK(kept.theme == Theme::Light && kept.language == Language::Spanish);
+        CHECK(!kept.check_updates && !kept.discord);
+        CHECK(!kept.fullscreen && kept.window_x == 7);
+    }
     CHECK(Prefs{}.check_updates);
     CHECK(!loaded(file, "updates = off\n").check_updates);
     CHECK(loaded(file, "updates = maybe\n").check_updates);

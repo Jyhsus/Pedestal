@@ -57,6 +57,10 @@ NEW VERSIONS
  Update downloads the new version, checks it and installs it in this folder; your saves and
  settings stay. The game is then made again from your ROM.
 
+ DISCORD
+ If Discord is open, your profile shows that you are in Pedestal and with how many players.
+ Nothing else is sent. To turn that off: Settings, General.
+
 SOUND
  A new installation starts at 50% volume. During play press Esc, then Game, then "Game
  volume": Enter (or A on a pad) starts adjusting, Left and Right change it, Esc or B
@@ -163,6 +167,10 @@ VERSIONES NUEVAS
  tuyo) y lo avisa en el menu. Para apagarlo: Ajustes, General.
  Actualizar descarga la version nueva, la comprueba y la instala en esta carpeta; tus
  partidas y ajustes se quedan. Despues vuelve a hacer el juego desde tu ROM.
+
+ DISCORD
+ Con Discord abierto, tu perfil muestra que estas en Pedestal y con cuantos jugadores.
+ No se envia nada mas. Para apagarlo: Ajustes, General.
 
 SONIDO
  Una instalacion nueva empieza al 50 % de volumen. Durante la partida pulsa Esc, luego

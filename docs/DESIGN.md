@@ -3373,6 +3373,20 @@ after installing could leave empty files. Very deep folders (paths over 260 char
 the preparation of the game exclude each other (`prepare.lock`). `FSR_UPDATE_FEED` is active in the shipped program
 too: whoever can set it can make Update install a local file; such a person can already change the folder.
 
+**Discord (14 Dec 2026, third delivery).** The launcher and the game tell Discord, through its local pipe
+(`\\.\pipe\discord-ipc-0` to `9`, no library), "In the menus" or "Playing Four Swords" with the number of players and
+the time played, in the program's language. Nothing about the player, the ROM or the saves is sent; closing the program
+takes it off the profile; without Discord open nothing happens. The program's process number goes too, and the
+title friends see is the application's name ("Pedestal"). Only the launcher connects, so a start without it (`--local`)
+shows nothing. Settings, General, *Show on Discord* turns it off
+(`discord = off`). The maintainer's application is "Pedestal" (its ID, not a secret, is `kApplication` in `src/fs_discord.h`);
+`FSR_DISCORD_APP=<id>` tries another, and a scripted run connects only with it. The image is the application's art
+asset named `logo` (the provisional emblem).
+Code: `src/fs_discord.*`; test `fs_discord`, against a pipe that stands in for Discord. **Checked:** that test and the
+Settings row in Spanish; on 14 Dec 2026 the running Discord accepted the application and a "Jugando Four Swords,
+2 jugadores" activity sent by a probe with the program's own messages (its answer had no `logo` image: the asset was
+not there yet). **Not checked:** what friends see, the program itself against Discord, the menus-to-play change.
+
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly
 and faint (fainter on pages other than the menu, whose column is shaded). What it follows, found by disassembling the

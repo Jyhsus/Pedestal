@@ -1,3 +1,4 @@
+#include "fs_discord.h"
 #include "fs_local.h"
 
 #include <SDL.h>
@@ -1275,6 +1276,11 @@ int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNet
     // Other busy programs slow the game much less above normal priority.
     const SessionPriority priority;
     log.line("process priority: %s", priority.raised() ? "above normal for this session" : "left as it was");
+    // Discord says "playing" for as long as the session lasts.
+    struct Playing {
+        explicit Playing(int players) { discord::show(true, players); }
+        ~Playing() { discord::show(false, 0); }
+    } const playing(static_cast<int>(launch.player_count));
     try {
         return run_session(launch, boot, log);
     } catch (const std::exception& e) {

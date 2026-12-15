@@ -39,6 +39,7 @@
 #include "fs_select.h"
 #include "fs_update_check.h"
 #include "fs_update_job.h"
+#include "fs_discord.h"
 #include "fs_fairy.h"
 #include "fs_select_page.h"
 #include "fs_ui_prefs.h"
@@ -312,6 +313,9 @@ struct Launcher::Impl {
 Launcher::Impl::Impl(Setup s) : setup(std::move(s)) {
     ui::load(setup.ui_file, prefs);
     ui::set_language(prefs.language);
+    discord::speak(prefs.language == ui::Language::Spanish);
+    discord::show(false, 0);
+    discord::enable(prefs.discord);
     if (prefs.check_updates) update::start_check(setup.version);
     result.local = setup.local;
     open_local_pending = setup.open_local;
@@ -676,17 +680,10 @@ void Launcher::Impl::start_prepare(LauncherModel* m) {
 }
 
 void Launcher::Impl::save_prefs() {
-    // The window's mode and place live in the same file (fs_window.h): keep
-    // what is there now.
-    ui::Prefs kept = prefs;
-    ui::load(setup.ui_file, kept);
-    kept.theme = prefs.theme;
-    kept.language = prefs.language;
     std::string error;
-    if (!ui::save(setup.ui_file, kept, &error)) {
+    if (!ui::save_choices(setup.ui_file, prefs, &error)) {
         std::fprintf(stderr, "[fsr] launcher look not saved: %s\n", error.c_str());
-        notice = tr("Theme and language could not be saved.",
-                    "No se pudieron guardar el tema y el idioma.");
+        notice = tr("The settings could not be saved.", "No se pudieron guardar los ajustes.");
     }
 }
 
@@ -2593,16 +2590,28 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
                    language)) {
             prefs.language = language ? ui::Language::Spanish : ui::Language::English;
             ui::set_language(prefs.language);
+            discord::speak(prefs.language == ui::Language::Spanish);
             notice.clear();
             save_prefs();
         }
         int updates = prefs.check_updates ? 1 : 0;
         if (choice(th, "set.updates", tr("Check for updates", "Buscar actualizaciones"),
                    tr("Asks GitHub for a newer version when the program opens. Nothing about you is sent.",
-                      "Pregunta a GitHub si hay una versi\xC3\xB3n nueva al abrir el programa. No se env\xC3\xADa nada tuyo."),
+                      "Pregunta a GitHub si hay una versi\xC3\xB3n nueva al abrir el programa. No se env\xC3\xAD""a nada tuyo."),
                    off_on, 2, updates)) {
             prefs.check_updates = updates == 1;
             if (prefs.check_updates) update::start_check(setup.version);
+            save_prefs();
+        }
+        // Without an application of the maintainer's there is nothing to show.
+        int shown = prefs.discord ? 1 : 0;
+        if (discord::available() &&
+            choice(th, "set.discord", tr("Show on Discord", "Mostrar en Discord"),
+                   tr("Your friends see that you are playing, and with how many players.",
+                      "Tus amigos ven que est\xC3\xA1s jugando y con cu\xC3\xA1ntos jugadores."),
+                   off_on, 2, shown)) {
+            prefs.discord = shown == 1;
+            discord::enable(prefs.discord);
             save_prefs();
         }
         // Skipping leads to single player: not offered while that is not.
@@ -2626,10 +2635,10 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     }
     text(small_font, th.text_muted,
          window::handle()
-             ? tr("Theme, language, display mode and the local picture are saved at once; the rest when you start a game.",
-                  "Tema, idioma, modo de pantalla e imagen del juego local se guardan al momento; el resto, al empezar a jugar.")
-             : tr("Theme, language and the local picture are saved at once; the rest when you start a game.",
-                  "Tema, idioma e imagen del juego local se guardan al momento; el resto, al empezar a jugar."));
+             ? tr("Theme, language, these switches, display mode and the local picture are saved at once; the rest when you start a game.",
+                  "Tema, idioma, estos interruptores, modo de pantalla e imagen del juego local se guardan al momento; el resto, al empezar a jugar.")
+             : tr("Theme, language, these switches and the local picture are saved at once; the rest when you start a game.",
+                  "Tema, idioma, estos interruptores e imagen del juego local se guardan al momento; el resto, al empezar a jugar."));
     if (settings_tab == 2 && launcher_model_can_restore_defaults(m)) {
         focus_before("set.restore");
         if (ImGui::Button(tr("Restore defaults", "Restablecer valores"))) {
