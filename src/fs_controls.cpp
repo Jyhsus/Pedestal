@@ -8,7 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "fs_pad_map.h"
+#include "fs_pad_art.h"
+#include "fs_pad_bind.h"
 #include "fs_ui_prefs.h"
 
 namespace fsr::controls {
@@ -309,7 +310,7 @@ struct Key {
     float x, y, w;   // in key units
 };
 
-constexpr float kBoardWide = 18.35f, kBoardTall = 6.2f, kBoardPad = 12.0f, kBiggestKey = 52.0f;
+constexpr float kBoardWide = 18.35f, kBoardTall = 6.2f, kBoardPad = 12.0f, kBiggestKey = 28.0f;
 
 const std::vector<Key>& board() {
     static const std::vector<Key> keys = [] {
@@ -454,400 +455,317 @@ bool keyboard_map(const LauncherTheme& th, ImFont* small, const char* const (&bi
 
 namespace {
 
-// The pictures are laid out on 900 x 356 units, mirrored about x = 450.
-constexpr float kPadWide = 900.0f, kPadTall = 356.0f, kMiddle = 450.0f;
-constexpr float kPadTrim = 24.0f;   // empty units above the triggers, not shown
+using padbind::Part;
 
-// What a physical button presses in the game, or nullptr.
-const char* game_input(SDL_GameControllerButton button) {
-    // The launcher's input for each bit of kPadMap (KEYINPUT order).
-    static const int kInput[10] = {4, 5, 9, 8, 3, 2, 0, 1, 7, 6};
-    for (int bit = 0; bit < 10; ++bit) {
-        if (kPadMap[bit] == button) return control_name(kInput[bit]);
-    }
-    return nullptr;
-}
-
-// The right half of an outline, from the top middle down to the bottom middle:
-// cubic curves, each {control 1, control 2, end}, x measured from the middle.
-struct Curve {
-    float ax, ay, bx, by, x, y;
+// A rectangle of an icon's units: what is shown of it.
+struct View {
+    float x, y, w, h;
 };
-struct Outline {
-    float top;
-    const Curve* right;
-    int count;
-};
-
-// Each model after a front view of the pad. Xbox 360: two humps with a dip
-// between them, bulging sides, and one arch from grip to grip.
-constexpr Curve kXbox360Right[] = {
-    {15, 85, 28, 84, 40, 82},        {62, 76, 80, 61, 113, 61},
-    {136, 60, 153, 64, 164, 76},     {178, 90, 186, 116, 192, 146},
-    {200, 180, 206, 215, 206, 247},  {206, 280, 204, 306, 197, 326},
-    {190, 343, 181, 352, 169, 351},  {157, 351, 151, 345, 144, 337},
-    {127, 313, 104, 292, 80, 284},   {55, 274, 28, 271, 0, 271}};
-// Switch Pro: a nearly straight top, long grips that spread a little, and a flat
-// underside between them.
-constexpr Curve kSwitchProRight[] = {
-    {45, 58, 88, 59, 121, 63},       {150, 67, 172, 77, 182, 94},
-    {189, 108, 191, 128, 192, 147},  {197, 190, 208, 235, 208, 281},
-    {209, 322, 199, 352, 174, 352},  {163, 352, 155, 343, 150, 333},
-    {138, 306, 123, 272, 109, 254},  {103, 249, 96, 248, 88, 248},
-    {60, 248, 30, 248, 0, 248}};
-constexpr int kSeamFrom = 2, kSeamTo = 6;   // the curves between which a grip runs
-constexpr Curve kDualShock4Right[] = {
-    {45, 96, 62, 96, 78, 91},        {108, 82, 152, 84, 170, 103},
-    {188, 123, 196, 170, 203, 224},  {214, 292, 213, 345, 186, 350},
-    {159, 355, 146, 318, 130, 282},  {117, 255, 100, 243, 78, 247},
-    {54, 252, 26, 252, 0, 252}};
-
-template <int N>
-constexpr Outline outline_of(float top, const Curve (&right)[N]) {
-    return {top, right, N};
-}
-constexpr Outline kXbox360 = outline_of(85, kXbox360Right);
-constexpr Outline kSwitchPro = outline_of(58, kSwitchProRight);
-constexpr Outline kDualShock4 = outline_of(96, kDualShock4Right);
 
 struct Canvas {
     ImDrawList* d;
     ImVec2 origin;
-    float s;
-    ImVec2 at(float x, float y) const { return {origin.x + x * s, origin.y + y * s}; }
+    float s;   // pixels per unit
+    View view;
+    ImVec2 at(float x, float y) const {
+        return {origin.x + (x - view.x) * s, origin.y + (y - view.y) * s};
+    }
 };
 
-// Appends segment `i` of the outline on the given side: 1 the right one, -1 the
-// left one, which runs it backwards.
-void segment(const Canvas& c, const Outline& o, int i, float side) {
-    const Curve& k = o.right[i];
-    if (side > 0.0f) {
-        c.d->PathBezierCubicCurveTo(c.at(kMiddle + k.ax, k.ay), c.at(kMiddle + k.bx, k.by),
-                                    c.at(kMiddle + k.x, k.y), 16);
-    } else {
-        const float x = i ? o.right[i - 1].x : 0.0f, y = i ? o.right[i - 1].y : o.top;
-        c.d->PathBezierCubicCurveTo(c.at(kMiddle - k.bx, k.by), c.at(kMiddle - k.ax, k.ay),
-                                    c.at(kMiddle - x, y), 16);
+// What a face, shoulder or system button is drawn with.
+struct Ink {
+    ImU32 line, card, lit_fill, lit_edge;
+    float weight;
+};
+
+void shapes(const Canvas& c, const art::Shape* list, int count, const Ink& ink, bool left_lit,
+            bool right_lit) {
+    for (int i = 0; i < count; ++i) {
+        const art::Shape& shape = list[i];
+        const auto path = [&] {
+            for (int k = 0; k < shape.count; ++k) {
+                c.d->PathLineTo(c.at(shape.xy[2 * k], shape.xy[2 * k + 1]));
+            }
+        };
+        const bool on = (shape.role == art::Role::BumperLeft && left_lit) ||
+                        (shape.role == art::Role::BumperRight && right_lit);
+        path();
+        switch (shape.role) {
+            case art::Role::Ink: c.d->PathFillConcave(ink.line); break;
+            case art::Role::Hole: c.d->PathFillConcave(ink.card); break;
+            case art::Role::Line: c.d->PathStroke(ink.line, ImDrawFlags_Closed, ink.weight); break;
+            default:
+                if (on) {
+                    c.d->PathFillConcave(ink.lit_fill);
+                    path();
+                }
+                c.d->PathStroke(on ? ink.lit_edge : ink.line, ImDrawFlags_Closed,
+                                on ? ink.weight + 0.6f : ink.weight);
+                break;
+        }
     }
 }
 
-void trace(const Canvas& c, const Outline& o) {
-    c.d->PathLineTo(c.at(kMiddle, o.top));
-    for (int i = 0; i < o.count; ++i) segment(c, o, i, 1.0f);
-    for (int i = o.count - 1; i >= 0; --i) segment(c, o, i, -1.0f);
-    c.d->_Path.pop_back();   // the start again
-}
-
-// The Switch Pro's grips are separate pieces, each from its diagonal seam.
-void grip(const Canvas& c, float side, ImU32 fill, ImU32 seam) {
-    const Curve& outer = kSwitchProRight[kSeamFrom];
-    const Curve& inner = kSwitchProRight[kSeamTo];
-    const ImVec2 a = c.at(kMiddle + side * outer.x, outer.y);
-    const ImVec2 b = c.at(kMiddle + side * inner.x, inner.y);
-    c.d->PathLineTo(side > 0.0f ? a : b);
-    if (side > 0.0f) {
-        for (int i = kSeamFrom + 1; i <= kSeamTo; ++i) segment(c, kSwitchPro, i, side);
-    } else {
-        for (int i = kSeamTo; i > kSeamFrom; --i) segment(c, kSwitchPro, i, side);
-    }
-    c.d->PathFillConcave(fill);
-    c.d->AddLine(a, b, seam, 1.6f);
-}
-
-// A callout: its name and what it does beside the picture, and a line that bends
-// once and ends on the button.
-struct Note {
-    bool on_left;
-    float y;
-    const char* physical;
-    const char* game;
-    ImVec2 bend;
-    ImVec2 button;
+// One row beside the picture: an action of the game and the controls that do it.
+struct Row {
+    int input;   // the padbind input it rebinds, or -1
+    const char* action;
+    std::vector<std::string> chips;
 };
 
 }  // namespace
 
-void pad_map(const LauncherTheme& th, ImFont* small, ImFont* strong, Device device) {
-    const float width = ImGui::GetContentRegionAvail().x;
-    const float s = std::min(width / kPadWide, 1.15f);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float height = (kPadTall - kPadTrim) * s;
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(at, {at.x + width, at.y + height}, u32(th.panel), th.radius_lg);
-    d->AddRect(at, {at.x + width, at.y + height}, u32(th.border), th.radius_lg);
-    const Canvas c{d, {at.x + (width - kPadWide * s) * 0.5f, at.y - kPadTrim * s}, s};
+const char* part_name(Part part, Device device) {
+    const bool sony = device == Device::PlayStation, nintendo = device == Device::Switch;
+    switch (part) {
+        case Part::South: return sony ? tr("Cross", "Cruz") : nintendo ? "B" : "A";
+        case Part::East: return sony ? tr("Circle", "C\xC3\xADrculo") : nintendo ? "A" : "B";
+        case Part::West: return sony ? tr("Square", "Cuadrado") : nintendo ? "Y" : "X";
+        case Part::North: return sony ? tr("Triangle", "Tri\xC3\xA1ngulo") : nintendo ? "X" : "Y";
+        case Part::Back: return sony ? "SHARE" : nintendo ? "\xE2\x80\x93" : tr("View", "Vista");
+        case Part::Start: return sony ? "OPTIONS" : nintendo ? "+" : tr("Menu", "Men\xC3\xBA");
+        case Part::Guide: return sony ? "PS" : nintendo ? "Home" : "Guide";
+        case Part::LeftShoulder: return sony ? "L1" : nintendo ? "L" : "LB";
+        case Part::RightShoulder: return sony ? "R1" : nintendo ? "R" : "RB";
+        case Part::LeftTrigger: return sony ? "L2" : nintendo ? "ZL" : "LT";
+        case Part::RightTrigger: return sony ? "R2" : nintendo ? "ZR" : "RT";
+        case Part::LeftStick: return tr("Left stick click", "Clic del stick izq.");
+        case Part::RightStick: return tr("Right stick click", "Clic del stick der.");
+        default: return "";
+    }
+}
 
+std::string binding_text(const padbind::Binding& binding, Device device) {
+    std::string out;
+    for (const Part part : binding.part) {
+        if (part == Part::None) continue;
+        if (!out.empty()) out += " / ";
+        out += part_name(part, device);
+    }
+    return out.empty() ? tr("None", "Ninguno") : out;
+}
+
+int pad_map(const LauncherTheme& th, ImFont* small, ImFont* strong, Device device,
+            const padbind::Layout& layout, int capturing, bool clickable,
+            const std::function<void()>& after_row) {
     const bool sony = device == Device::PlayStation;
     const bool nintendo = device == Device::Switch;
-    const Outline& outline = sony ? kDualShock4 : nintendo ? kSwitchPro : kXbox360;
-    const ImU32 body = u32(th.control), edge = u32(th.text_muted, 0.55f),
-                part = u32(th.background), used = u32(th.accent), ink_used = u32(th.accent_text),
-                ink = u32(th.text_muted);
-    const auto circle = [&](float x, float y, float r, ImU32 fill) {
-        d->AddCircleFilled(c.at(x, y), r * s, fill);
-        d->AddCircle(c.at(x, y), r * s, edge, 0, 1.0f);
+    const auto bound = [&](Part part) {
+        for (const padbind::Binding& b : layout.input) {
+            if (b.has(part)) return true;
+        }
+        return false;
     };
-    const auto box = [&](float x0, float y0, float x1, float y1, float round, ImU32 fill) {
-        d->AddRectFilled(c.at(x0, y0), c.at(x1, y1), fill, round * s);
-        d->AddRect(c.at(x0, y0), c.at(x1, y1), edge, round * s);
+
+    // The rows: what moves and the left side's buttons on the left, the rest on the right.
+    const auto row_of = [&](int input) {
+        Row row{input, control_name(4 + input), {}};
+        if (capturing == input) {
+            row.chips.push_back(tr("press...", "pulsa..."));
+            return row;
+        }
+        for (const Part part : layout.input[input].part) {
+            if (part != Part::None) row.chips.push_back(part_name(part, device));
+        }
+        if (row.chips.empty()) row.chips.push_back(tr("None", "Ninguno"));
+        return row;
     };
-    // Small print on the pad itself, never under 11 points.
-    const auto print = [&](float x, float y, const char* word, ImU32 colour) {
-        const float size = std::max(small->FontSize * s * 0.82f, 11.0f);
-        const ImVec2 e = small->CalcTextSizeA(size, FLT_MAX, 0.0f, word);
+    const auto at_input = [](padbind::Input i) { return static_cast<int>(i); };
+    const std::vector<Row> left = {
+        row_of(at_input(padbind::Input::L)), row_of(at_input(padbind::Input::Select)),
+        Row{-1, tr("Move", "Mover"), {tr("Left stick", "Stick izq."), tr("D-pad", "Cruceta")}}};
+    const std::vector<Row> right = {
+        row_of(at_input(padbind::Input::R)), row_of(at_input(padbind::Input::Start)),
+        row_of(at_input(padbind::Input::A)), row_of(at_input(padbind::Input::B))};
+
+    const float width = ImGui::GetContentRegionAvail().x;
+    constexpr float kEdge = 14.0f, kChipPad = 7.0f, kChipGap = 5.0f, kInner = 10.0f, kRowGap = 8.0f;
+    const float column = std::clamp(width * 0.27f, 150.0f, 270.0f);
+    const float chip_h = small->FontSize + 5.0f;
+    const auto chips_width = [&](const Row& row) {
+        float w = 0.0f;
+        for (const std::string& chip : row.chips) {
+            w += width_of(small, chip.c_str()) + 2.0f * kChipPad + (w > 0.0f ? kChipGap : 0.0f);
+        }
+        return w;
+    };
+    // Names and controls side by side when every row fits, else one over the other.
+    bool stacked = false;
+    for (const std::vector<Row>* side : {&left, &right}) {
+        for (const Row& row : *side) {
+            stacked |= width_of(strong, row.action) + 12.0f + chips_width(row) > column - 2.0f * kInner;
+        }
+    }
+    const float row_h = stacked ? strong->FontSize + chip_h + 14.0f : 40.0f;
+
+    const View view = sony ? View{3.0f, 19.0f, 94.0f, 62.0f}
+                      : nintendo ? View{-1.0f, 13.0f, 102.0f, 74.0f}
+                                 : View{2.0f, 17.0f, 94.5f, 67.0f};
+    const float room = std::max(width - 2.0f * column - 2.0f * kEdge, 160.0f);
+    const float art_w = std::min(room, 500.0f);
+    const float art_h = art_w * view.h / view.w;
+    const float rows_h = right.size() * (row_h + kRowGap) - kRowGap;
+    const float height = std::max(art_h, rows_h) + 2.0f * kEdge;
+
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    const ImU32 card = u32(LngColor{th.panel.r, th.panel.g, th.panel.b, 1.0f});
+    d->AddRectFilled(at, {at.x + width, at.y + height}, card, th.radius_lg);
+    d->AddRect(at, {at.x + width, at.y + height}, u32(th.border), th.radius_lg);
+
+    const Canvas c{d, {at.x + (width - art_w) * 0.5f, at.y + (height - art_h) * 0.5f},
+                   art_w / view.w, view};
+    const auto mixed = [](const LngColor& a, const LngColor& b, float t) {
+        return LngColor{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0f};
+    };
+    const Ink ink{u32(mixed(th.panel, th.text, 0.48f)), card, u32(th.accent, 0.3f), u32(th.accent),
+                  1.7f};
+    const ImU32 text = u32(th.text);
+
+    // Circles and pills over the icon: lit ones are what the game reads.
+    const auto round = [&](float x, float y, float r, bool on) {
+        d->AddCircleFilled(c.at(x, y), r * c.s, on ? ink.lit_fill : card);
+        d->AddCircle(c.at(x, y), r * c.s, on ? ink.lit_edge : ink.line, 0,
+                     on ? ink.weight + 0.6f : ink.weight);
+    };
+    const auto glyph = [&](float x, float y, float units, const char* s, ImU32 colour) {
+        const float size = std::max(units * c.s, 11.0f);
+        const ImVec2 e = strong->CalcTextSizeA(size, FLT_MAX, 0.0f, s);
         const ImVec2 p = c.at(x, y);
-        d->AddText(small, size, {p.x - e.x * 0.5f, p.y - e.y * 0.5f}, colour, word);
+        d->AddText(strong, size, {p.x - e.x * 0.5f, p.y - e.y * 0.5f}, colour, s);
     };
-
-    // Triggers and shoulder buttons show above the body, which covers their foot.
-    // Each model's have their own shape.
-    for (int i = 0; i < 2; ++i) {
-        const float side = i ? 1.0f : -1.0f;
-        const bool lit = game_input(i ? SDL_CONTROLLER_BUTTON_RIGHTSHOULDER
-                                      : SDL_CONTROLLER_BUTTON_LEFTSHOULDER) != nullptr;
-        const char* trigger = sony       ? (i ? "R2" : "L2")
-                              : nintendo ? (i ? "ZR" : "ZL")
-                                         : (i ? "RT" : "LT");
-        const char* shoulder = sony       ? (i ? "R1" : "L1")
-                               : nintendo ? (i ? "R" : "L")
-                                          : (i ? "RB" : "LB");
-        const ImU32 on_shoulder = lit ? ink_used : ink;
-        const auto at = [&](ImVec2 p) { return c.at(kMiddle + side * p.x, p.y); };
-        // A shape given from its inner foot to its outer one.
-        const auto shape = [&](ImVec2 from, const Curve* k, int n, ImU32 fill) {
-            for (int stroke = 0; stroke < 2; ++stroke) {
-                d->PathLineTo(at(from));
-                for (int j = 0; j < n; ++j) {
-                    d->PathBezierCubicCurveTo(at({k[j].ax, k[j].ay}), at({k[j].bx, k[j].by}),
-                                              at({k[j].x, k[j].y}), 16);
-                }
-                if (stroke) d->PathStroke(edge, ImDrawFlags_Closed, 1.0f);
-                else d->PathFillConcave(fill);
-            }
-        };
-        if (sony) {
-            const float mid = kMiddle + side * 122.0f;
-            box(mid - 24, 40, mid + 24, 82, 12, part);
-            print(mid, 52, trigger, ink);
-            box(mid - 43, 66, mid + 43, 112, 15, lit ? used : part);
-            print(mid, 77, shoulder, on_shoulder);
-        } else if (nintendo) {
-            // A flat slab behind a shallow bumper that follows the corner.
-            box(kMiddle + side * 112 - 30, 28, kMiddle + side * 112 + 30, 62, 5, part);
-            print(kMiddle + side * 112, 37, trigger, ink);
-            static const Curve kBumper[3] = {{62, 50, 66, 47, 76, 47},
-                                             {100, 45, 126, 46, 142, 50},
-                                             {158, 56, 170, 70, 172, 98}};
-            shape({58, 70}, kBumper, 3, lit ? used : part);
-            print(kMiddle + side * 106, 54, shoulder, on_shoulder);
-        } else {
-            // A rounded trigger behind a band wrapped over the hump.
-            static const Curve kTrigger[2] = {{92, 32, 98, 28, 112, 29},
-                                              {130, 29, 138, 36, 140, 60}};
-            shape({88, 60}, kTrigger, 2, part);
-            print(kMiddle + side * 113, 36, trigger, ink);
-            static const Curve kBumper[2] = {{55, 56, 82, 43, 113, 43},
-                                             {146, 43, 168, 62, 173, 102}};
-            shape({44, 84}, kBumper, 2, lit ? used : part);
-            print(kMiddle + side * 112, 52, shoulder, on_shoulder);
-        }
-    }
-    trace(c, outline);
-    d->PathFillConcave(body);
-    if (nintendo) {
-        for (const float side : {-1.0f, 1.0f}) grip(c, side, u32(th.text_muted, 0.22f), edge);
-    } else if (!sony) {
-        // The 360's second colour runs along the arch under the pad.
-        const auto at = [&](float x, float y) { return c.at(kMiddle + x, y); };
-        d->PathLineTo(at(-152, 332));
-        d->PathBezierCubicCurveTo(at(-132, 303), at(-108, 282), at(-82, 273), 16);
-        d->PathBezierCubicCurveTo(at(-55, 263), at(-28, 260), at(0, 260), 16);
-        d->PathBezierCubicCurveTo(at(28, 260), at(55, 263), at(82, 273), 16);
-        d->PathBezierCubicCurveTo(at(108, 282), at(132, 303), at(152, 332), 16);
-        d->PathStroke(part, 0, 9.0f * s);
-    }
-    trace(c, outline);
-    d->PathStroke(edge, ImDrawFlags_Closed, 1.6f);
-
-    const auto stick = [&](float x, float y, bool lit) {
-        circle(x, y, 29, part);
-        circle(x, y, 19, lit ? used : body);
-        d->AddCircle(c.at(x, y), 12.0f * s, lit ? u32(th.accent_text, 0.45f) : edge, 0, 1.0f);
+    const bool left_lit = bound(Part::LeftShoulder), right_lit = bound(Part::RightShoulder);
+    // The face buttons' own colours, deeper on the light theme.
+    const bool light = th.panel.r + th.panel.g + th.panel.b > 1.5f;
+    const auto tint = [&](int r, int g, int b) {
+        const float k = light ? 0.68f : 1.0f;
+        return IM_COL32(static_cast<int>(r * k), static_cast<int>(g * k), static_cast<int>(b * k), 255);
     };
-    // The 360's sticks sit on mounds and have four dots on the cap.
-    const auto stick_360 = [&](float x, float y, bool lit) {
-        d->AddCircle(c.at(x, y), 40.0f * s, u32(th.text_muted, 0.30f), 0, 1.2f);
-        circle(x, y, 32, part);
-        circle(x, y, 23, lit ? used : body);
-        const ImU32 dot = lit ? u32(th.accent_text, 0.6f) : edge;
-        for (const ImVec2 o : {ImVec2(0, -14), ImVec2(14, 0), ImVec2(0, 14), ImVec2(-14, 0)}) {
-            d->AddCircleFilled(c.at(x + o.x, y + o.y), 2.2f * s, dot);
-        }
-    };
-    // The Switch Pro's have a wide rim around a dished centre.
-    const auto stick_pro = [&](float x, float y, float well, bool lit) {
-        circle(x, y, well, part);
-        circle(x, y, 23, lit ? used : body);
-        d->AddCircle(c.at(x, y), 15.0f * s, lit ? u32(th.accent_text, 0.55f) : edge, 0, 2.0f);
-    };
-    // A face button: lit when the game reads it.
-    const auto face = [&](float x, float y, SDL_GameControllerButton button, const char* letter,
-                          Symbol shape) {
-        const bool lit = game_input(button) != nullptr;
-        circle(x, y, 14.5f, lit ? used : part);
-        const ImU32 mark = lit ? ink_used : ink;
-        if (sony) symbol(d, c.at(x, y), 6.0f * s, shape, mark);
-        else print(x, y, letter, mark);
-    };
-    const auto cross = [&](float x, float y, float reach, float half) {
-        d->AddRectFilled(c.at(x - half, y - reach), c.at(x + half, y + reach), used, 4.0f * s);
-        d->AddRectFilled(c.at(x - reach, y - half), c.at(x + reach, y + half), used, 4.0f * s);
-    };
-
-    std::vector<Note> notes;
-    const char* move = tr("Move", "Mover");
-    const char* pad_name = tr("D-pad", "Cruceta");
-    const char* stick_name = tr("Left stick", "Stick izquierdo");
-    const auto L = [] { return game_input(SDL_CONTROLLER_BUTTON_LEFTSHOULDER); };
-    const auto R = [] { return game_input(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER); };
-    const char* select = game_input(SDL_CONTROLLER_BUTTON_BACK);
-    const char* begin = game_input(SDL_CONTROLLER_BUTTON_START);
-    const char* a_input = game_input(SDL_CONTROLLER_BUTTON_A);
-    const char* b_input = game_input(SDL_CONTROLLER_BUTTON_B);
 
     if (sony) {
-        box(396, 104, 504, 176, 10, part);   // touchpad
-        box(366, 101, 376, 122, 5, used);    // SHARE
-        box(524, 101, 534, 122, 5, used);    // OPTIONS
-        print(371, 134, "SHARE", ink);
-        print(531, 134, "OPTIONS", ink);
-        // The four separate arms of the D-pad, pointing at its centre.
-        const float x = 321, y = 153;
-        for (int i = 0; i < 4; ++i) {
-            static const float kTurn[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
-            const float cs = kTurn[i][0], sn = kTurn[i][1];
-            const auto turned = [&](float px, float py) {
-                return c.at(x + px * cs - py * sn, y + px * sn + py * cs);
-            };
-            const ImVec2 arm[5] = {turned(-9, -31), turned(9, -31), turned(9, -16),
-                                   turned(0, -6), turned(-9, -16)};
-            d->AddConvexPolyFilled(arm, 5, used);
+        shapes(c, art::kPsShapes, IM_ARRAYSIZE(art::kPsShapes), ink, left_lit, right_lit);
+        for (const float x : {32.0f, 68.0f}) {   // Share and Options
+            const bool on = bound(x < 50.0f ? Part::Back : Part::Start);
+            const ImVec2 a = c.at(x - 1.73f, 26.56f), b = c.at(x + 1.73f, 32.16f);
+            d->AddRectFilled(a, b, on ? ink.lit_fill : card, 1.73f * c.s);
+            d->AddRect(a, b, on ? ink.lit_edge : ink.line, 1.73f * c.s, 0, ink.weight);
         }
-        face(579, 125, SDL_CONTROLLER_BUTTON_Y, "", Symbol::Triangle);
-        face(607, 153, SDL_CONTROLLER_BUTTON_B, "", Symbol::Circle);
-        face(579, 181, SDL_CONTROLLER_BUTTON_A, "", Symbol::Cross);
-        face(551, 153, SDL_CONTROLLER_BUTTON_X, "", Symbol::Square);
-        stick(388, 214, true);
-        stick(512, 214, false);
-        circle(450, 214, 11, part);
-        print(450, 214, "PS", ink);
-        notes = {
-            {true, 62, "L1", L(), {270, 62}, {293, 76}},
-            {true, 106, "SHARE", select, {345, 106}, {367, 110}},
-            {true, 160, pad_name, move, {270, 160}, {295, 153}},
-            {true, 252, stick_name, move, {325, 252}, {374, 226}},
-            {false, 62, "R1", R(), {630, 62}, {607, 76}},
-            {false, 106, "OPTIONS", begin, {558, 106}, {533, 110}},
-            {false, 160, tr("Circle", "C\xC3\xADrculo"), b_input, {645, 160}, {620, 154}},
-            {false, 234, tr("Cross", "Cruz"), a_input, {632, 234}, {589, 191}}};
+        round(35.81f, 51.68f, 5.67f, bound(Part::LeftStick));
+        round(64.19f, 51.68f, 5.67f, bound(Part::RightStick));
+        round(50.0f, 52.68f, 2.85f, false);
+        struct Face {
+            float x, y;
+            Part part;
+            Symbol mark;
+            ImU32 colour;
+        };
+        const Face faces[] = {
+            {77.81f, 33.56f, Part::North, Symbol::Triangle, tint(79, 196, 160)},
+            {83.11f, 38.87f, Part::East, Symbol::Circle, tint(240, 108, 108)},
+            {77.81f, 44.17f, Part::South, Symbol::Cross, tint(111, 157, 240)},
+            {72.51f, 38.87f, Part::West, Symbol::Square, tint(224, 140, 196)}};
+        for (const Face& f : faces) {
+            round(f.x, f.y, 2.5f, bound(f.part));
+            symbol(d, c.at(f.x, f.y), 1.05f * c.s, f.mark, f.colour);
+        }
     } else if (nintendo) {
-        circle(397, 97, 11, used);   // minus
-        circle(504, 97, 11, used);   // plus
-        // The two signs drawn as bars: print this small was hard to read.
-        const float bar = std::max(2.2f * s, 1.8f);
-        d->AddLine(c.at(391, 97), c.at(403, 97), ink_used, bar);
-        d->AddLine(c.at(498, 97), c.at(510, 97), ink_used, bar);
-        d->AddLine(c.at(504, 91), c.at(504, 103), ink_used, bar);
-        box(410, 120, 426, 136, 3, part);   // Capture
-        circle(418, 128, 4, body);
-        circle(480, 127, 11, part);         // Home
-        d->AddCircle(c.at(480, 127), 7.0f * s, edge, 0, 1.2f);
-        stick_pro(330, 129, 33, true);
-        // A plain cross with an arrow on each arm.
-        cross(383, 186, 33, 11.5f);
-        triangle(d, c.at(383, 160), 4.0f * s, Arrow::Up, ink_used);
-        triangle(d, c.at(383, 212), 4.0f * s, Arrow::Down, ink_used);
-        triangle(d, c.at(357, 186), 4.0f * s, Arrow::Left, ink_used);
-        triangle(d, c.at(409, 186), 4.0f * s, Arrow::Right, ink_used);
-        // In the game SDL names Nintendo's face buttons by their letters.
-        face(564, 100, SDL_CONTROLLER_BUTTON_X, "X", Symbol::Cross);
-        face(595, 129, SDL_CONTROLLER_BUTTON_A, "A", Symbol::Cross);
-        face(564, 158, SDL_CONTROLLER_BUTTON_B, "B", Symbol::Cross);
-        face(533, 129, SDL_CONTROLLER_BUTTON_Y, "Y", Symbol::Cross);
-        stick_pro(507, 186, 39, false);
-        notes = {
-            {true, 50, "L", L(), {270, 50}, {311, 55}},
-            {true, 89, "\xE2\x80\x93", select, {366, 89}, {385, 94}},
-            {true, 158, stick_name, move, {282, 158}, {313, 140}},
-            {true, 233, pad_name, move, {325, 233}, {368, 194}},
-            {false, 50, "R", R(), {630, 50}, {589, 55}},
-            {false, 81, "+", begin, {536, 81}, {516, 94}},
-            {false, 142, "A", a_input, {645, 142}, {606, 135}},
-            {false, 208, "B", b_input, {625, 208}, {573, 168}}};
+        shapes(c, art::kSwitchShapes, IM_ARRAYSIZE(art::kSwitchShapes), ink, left_lit, right_lit);
+        // Minus and plus stand over Capture and Home, nearer the middle than the icon
+        // has them.
+        for (const float x : {42.98f, 57.03f}) {
+            const bool minus = x < 50.0f, on = bound(minus ? Part::Back : Part::Start);
+            round(x, 28.65f, 2.4f, on);
+            const ImVec2 p = c.at(x, 28.65f);
+            const float arm = 1.3f * c.s, line = std::clamp(0.4f * c.s, 1.0f, 2.0f);
+            d->AddLine({p.x - arm, p.y}, {p.x + arm, p.y}, text, line);
+            if (!minus) d->AddLine({p.x, p.y - arm}, {p.x, p.y + arm}, text, line);
+        }
+        d->AddRect(c.at(40.97f, 34.15f), c.at(44.99f, 38.13f), ink.line, 0.78f * c.s, 0, ink.weight);
+        round(57.03f, 36.13f, 2.23f, false);
+        round(22.63f, 36.13f, 5.67f, bound(Part::LeftStick));
+        round(63.05f, 49.77f, 5.67f, bound(Part::RightStick));
+        const auto face = [&](float x, float y, Part part, const char* name) {
+            round(x, y, 3.65f, bound(part));
+            glyph(x, y, 4.4f, name, text);
+        };
+        face(76.16f, 29.38f, Part::North, "X");
+        face(83.93f, 36.14f, Part::East, "A");
+        face(76.18f, 42.93f, Part::South, "B");
+        face(68.42f, 36.14f, Part::West, "Y");
     } else {
-        circle(403, 128, 10, used);   // Back
-        circle(497, 128, 10, used);   // Start
-        triangle(d, c.at(403, 128), 4.5f * s, Arrow::Left, ink_used);
-        triangle(d, c.at(497, 128), 4.5f * s, Arrow::Right, ink_used);
-        print(403, 148, "Back", ink);
-        print(497, 148, "Start", ink);
-        circle(450, 126, 25, part);   // Guide, large on the 360
-        d->AddCircle(c.at(450, 126), 18.0f * s, edge, 0, 2.0f);
-        d->AddBezierQuadratic(c.at(439, 115), c.at(450, 122), c.at(461, 137), edge, 2.0f);
-        d->AddBezierQuadratic(c.at(461, 115), c.at(450, 122), c.at(439, 137), edge, 2.0f);
-        stick_360(318, 114, true);
-        // The D-pad: a cross raised from a disc, in its well.
-        circle(381, 198, 43, part);
-        circle(381, 198, 35, u32(th.accent, 0.38f));
-        cross(381, 198, 32, 11);
-        face(579, 97, SDL_CONTROLLER_BUTTON_Y, "Y", Symbol::Cross);
-        face(610, 129, SDL_CONTROLLER_BUTTON_B, "B", Symbol::Cross);
-        face(579, 161, SDL_CONTROLLER_BUTTON_A, "A", Symbol::Cross);
-        face(548, 129, SDL_CONTROLLER_BUTTON_X, "X", Symbol::Cross);
-        stick_360(514, 197, false);
-        notes = {
-            {true, 50, "LB", L(), {270, 50}, {310, 56}},
-            {true, 74, "Back", select, {376, 74}, {400, 120}},
-            {true, 150, stick_name, move, {278, 150}, {303, 126}},
-            {true, 236, pad_name, move, {322, 236}, {357, 201}},
-            {false, 50, "RB", R(), {630, 50}, {590, 56}},
-            {false, 74, "Start", begin, {524, 74}, {500, 120}},
-            {false, 129, "B", b_input, {650, 129}, {622, 129}},
-            {false, 200, "A", a_input, {630, 200}, {587, 171}}};
+        shapes(c, art::kXboxShapes, IM_ARRAYSIZE(art::kXboxShapes), ink, left_lit, right_lit);
+        round(49.18f, 27.59f, 4.06f, false);
+        round(26.11f, 38.93f, 6.77f, bound(Part::LeftStick));
+        round(26.11f, 38.93f, 4.78f, bound(Part::LeftStick));
+        round(60.89f, 52.82f, 6.77f, bound(Part::RightStick));
+        round(60.89f, 52.82f, 4.78f, bound(Part::RightStick));
+        round(42.75f, 39.09f, 2.0f, bound(Part::Back));
+        round(55.9f, 39.09f, 2.0f, bound(Part::Start));
+        const auto face = [&](float x, float y, Part part, const char* name, ImU32 colour) {
+            round(x, y, 3.08f, bound(part));
+            glyph(x, y, 4.2f, name, colour);
+        };
+        face(72.48f, 33.09f, Part::North, "Y", tint(232, 181, 48));
+        face(78.64f, 39.09f, Part::East, "B", tint(239, 106, 106));
+        face(72.48f, 45.25f, Part::South, "A", tint(98, 200, 120));
+        face(66.15f, 39.09f, Part::West, "X", tint(95, 156, 240));
     }
 
-    // Names outside the picture; every line ends on its button.
-    constexpr float kLeftEdge = 204.0f, kRightEdge = 696.0f;
-    const ImU32 line = u32(th.accent);
-    for (const Note& n : notes) {
-        const ImVec2 from = c.at(n.on_left ? kLeftEdge : kRightEdge, n.y);
-        const ImVec2 bend = c.at(n.bend.x, n.bend.y), end = c.at(n.button.x, n.button.y);
-        // A dark casing keeps the line legible across lit parts.
-        d->AddLine(from, bend, u32(th.panel, 0.9f), 3.5f);
-        d->AddLine(bend, end, u32(th.panel, 0.9f), 3.5f);
-        d->AddLine(from, bend, line, 1.6f);
-        d->AddLine(bend, end, line, 1.6f);
-        d->AddCircleFilled(end, 4.0f, u32(th.panel));
-        d->AddCircleFilled(end, 2.8f, u32(th.text));
-        const char* game = n.game ? n.game : "";
-        const float w1 = width_of(small, n.physical), w2 = width_of(strong, game);
-        const float total = w1 + 18.0f + w2;
-        const float x = n.on_left ? from.x - 5.0f - total : from.x + 5.0f;
-        const float room = n.on_left ? from.x - 9.0f - at.x : at.x + width - from.x - 9.0f;
-        if (total > room) {   // a narrow page: the control's name goes over what it does
-            text_at(d, small,
-                    {n.on_left ? from.x - 5.0f - w1 : from.x + 5.0f,
-                     from.y - strong->FontSize * 0.5f - small->FontSize},
-                    ink, n.physical);
-            text_at(d, strong, {n.on_left ? from.x - 5.0f - w2 : from.x + 5.0f, from.y - strong->FontSize * 0.5f},
-                    u32(th.text), game);
-            continue;
+    // ---- the two columns ------------------------------------------------------------
+    int clicked = -1;
+    const auto draw_column = [&](const std::vector<Row>& rows, float x0, bool is_left) {
+        const float h = rows.size() * (row_h + kRowGap) - kRowGap;
+        float y = at.y + (height - h) * 0.5f;
+        for (const Row& row : rows) {
+            const ImVec2 a(x0, y), b(x0 + column, y + row_h);
+            bool marked = capturing >= 0 && row.input == capturing;
+            if (clickable && row.input >= 0) {
+                char id[16];
+                std::snprintf(id, sizeof(id), "ctl.pad%d", row.input);
+                ImGui::SetCursorScreenPos(a);
+                if (ImGui::InvisibleButton(id, {column, row_h}, ImGuiButtonFlags_EnableNav)) {
+                    clicked = row.input;
+                }
+                marked |= ImGui::IsItemHovered() ||
+                          (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+                if (after_row) after_row();
+            }
+            if (marked) {
+                d->AddRectFilled(a, b, u32(th.accent, 0.16f), th.radius_sm);
+                d->AddRect(a, b, u32(th.accent), th.radius_sm, 0, 1.5f);
+            }
+            const float aw = width_of(strong, row.action), cw = chips_width(row);
+            float name_x, chips_x, name_y, chips_y;
+            if (stacked) {
+                name_x = is_left ? b.x - kInner - aw : a.x + kInner;
+                chips_x = is_left ? b.x - kInner - cw : a.x + kInner;
+                name_y = y + 5.0f;
+                chips_y = name_y + strong->FontSize + 3.0f;
+            } else {
+                // The controls stand on the picture's side of the name.
+                chips_x = is_left ? b.x - kInner - cw : a.x + kInner;
+                name_x = is_left ? chips_x - 12.0f - aw : chips_x + cw + 12.0f;
+                name_y = y + (row_h - strong->FontSize) * 0.5f;
+                chips_y = y + (row_h - chip_h) * 0.5f;
+            }
+            text_at(d, strong, {name_x, name_y}, text, row.action);
+            float cx = chips_x;
+            for (const std::string& chip : row.chips) {
+                const float w = width_of(small, chip.c_str()) + 2.0f * kChipPad;
+                d->AddRectFilled({cx, chips_y}, {cx + w, chips_y + chip_h}, text, 5.0f);
+                text_at(d, small, {cx + kChipPad, chips_y + (chip_h - small->FontSize) * 0.5f}, card,
+                        chip.c_str());
+                cx += w + kChipGap;
+            }
+            y += row_h + kRowGap;
         }
-        text_at(d, small, {x, from.y - small->FontSize * 0.5f}, ink, n.physical);
-        triangle(d, {x + w1 + 9.0f, from.y}, 3.5f, Arrow::Right, ink);
-        text_at(d, strong, {x + w1 + 18.0f, from.y - strong->FontSize * 0.5f}, u32(th.text), game);
-    }
+    };
+    draw_column(left, at.x + kEdge, true);
+    draw_column(right, at.x + width - kEdge - column, false);
+
+    ImGui::SetCursorScreenPos(at);
     ImGui::Dummy({width, height});
+    return clicked;
 }
 
 }  // namespace fsr::controls

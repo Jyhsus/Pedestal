@@ -95,7 +95,7 @@ OTHER FILES NEXT TO THE PROGRAMS (created when you run them; safe to delete, exc
 FourSwordsRecomp.exe and prepared.txt, which are the prepared game: deleting either
 makes Pedestal.exe prepare it again)
  rom.cfg (where your ROM is), fsr_local_settings.ini and fsr_launcher_ui.ini (your
- choices), config.ini, keybinds.ini, launcher-window.ini, mods\, sessions\ and
+ choices), config.ini, keybinds.ini, fsr_pad_buttons.ini, launcher-window.ini, mods\, sessions\ and
  fsr_local_last.* (a log of each local session). rom.cfg contains your ROM's path and the
  logs contain paths of your PC: do not send them without looking inside.
 
@@ -208,7 +208,7 @@ OTROS ARCHIVOS JUNTO A LOS PROGRAMAS (se crean al ejecutar; se pueden borrar, sa
 FourSwordsRecomp.exe y prepared.txt, que son el juego preparado: borrar cualquiera de los
 dos hace que Pedestal.exe lo prepare de nuevo)
  rom.cfg (donde esta tu ROM), fsr_local_settings.ini y fsr_launcher_ui.ini (tus elecciones),
- config.ini, keybinds.ini, launcher-window.ini, mods\, sessions\ y fsr_local_last.* (un
+ config.ini, keybinds.ini, fsr_pad_buttons.ini, launcher-window.ini, mods\, sessions\ y fsr_local_last.* (un
  registro de cada sesion local). rom.cfg contiene la ruta de tu ROM y los registros rutas de
  tu PC: no los envies sin mirarlos.
 

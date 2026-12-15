@@ -296,6 +296,12 @@ if(GBAGAME_RECOMP_UI)
             "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
             "../patches/recomp-ui/0004-launcher-ui-zoom.patch (see patches/README.md)")
     endif()
+    file(READ "${RECOMP_UI_ROOT}/src/common/keybinds.c" _recomp_ui_keybinds_c)
+    if(NOT _recomp_ui_keybinds_c MATCHES "the Game Boy Advance's way")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0005-keybinds-gba-defaults.patch (see patches/README.md)")
+    endif()
     # The file screen (section 8.1) and the launcher's Sala pages (section 12)
     # use the launcher's SDL2 + ImGui build.
     add_library(game_launcher_ui STATIC src/game_launcher_boot.cpp src/fs_slots_ui.cpp
@@ -324,7 +330,7 @@ if(GBAGAME_RECOMP_UI)
     endif()
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
-    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
+    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp
         src/fs_pause.cpp
         src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
@@ -432,13 +438,18 @@ if(BUILD_TESTING)
     add_test(NAME fs_link_portraits COMMAND fs_link_portraits_test)
     # Controller assignment, with SDL virtual controllers: ctest --test-dir build -R fs_pads
     if(GBAGAME_RECOMP_UI)
-        add_executable(fs_pads_test tests/fs_pads_test.cpp src/fs_pads.cpp src/fs_prefs.cpp)
+        add_executable(fs_pads_test tests/fs_pads_test.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp)
         target_include_directories(fs_pads_test PRIVATE src)
         target_link_libraries(fs_pads_test PRIVATE SDL2::SDL2)
         add_test(NAME fs_pads COMMAND fs_pads_test)
+        # The controller layouts: ctest --test-dir build -R fs_pad_bind
+        add_executable(fs_pad_bind_test tests/fs_pad_bind_test.cpp src/fs_pad_bind.cpp)
+        target_include_directories(fs_pad_bind_test PRIVATE src)
+        target_link_libraries(fs_pad_bind_test PRIVATE SDL2::SDL2)
+        add_test(NAME fs_pad_bind COMMAND fs_pad_bind_test)
         # The Local page's device indicators: ctest --test-dir build -R fs_activity
         add_executable(fs_activity_test tests/fs_activity_test.cpp src/fs_activity.cpp
-            src/fs_pads.cpp src/fs_prefs.cpp)
+            src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp)
         target_include_directories(fs_activity_test PRIVATE src)
         target_link_libraries(fs_activity_test PRIVATE SDL2::SDL2)
         add_test(NAME fs_activity COMMAND fs_activity_test)

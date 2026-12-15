@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <initializer_list>
 #include <string>
 #include <system_error>
 
@@ -195,6 +196,9 @@ struct Launcher::Impl {
     bool open_local_pending = false;
     int open_local_frames = 0;
     int bind_in_view = -1;      // the keyboard assignment last scrolled into view
+    int pad_capture = -1;       // the input waiting for a controller button, or -1
+    bool pad_armed = false;     // what started it was let go: the next press is the answer
+    bool controls_seen = false; // the Controls page was drawn this frame
     std::string notice;         // shown on the page it was raised for
     float column_x = 0.0f;
     float column_w = 0.0f;
@@ -253,6 +257,10 @@ struct Launcher::Impl {
 
     void text(ImFont* font, const LngColor& c, const char* s);
     void note(const LauncherTheme& th, ImFont* font, const LngColor& c, const char* s);
+    // A card of notes at `at`, `width` wide: the first line in `first`, the rest
+    // muted. Returns its height; with no `draw` it only measures.
+    float info_card(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, float width,
+                    std::initializer_list<const char*> lines, const LngColor& first);
     void heading(const LauncherTheme& th, const char* s, bool ribbon = false);
     bool menu_row(const LauncherTheme& th, const char* name, const char* label, const char* note,
                   bool enabled, float width);
@@ -320,6 +328,8 @@ struct Launcher::Impl {
                     const char* const* panels);
     void controls_page(LauncherModel* m, const LauncherTheme& th);
     void keyboard_assignments(LauncherModel* m, const LauncherTheme& th, float width);
+    void pad_assignments(const LauncherTheme& th, controls::Device device);
+    void poll_pad_capture(padbind::Family family);
     void hotkeys(LauncherModel* m, const LauncherTheme& th, float width);
     bool pill(const LauncherTheme& th, const char* name, const char* label, bool active,
               float width, float height = 40.0f);
@@ -744,6 +754,33 @@ void Launcher::Impl::note(const LauncherTheme& th, ImFont* font, const LngColor&
     text(font, c, s);
 }
 
+float Launcher::Impl::info_card(ImDrawList* draw, const LauncherTheme& th, ImVec2 at, float width,
+                                std::initializer_list<const char*> lines, const LngColor& first) {
+    ImFont* face = ImGui::GetFont();
+    constexpr float kSide = 18.0f, kEnd = 14.0f, kGap = 6.0f;
+    const float room = std::max(width - 2.0f * kSide, 1.0f);
+    float total = 2.0f * kEnd - kGap;
+    for (const char* line : lines) {
+        total += face->CalcTextSizeA(face->FontSize, FLT_MAX, room, line).y + kGap;
+    }
+    if (!draw) return total;
+    LngColor backing = th.panel;
+    backing.a = 0.94f;
+    draw->AddRectFilled(at, ImVec2(at.x + width, at.y + total), u32(backing), th.radius_sm);
+    if (prefs.theme == ui::Theme::Light) {
+        draw->AddRect(at, ImVec2(at.x + width, at.y + total), u32(th.border), th.radius_sm);
+    }
+    float y = at.y + kEnd;
+    bool muted = false;
+    for (const char* line : lines) {
+        draw->AddText(face, face->FontSize, ImVec2(at.x + kSide, y), u32(muted ? th.text_muted : first),
+                      line, nullptr, room);
+        y += face->CalcTextSizeA(face->FontSize, FLT_MAX, room, line).y + kGap;
+        muted = true;
+    }
+    return total;
+}
+
 void Launcher::Impl::heading(const LauncherTheme& th, const char* s, bool ribbon) {
     if (ribbon) {
         ImFont* face = title_font ? title_font : ImGui::GetFont();
@@ -964,9 +1001,12 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     // Not when the press closed a list or a dialog, left a panel, ended an edit
     // or was the button being bound: that capture ends before the frame, and a
     // pad's B then reads as a new press.
-    const bool capturing = m->capturing || m->hk_capturing || m->camera_capturing;
+    // A controller button being bound on Controls: given up when the page is not drawn.
+    if (pad_capture >= 0 && !controls_seen) pad_capture = -1;
+    controls_seen = false;
+    const bool capturing = m->capturing || m->hk_capturing || m->camera_capturing || pad_capture >= 0;
     const bool on_local = m->view == LNG_VIEW_DASHBOARD && section == Section::Local;
-    if (!on_local) release_nav();
+    if (!on_local && pad_capture < 0) release_nav();
     if (!on_local && back && popups_open == 0 && !in_panel && !editing && !io.WantTextInput &&
                !capturing && !was_capturing) {
         // From the first page there is nowhere to go back to: ask to close the
@@ -1910,13 +1950,17 @@ void Launcher::Impl::write_file(const manage::Request& request) {
 void Launcher::Impl::release_nav() {
     if (!local_nav) return;
     // The press that left the page has to be let go first: Dear ImGui would
-    // read it as a new one, and a B would go on to ask about quitting.
+    // read it as a new one, and a B would go on to ask about quitting. Any button
+    // or trigger: a shoulder just given to L or R would change the category.
     for (const LocalPad& pad : local_pads()) {
         SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance);
-        for (SDL_GameControllerButton button :
-             {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X,
-              SDL_CONTROLLER_BUTTON_START}) {
-            if (c && SDL_GameControllerGetButton(c, button)) return;
+        if (!c) continue;
+        for (int button = 0; button < SDL_CONTROLLER_BUTTON_MAX; ++button) {
+            if (SDL_GameControllerGetButton(c, static_cast<SDL_GameControllerButton>(button))) return;
+        }
+        for (const SDL_GameControllerAxis axis :
+             {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT}) {
+            if (SDL_GameControllerGetAxis(c, axis) > 8000) return;
         }
     }
     local_nav = false;
@@ -2466,10 +2510,18 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
 
     ImGuiWindow* page = ImGui::GetCurrentWindow();
     const float view_top = page->InnerClipRect.Min.y;
-    constexpr float kCaption = 28.0f, kRow = 46.0f, kGap = 6.0f;
+    constexpr float kRow = 46.0f, kGap = 6.0f, kAbove = 8.0f;
     const float map_h =
         controls::keyboard_height(width, std::max(page->InnerClipRect.GetHeight() * 0.4f, 170.0f));
-    const float pinned_h = map_h + kCaption;
+    const char* const change = tr("Choose a row to change its key.",
+                                  "Elige una fila para cambiar su tecla.");
+    const char* const whose = tr("The keys are for the player with the keyboard.",
+                                 "Las teclas las usa quien tenga el teclado.");
+    // Measured with the longest first line, so that the rows do not move.
+    const char* const pressing = tr("Press a key. Esc cancels, Backspace leaves it without one.",
+                                    "Pulsa una tecla. Esc cancela, Retroceso la deja sin tecla.");
+    const float card_h = info_card(nullptr, th, ImVec2(), width, {pressing, whose}, th.text);
+    const float pinned_h = map_h + kAbove + card_h;
     const ImVec2 flow = ImGui::GetCursorScreenPos();
     // They stay while the list reaches the bottom of the page and leave with it,
     // so that what follows has the whole page.
@@ -2549,27 +2601,84 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
         th, small, binds, in_focus, listening ? m->capture_btn : -1, ImVec2(flow.x, pin_y), width,
         map_h);
     const char* caption =
-        listening ? tr("Press a key. Esc cancels, Backspace leaves it without one.",
-                       "Pulsa una tecla. Esc cancela, Retroceso la deja sin tecla.")
+        listening ? pressing
         : in_focus >= 0 && !on_picture
             ? tr("That assignment has no key on this picture.",
                  "Esa asignación no tiene una tecla en este dibujo.")
-            : tr("Choose an assignment to change its key. The keyboard player uses them.",
-                 "Elige una asignación para cambiar su tecla. Las usa quien tenga el teclado.");
-    {
-        // The caption stands on the picture behind the page, like the other notes.
-        LngColor backing = th.background;
-        backing.a = 0.9f;
-        const float wide = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, caption).x;
-        const float top = pin_y + map_h + 6.0f;
-        draw->AddRectFilled(ImVec2(flow.x - 2.0f, top - 3.0f),
-                            ImVec2(flow.x + std::min(wide + 12.0f, width), top + small->FontSize + 3.0f),
-                            u32(backing), th.radius_sm);
-    }
-    draw->AddText(small, small->FontSize, ImVec2(flow.x + 2.0f, pin_y + map_h + 6.0f),
-                  u32(listening ? th.warn : th.text_muted), caption);
+            : change;
+    info_card(draw, th, ImVec2(flow.x, pin_y + map_h + kAbove), width, {caption, whose},
+              listening ? th.warn : th.text);
     ImGui::SetCursorScreenPos(after);
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
+}
+
+// The picture of the pad with its rows, which wait for the button to press, and
+// one to go back to the defaults.
+void Launcher::Impl::pad_assignments(const LauncherTheme& th, controls::Device device) {
+    const padbind::Family family = controls::pad_family(device);
+    ImFont* small = small_font ? small_font : ImGui::GetFont();
+    ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
+    const int chosen = controls::pad_map(th, small, strong, device, padbind::layout(family),
+                                         pad_capture, true, [this] {
+                                             // its accent outline is the mark
+                                             if (ImGui::IsItemFocused()) moves.own_mark();
+                                         });
+    if (chosen >= 0) {
+        pad_capture = chosen;
+        pad_armed = false;
+    }
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    int unused = 0;
+    if (choice(th, "ctl.padreset", tr("Restore this controller's buttons", "Restablecer los botones de este mando"),
+               nullptr, nullptr, 0, unused)) {
+        pad_capture = -1;
+        padbind::reset(family);
+        std::string error;
+        if (!padbind::save(&error)) std::fprintf(stderr, "[fsr] pad buttons not saved: %s\n", error.c_str());
+    }
+}
+
+// Waits for a press on any controller the launcher has: the answer of the row
+// that asked. Dear ImGui's own controller navigation is off meanwhile, so the
+// press is not also a click on the row.
+void Launcher::Impl::poll_pad_capture(padbind::Family family) {
+    if (pad_capture < 0) return;
+    if (!local_nav) {
+        ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, nullptr, 0);
+        local_nav = true;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        pad_capture = -1;
+        return;
+    }
+    if (!panel) return;
+    bool held = false;
+    padbind::Part got = padbind::Part::None;
+    for (const LocalPad& pad : local_pads()) {
+        for (int button = 0; button < SDL_CONTROLLER_BUTTON_MAX; ++button) {
+            if (!panel->pad_held(pad, button)) continue;
+            held = true;
+            const padbind::Part part = padbind::part_of_button(static_cast<SDL_GameControllerButton>(button));
+            if (got == padbind::Part::None) got = part;
+        }
+        if (SDL_GameController* c = SDL_GameControllerFromInstanceID(pad.instance)) {
+            for (const SDL_GameControllerAxis axis :
+                 {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT}) {
+                if (SDL_GameControllerGetAxis(c, axis) < 20000) continue;
+                held = true;
+                if (got == padbind::Part::None) got = padbind::part_of_axis(axis);
+            }
+        }
+    }
+    if (!pad_armed) {
+        pad_armed = !held;   // what began it is let go first
+        return;
+    }
+    if (got == padbind::Part::None) return;
+    padbind::assign(family, static_cast<padbind::Input>(pad_capture), got);
+    std::string error;
+    if (!padbind::save(&error)) std::fprintf(stderr, "[fsr] pad buttons not saved: %s\n", error.c_str());
+    pad_capture = -1;
 }
 
 void Launcher::Impl::controls_page(LauncherModel* m, const LauncherTheme& th) {
@@ -2582,27 +2691,40 @@ void Launcher::Impl::controls_page(LauncherModel* m, const LauncherTheme& th) {
     if (choice(th, "ctl.keyboard", tr("Show", "Mostrar"),
                nullptr, devices, 4, device)) {
         launcher_model_cancel_capture(m);
+        pad_capture = -1;
         map_device = static_cast<controls::Device>(device);
     }
     ImFont* small = small_font ? small_font : ImGui::GetFont();
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
+    controls_seen = true;
+    if (map_device != controls::Device::Keyboard) {
+        launcher_model_cancel_capture(m);
+    } else {
+        pad_capture = -1;
+    }
     if (map_device == controls::Device::Keyboard) {
         keyboard_assignments(m, th, width);
     } else {
-        controls::pad_map(th, small, strong, map_device);
-        ImGui::PushTextWrapPos(0.0f);
-        note(th, nullptr, th.text_muted,
-             tr("Controller buttons are fixed in this version; only the keyboard can be changed.",
-                "En esta versión los botones del mando son fijos; solo se puede cambiar el "
-                "teclado."));
-        if (map_device == controls::Device::Switch) {
-            note(th, nullptr, th.text_muted,
-                 tr("In the game A and B follow their letters. These menus confirm with B, the "
-                    "bottom button.",
-                    "En el juego A y B siguen sus letras. En estos menús se confirma con B, el "
-                    "botón de abajo."));
-        }
-        ImGui::PopTextWrapPos();
+        const padbind::Family family = controls::pad_family(map_device);
+        poll_pad_capture(family);
+        pad_assignments(th, map_device);
+        // What to do, then what to know, on one card as wide as the rows above.
+        const float high = info_card(
+            ImGui::GetWindowDrawList(), th, ImGui::GetCursorScreenPos(), width, {
+            pad_capture >= 0
+                ? tr("Press the button on the controller. Esc cancels.",
+                     "Pulsa el bot\xC3\xB3n en el mando. Esc cancela.")
+                : tr("Choose a row and press the button you want. The stick and the D-pad always move.",
+                     "Elige una fila y pulsa el bot\xC3\xB3n que quieras usar. El stick y la cruceta "
+                     "siempre mueven."),
+            tr("A is the right-hand button and B the lower one, as on the Game Boy Advance. "
+               "These menus confirm with the lower one.",
+               "A es el bot\xC3\xB3n de la derecha y B el de abajo, como en la Game Boy Advance. "
+               "En estos men\xC3\xBAs se confirma con el de abajo."),
+            tr("Each kind of controller keeps its own buttons.",
+               "Cada tipo de mando guarda sus propios botones.")},
+            pad_capture >= 0 ? th.warn : th.text);
+        ImGui::Dummy(ImVec2(width, high));
     }
     ImGui::PopStyleVar();
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
@@ -2697,7 +2819,7 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     on_categories = on_one;
     // Q and E or the shoulder buttons: the category beside this one, on its page.
     bool by_key = false;
-    if (popups_open == 0 && !m->capturing && !m->hk_capturing) {
+    if (popups_open == 0 && !m->capturing && !m->hk_capturing && pad_capture < 0) {
         const auto hit = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
         if (hit(ImGuiKey_Q) || hit(ImGuiKey_GamepadL1)) chosen = (current + 4) % 5, by_key = true;
         if (hit(ImGuiKey_E) || hit(ImGuiKey_GamepadR1)) chosen = (current + 1) % 5, by_key = true;

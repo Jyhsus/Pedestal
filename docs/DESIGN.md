@@ -1479,7 +1479,8 @@ hitch with four players is expected to need the GBAs emulated in parallel
 * The Local page's choices are kept between runs (above), controllers by
   position only; with real controllers it has been tried with one at most.
 * Controller buttons are fixed (SDL's standard layout); only the keyboard
-  follows `keybinds.ini`.
+  follows `keybinds.ini`. (Superseded 15 Dec 2026: see *Controls: the GBA's
+  layouts* in §12.)
 
 **Priority of a local session (14 Dec 2026).** While a local session lasts the
 process runs above normal (`fsr::SessionPriority`; only raised from normal, so
@@ -2194,11 +2195,11 @@ device, hints that follow the device in use, and tab buttons. The pictures and
 the keyboard list described here were replaced the same day: see the visual
 revision below.
 
-**What can be bound.** Only the keyboard: `keybinds.ini` `[player1]`, read by
-single player and by the local player who has the keyboard. Controller buttons
-are fixed in the game (`src/fs_pad_map.h`, the table `src/fs_pads.cpp` reads);
-local play also moves with the left stick. The page says so and offers no
-controller rebinding.
+**What can be bound.** The keyboard: `keybinds.ini` `[player1]`, read by single
+player and by the local player who has the keyboard. Controller buttons, since
+15 Dec 2026, for each family of pad (Xbox, PlayStation, Nintendo) in
+`fsr_pad_buttons.ini` (`src/fs_pad_bind.*`, which `src/fs_pads.cpp` reads); the
+D-pad and the left stick always move. Before that date the buttons were fixed.
 
 **The page** (`src/fs_controls.*`, `src/fs_sala.cpp`). A choice of Keyboard,
 Xbox, Switch Pro or PlayStation, kept while the launcher is open and changed only
@@ -2209,7 +2210,8 @@ by the player, whatever device navigates. Drawn, no image assets.
   Below, one button per input captures a new key with the stock capture (Esc
   cancels, Backspace unbinds). **More keyboard options** opens the stock page
   (assign all in turn, restore defaults).
-* Controllers: the pad with each used button, its printed name and the GBA input.
+* Controllers: the pad with each used button, its printed name and the GBA input
+  (redrawn on 15 Dec 2026, see below).
   In the game SDL names Nintendo's face buttons by their letters (the launcher's
   by-position hint is cleared when it closes: checked with a probe), so on a
   Switch Pro A is the right button; the launcher's menus confirm with B, the
@@ -2247,6 +2249,85 @@ Switch Pro hardware, including which button the game receives on each; a pad of
 an unknown model; keyboard layouts other than the development machine's; holding
 a tab button across the end of a capture; a rebound key used in a game. No
 independent review.
+
+### Controls: the GBA's layouts and truer pictures (15 Dec 2026)
+
+Asked by the maintainer: defaults that suit each device, and pictures closer to
+the real pads and smaller. Built and checked by script; **not tried by the
+maintainer yet, and never with a physical controller**.
+
+**The layouts.** The game's A is the right-hand face button and B the lower one
+(on the GBA A is to the right of B), whatever the maker's lettering:
+
+| | A | B | L | R | Start | Select | Move |
+|---|---|---|---|---|---|---|---|
+| Keyboard | Z | X | A | S | Enter | Backspace | arrows |
+| Xbox | B | A | LB or LT | RB or RT | Menu | View | left stick or D-pad |
+| PlayStation | Circle | Cross | L1 or L2 | R1 or R2 | OPTIONS | SHARE | left stick or D-pad |
+| Nintendo | A | B | L or ZL | R or ZR | + | – | left stick or D-pad |
+
+* Controllers (`src/fs_pad_bind.*`, `pad_buttons` in `src/fs_pads.cpp`): before,
+  A and B were SDL's own A and B, so on an Xbox or PlayStation pad the game's A
+  was the lower button. Now each family of pad has a layout of parts named by
+  position (south, east, lshoulder, ltrigger...), up to two for an input, and
+  `part_down()` turns a part into SDL's button by lettering: SDL names a
+  Nintendo pad's face buttons by their letters in the game (see above), the
+  others by position. The triggers press past 12000 of 32767. **Rebinding (same
+  day, maintainer's request):** the rows for A, B, L, R,
+  Start and Select beside the picture; a click waits for a press on any controller the launcher
+  has (Dear ImGui's pad navigation is off meanwhile, as on the Local page; Esc
+  cancels; what started it must be let go first) and `assign()` gives the part
+  to that input, swapping with the one that had it. Pressing what the input already has
+  changes nothing; another button replaces both of its, so L or R lose the
+  trigger until the defaults are restored. After a capture the menus take the
+  controller back only once every button and trigger is let go (**not tried with a
+  controller**). The Guide button cannot be
+  chosen and the D-pad and stick cannot be bound. The layout is saved to
+  `fsr_pad_buttons.ini` at once; *Restore this controller's buttons* goes back
+  to the defaults above. `tests/fs_pads_test.cpp` covers a changed layout, the
+  swap, the triggers and the lettering; `tests/fs_pad_bind_test.cpp` the layouts
+  and the file. **The capture itself has only been seen by script (the row
+  waiting, Esc leaving it): never with a physical controller.**
+* The engine's own pad path (`gbarecomp/src/runtime/host_window.cpp`, which a game
+  without `PadSeats` uses, such as the standalone file screen and the future
+  single player and netplay) keeps the old table: **not changed, so those paths
+  differ from the layouts above** until that is decided.
+* Keyboard: the defaults live in recomp-ui's `keybinds.c`, so they are patch
+  `patches/recomp-ui/0005-keybinds-gba-defaults.patch` (CMake checks it). `x` and
+  `y`, which the GBA has no button for, are now unbound (they were S and A, which
+  are now R and L). **An existing `keybinds.ini` keeps its keys**: the new ones
+  reach a new install and *Restore defaults*. Unverified: the stock capture takes
+  Backspace as "leave it without a key", so Backspace cannot be picked again by
+  capture once it has been changed.
+* `src/fs_pause.cpp` starts from the same keys until it reads the file.
+
+**The pictures** (`src/fs_controls.cpp`, `src/fs_pad_art.h`). Five versions drawn
+by hand in code were turned down (odd; then "not professional"; the traced and
+smoothed outlines still not approvable). The maintainer then supplied three vector
+icons from the Noun Project (*Pro controller* by Eliran Bensadoun, *Xbox
+controller* by David Swanson, *DualShock 4* by Simone Sciacovelli), was shown a
+sample of them as they are in the manner of Steam's controller page, and **approved
+that sample**, asking only for the Switch's + and – to stand nearer the middle.
+`src/fs_pad_art.h` holds the icons' contours as coordinates (generated by a script
+kept out of the repository, as are the SVGs): line art is filled, solid shapes are
+stroked, and round buttons, the face letters and symbols and the lit state are
+drawn over them. A control the game reads is tinted with the accent; on the Xbox
+icon the bumpers light up too. The Switch icon has no separate L and R to light,
+and none has triggers. The names stand in two columns beside the picture (no
+leader lines), each row with its controls as keycaps; in the launcher a row is
+also the way to change that input, so the separate list below the picture is gone.
+The pause menu shows the same without rebinding, stacking name over keycaps when
+the panel is narrow. **Licence: not settled.** Noun Project icons are free under
+CC BY 3.0 (attribution required, which this paragraph and the credits in the
+launcher's About, still to add, would give) or paid for royalty-free; which one
+the maintainer holds is not known. Settle it before a public release.
+
+**Checked.** Scripted captures: launcher dark Spanish 1600x900 (all three pads, a
+row waiting for a button) and light English 800x600 (Xbox, PlayStation); pause
+menu dark Spanish 1280x800 (Xbox) and 800x600 (Switch); `ctest -R "^fs_"` (25).
+**Not checked:** the maintainer's verdict in the game, a real pad (trigger travel,
+Nintendo lettering, the dead zone, the capture itself), moving through the rows
+with keyboard or pad, the light theme's Switch picture and 1100x700.
 
 ### Controls, visual revision (28 Nov 2026)
 
@@ -2426,9 +2507,9 @@ Maintainer's request: see at a glance which device is sending input.
   input. An assigned controller that is not connected shows the quiet icon.
 * "Input" is **what the game reads** (`src/fs_activity.*`): the keys
   `keybinds.ini` [player1] gives the ten GBA inputs, and, on a controller, the
-  buttons of `fs_pad_map.h` and the left stick past local play's dead zone
-  (`pad_buttons`, now shared with the session). Other keys, X, Y, the triggers and
-  the right stick light nothing; stick noise inside the dead zone lights nothing.
+  buttons of the pad's layout (`fs_pad_bind.h`) and the left stick past local play's dead zone
+  (`pad_buttons`, now shared with the session; since 15 Dec 2026 the triggers
+  count as L and R). Other keys, X, Y and the right stick light nothing; stick noise inside the dead zone lights nothing.
 * Lit while held, and at least 200 ms from the start of a press; an SDL event watch
   catches a press that begins and ends between two frames.
 * The icons only look. Keys and buttons that also navigate (arrows, Enter, the

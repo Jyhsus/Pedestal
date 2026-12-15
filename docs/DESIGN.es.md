@@ -1593,7 +1593,8 @@ emular las GBA en paralelo (un cambio del motor, sin empezar).
   mandos solo por posición; con mandos reales se ha probado con uno como
   máximo.
 * Los botones del mando son fijos (la disposición estándar de SDL); solo el
-  teclado sigue a `keybinds.ini`.
+  teclado sigue a `keybinds.ini`. (Superado el 15 dic 2026: véase *Controles: las
+  disposiciones de GBA* en §12.)
 
 **Prioridad de una sesión local (14 dic 2026).** Mientras dura una sesión local
 el proceso corre por encima de lo normal (`fsr::SessionPriority`; solo se sube
@@ -2358,11 +2359,12 @@ dispositivo elegido, ayudas según el dispositivo en uso y botones de pestaña. 
 dibujos y la lista del teclado descritos aquí se sustituyeron ese mismo día:
 véase la revisión visual más abajo.
 
-**Qué se puede asignar.** Solo el teclado: `keybinds.ini` `[player1]`, que leen
-un jugador y el jugador local que tenga el teclado. Los botones del mando son
-fijos en el juego (`src/fs_pad_map.h`, la tabla que lee `src/fs_pads.cpp`); el
-juego local mueve además con el stick izquierdo. La página lo dice y no ofrece
-reasignar mandos.
+**Qué se puede asignar.** El teclado: `keybinds.ini` `[player1]`, que leen un
+jugador y el jugador local que tenga el teclado. Los botones del mando, desde el
+15 dic 2026, para cada familia de mando (Xbox, PlayStation, Nintendo) en
+`fsr_pad_buttons.ini` (`src/fs_pad_bind.*`, que lee `src/fs_pads.cpp`); la
+cruceta y el stick izquierdo siempre mueven. Antes de esa fecha los botones eran
+fijos.
 
 **La página** (`src/fs_controls.*`, `src/fs_sala.cpp`). Elección entre Teclado,
 Xbox, Switch Pro y PlayStation, que se conserva mientras el launcher esté abierto
@@ -2373,7 +2375,8 @@ y solo cambia el jugador, navegue con lo que navegue. Dibujado, sin imágenes.
   listan. Debajo, un botón por acción captura una tecla nueva con la captura
   original (Esc cancela, Retroceso la quita). **Más opciones del teclado** abre la
   página original (asignar todas seguidas, restablecer).
-* Mandos: el mando con cada botón usado, su nombre impreso y la acción de GBA. En
+* Mandos: el mando con cada botón usado, su nombre impreso y la acción de GBA
+  (redibujado el 15 dic 2026, véase abajo). En
   el juego SDL nombra los botones frontales de Nintendo por su letra (el ajuste
   «por posición» del launcher se borra al cerrarse: comprobado con una sonda), así
   que en un Switch Pro A es el botón derecho; los menús del launcher confirman con
@@ -2411,6 +2414,91 @@ PlayStation y Switch Pro, incluido qué botón recibe el juego en cada uno; un
 mando de modelo desconocido; distribuciones de teclado distintas de la del equipo
 de desarrollo; mantener un botón de pestaña al terminar una captura; una tecla
 reasignada usada en una partida. Sin revisión independiente.
+
+### Controles: las disposiciones de GBA y dibujos más fieles (15 dic 2026)
+
+Pedido del responsable: valores por defecto que convengan a cada dispositivo y
+dibujos más cercanos a los mandos reales y más pequeños. Hecho y comprobado con
+guion; **el responsable aún no lo ha probado y nunca se probó con un mando
+físico**.
+
+**Las disposiciones.** La A del juego es el botón frontal de la derecha y la B el
+de abajo (en la GBA la A está a la derecha de la B), sea cual sea la letra del
+fabricante:
+
+| | A | B | L | R | Start | Select | Mover |
+|---|---|---|---|---|---|---|---|
+| Teclado | Z | X | A | S | Intro | Retroceso | flechas |
+| Xbox | B | A | LB o LT | RB o RT | Menú | Vista | stick izquierdo o cruceta |
+| PlayStation | Círculo | Cruz | L1 o L2 | R1 o R2 | OPTIONS | SHARE | stick izquierdo o cruceta |
+| Nintendo | A | B | L o ZL | R o ZR | + | – | stick izquierdo o cruceta |
+
+* Mandos (`src/fs_pad_bind.*`, `pad_buttons` en `src/fs_pads.cpp`): antes la A y
+  la B eran la A y la B de SDL, así que en un mando Xbox o PlayStation la A del
+  juego era el botón de abajo. Ahora cada familia de mando tiene una disposición
+  de partes con nombre de posición (south, east, lshoulder, ltrigger...), hasta
+  dos por entrada, y `part_down()` convierte una parte en el botón de SDL según la
+  letra: en el juego SDL nombra los botones frontales de Nintendo por su letra
+  (véase arriba) y los demás por posición. Los gatillos pulsan pasados 12000 de
+  32767. **Reasignar (el mismo día, a petición del responsable):** las filas de A,
+  B, L, R, Start y Select junto al dibujo; un clic espera una pulsación en
+  cualquier mando que tenga el launcher (la navegación con mando de Dear ImGui
+  queda apagada mientras, como en la página Local; Esc cancela; antes hay que
+  soltar lo que lo inició) y `assign()` da la parte a esa entrada, cambiándola
+  con la que la tenía. Pulsar lo que la entrada ya
+  tiene no cambia nada; otro botón sustituye a los dos suyos, así que L o R
+  pierden el gatillo hasta restablecer. Tras una captura los menús recuperan el
+  mando solo cuando se han soltado todos los botones y gatillos (**sin probar con
+  un mando**). No se puede elegir el botón Guide ni asignar la cruceta y
+  el stick. La disposición se guarda al instante en `fsr_pad_buttons.ini`;
+  *Restablecer los botones de este mando* vuelve a lo de arriba.
+  `tests/fs_pads_test.cpp` cubre una disposición cambiada, el intercambio, los
+  gatillos y la letra; `tests/fs_pad_bind_test.cpp` las disposiciones y el
+  archivo. **La captura solo se ha visto por guion (la fila esperando, Esc
+  saliendo): nunca con un mando físico.**
+* El camino propio del motor (`gbarecomp/src/runtime/host_window.cpp`, que usa un
+  juego sin `PadSeats`, como la pantalla de archivos suelta y el futuro un
+  jugador y juego en red) conserva la tabla antigua: **no se cambió, así que esos
+  caminos difieren de las disposiciones de arriba** hasta que se decida.
+* Teclado: los valores por defecto viven en el `keybinds.c` de recomp-ui, así que
+  son el parche `patches/recomp-ui/0005-keybinds-gba-defaults.patch` (CMake lo
+  comprueba). `x` e `y`, para las que la GBA no tiene botón, quedan sin tecla
+  (eran S y A, que ahora son R y L). **Un `keybinds.ini` existente conserva sus
+  teclas**: las nuevas llegan a una instalación nueva y a *Restablecer valores*.
+  Sin comprobar: la captura original toma Retroceso como «dejarla sin tecla», así
+  que, una vez cambiada, Retroceso no se puede volver a elegir por captura.
+* `src/fs_pause.cpp` parte de las mismas teclas hasta que lee el archivo.
+
+**Los dibujos** (`src/fs_controls.cpp`, `src/fs_pad_art.h`). Cinco versiones
+dibujadas a mano en código fueron rechazadas (raras; luego «nada profesional»; las
+siluetas calcadas y suavizadas seguían sin poder aprobarse). El responsable aportó
+entonces tres iconos vectoriales de Noun Project (*Pro controller* de Eliran
+Bensadoun, *Xbox controller* de David Swanson, *DualShock 4* de Simone
+Sciacovelli), vio una muestra con ellos tal cual, al estilo de la página de mando
+de Steam, y **aprobó esa muestra**, pidiendo solo que el + y el – del Switch
+quedaran más al centro. `src/fs_pad_art.h` guarda los contornos de los iconos como
+coordenadas (generadas por un guion que no está en el repositorio, como tampoco
+los SVG): lo que es dibujo de línea se rellena, las formas macizas se trazan, y
+encima se dibujan los botones redondos, las letras y símbolos frontales y el
+estado encendido. Un control que lee el juego se tiñe con el acento; en el icono
+de Xbox también se encienden los bumpers. El de Switch no tiene L y R separados
+que encender y ninguno tiene gatillos. Los nombres van en dos columnas junto al
+dibujo (sin líneas de llamada), cada fila con sus controles como teclas; en el
+launcher la fila es además la forma de cambiar esa entrada, así que desaparece la
+lista aparte bajo el dibujo. El menú de pausa muestra lo mismo sin reasignar, con
+el nombre sobre las teclas cuando el panel es estrecho. **Licencia: sin
+resolver.** Los iconos de Noun Project son gratis bajo CC BY 3.0 (exige
+atribución, que daría este párrafo y los créditos del Acerca de del launcher, aún
+por añadir) o de pago libres de regalías; no se sabe cuál tiene el responsable.
+Resolverlo antes de una publicación.
+
+**Comprobado.** Capturas por guion: launcher oscuro en español a 1600x900 (los
+tres mandos y una fila esperando un botón) y claro en inglés a 800x600 (Xbox,
+PlayStation); menú de pausa oscuro en español a 1280x800 (Xbox) y 800x600
+(Switch); `ctest -R "^fs_"` (25). **Sin comprobar:** el veredicto del responsable
+en el juego, un mando real (recorrido del gatillo, letras de Nintendo, zona
+muerta, la captura misma), recorrer las filas con teclado o mando, el dibujo del
+Switch en tema claro y 1100x700.
 
 ### Controles, revisión visual (28 nov 2026)
 
@@ -2602,9 +2690,9 @@ Petición del responsable: ver de un vistazo qué dispositivo está enviando ent
   verde. Un mando asignado y no conectado muestra el icono neutro.
 * «Entrada» es **lo que lee el juego** (`src/fs_activity.*`): las teclas que
   `keybinds.ini` [player1] da a las diez entradas de GBA y, en un mando, los botones
-  de `fs_pad_map.h` y el stick izquierdo más allá de la zona muerta del juego local
-  (`pad_buttons`, ahora compartida con la sesión). Las demás teclas, X, Y, los
-  gatillos y el stick derecho no encienden nada; el ruido del stick dentro de la
+  de la disposición del mando (`fs_pad_bind.h`) y el stick izquierdo más allá de la zona muerta del juego local
+  (`pad_buttons`, ahora compartida con la sesión; desde el 15 dic 2026 los gatillos
+  cuentan como L y R). Las demás teclas, X, Y y el stick derecho no encienden nada; el ruido del stick dentro de la
   zona muerta tampoco.
 * Encendido mientras se mantiene, y al menos 200 ms desde el comienzo de una
   pulsación; un observador de eventos de SDL recoge la que empieza y termina entre

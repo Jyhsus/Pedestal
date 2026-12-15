@@ -26,6 +26,7 @@ git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
 git -C recomp-ui apply ../patches/recomp-ui/0004-launcher-ui-zoom.patch
+git -C recomp-ui apply ../patches/recomp-ui/0005-keybinds-gba-defaults.patch
 ```
 
 El parche del launcher es el mismo tipo de archivo para
@@ -86,6 +87,7 @@ de la BIOS también cambia un archivo allí).
 | `recomp-ui/0002-launcher-gl-init-check.patch` | El launcher ignoraba el valor que devuelve `ImGui_ImplOpenGL3_Init()`: en una ventana sin OpenGL 3 (sin controlador, una máquina virtual) la siguiente carga de textura se cerraba con `0xC0000005`. Ahora el fallo se registra con el renderizador y la versión, se avisa al anfitrión con el nuevo callback `LauncherHostUi.gl_failed` (sin él, un cuadro de mensaje simple en inglés), el launcher se cierra antes de cargar ninguna textura y `launcher_backend_gl_failed()` dice al anfitrión que salga con un código de error. Se aplica después del 0001 (3 dic 2026; comprobado en Windows Sandbox, PROGRESS) | Sin enviar (3 dic 2026) |
 | `recomp-ui/0003-launcher-external-window.patch` | `launcher_platform_set_external_window()`: el launcher dibuja en la ventana del juego y ni la redimensiona, ni la destruye, ni cierra SDL | | Local (14 dic 2026) |
 | `recomp-ui/0004-launcher-ui-zoom.patch` | `launcher_platform_set_ui_zoom()`: el anfitrión dibuja el launcher más grande que la escala del escritorio, hasta donde sigue cabiendo su disposición mínima. Escrito sobre 0003: se aplica después y se quita antes | | Local (14 dic 2026) |
+| `recomp-ui/0005-keybinds-gba-defaults.patch` | Teclas por defecto del teclado para la Game Boy Advance: A en Z, B en X, L en A, R en S, Start en Intro, Select en Retroceso; `x` e `y` sin tecla. Solo los valores por defecto: un `keybinds.ini` existente conserva sus teclas (docs/DESIGN.es.md §12) | | Local (15 dic 2026) |
 
 Cuando upstream acepte un parche, actualiza el submódulo a una versión que lo
 incluya y borra el archivo del parche, su fila aquí y la comprobación de CMake.

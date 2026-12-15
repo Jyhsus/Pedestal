@@ -26,6 +26,7 @@ git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
 git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
 git -C recomp-ui apply ../patches/recomp-ui/0004-launcher-ui-zoom.patch
+git -C recomp-ui apply ../patches/recomp-ui/0005-keybinds-gba-defaults.patch
 ```
 
 The launcher patch is the same kind of file for
@@ -85,6 +86,7 @@ step also changes a file there).
 | `recomp-ui/0002-launcher-gl-init-check.patch` | The launcher ignored the value returned by `ImGui_ImplOpenGL3_Init()`: on a window without OpenGL 3 (no driver, a virtual machine) the next texture load crashed with `0xC0000005`. Now the failure is logged with the renderer and version, the host is told through the new `LauncherHostUi.gl_failed` callback (a plain English message box without one), the launcher closes before any texture is loaded and `launcher_backend_gl_failed()` tells the host to exit with an error code. Applies after 0001 (3 Dec 2026; checked in Windows Sandbox, docs/DESIGN.md §12 and PROGRESS) | Not sent (3 Dec 2026) |
 | `recomp-ui/0003-launcher-external-window.patch` | `launcher_platform_set_external_window()`: the launcher draws on the host's window and neither resizes, destroys it nor quits SDL | | Local (14 Dec 2026) |
 | `recomp-ui/0004-launcher-ui-zoom.patch` | `launcher_platform_set_ui_zoom()`: the host draws the launcher larger than the desktop's scale, as far as its smallest layout still fits. Written on top of 0003: apply it after, remove it before | | Local (14 Dec 2026) |
+| `recomp-ui/0005-keybinds-gba-defaults.patch` | Default keyboard keys of the Game Boy Advance: A on Z, B on X, L on A, R on S, Start on Enter, Select on Backspace; `x` and `y` unbound. Only the defaults: an existing `keybinds.ini` keeps its keys (docs/DESIGN.md §12) | | Local (15 Dec 2026) |
 
 When a patch is merged upstream, update the submodule past it and delete the
 patch file, its row here and the CMake check.

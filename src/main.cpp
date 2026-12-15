@@ -45,6 +45,7 @@
 #include "game_launcher_boot.h"
 #include "asset_picker.h"
 #include "fs_modes.h"
+#include "fs_pad_bind.h"
 #include "fs_prefs.h"
 #include "fs_prepare.h"
 #include "fs_update_apply.h"
@@ -407,6 +408,9 @@ int main(int argc, char** argv) {
     // above never gets here, and scripted runs leave the file alone.
     const std::filesystem::path prefs_file =
         program_folder(argv[0]) / fsr::prefs::kFileName;
+    // The controller buttons of each family of pad (fs_pad_bind.h), kept beside it.
+    fsr::padbind::set_file(prefs_file.parent_path() / fsr::padbind::kFileName);
+    fsr::padbind::load();
     fsr::LocalPlan last_local;
     if (from_launcher) fsr::prefs::load(prefs_file, last_local);
     // The game volume (config.ini, shared with the pause menu): a new installation

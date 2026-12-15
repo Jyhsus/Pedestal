@@ -159,8 +159,8 @@ struct PauseMenu::Impl {
     bool muted = false;
     int shown_controls = -1;   // the device on Controls, or -1: the one in use
     // keybinds.ini's keys for Up, Down, Left, Right, A, B, L, R, Start, Select.
-    std::string keys[controls::kInputs] = {"Up", "Down", "Left", "Right", "X",
-                                           "Z",  "C",    "V",    "Return", "Right Shift"};
+    std::string keys[controls::kInputs] = {"Up", "Down", "Left", "Right", "Z",
+                                           "X",  "A",    "S",    "Return", "Backspace"};
     int frames = 0, rate = 0;   // the FPS counter
     std::chrono::steady_clock::time_point counted{};
     bool ask_leave = false;               // the confirmation is to open
@@ -774,7 +774,7 @@ struct PauseMenu::Impl {
         }
         space(6.0f);
         if (on != controls::Device::Keyboard) {
-            controls::pad_map(th, small, strong, on);
+            controls::pad_map(th, small, strong, on, padbind::layout(controls::pad_family(on)));
             return;
         }
         // The keys by name, in two columns, and where they are.

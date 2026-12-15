@@ -35,7 +35,7 @@ struct LocalPad {
 std::vector<LocalPad> local_pads();
 
 // What the game reads from a controller: pressed buttons in GBA bit order
-// (pressed = 1), by HostWindow's mapping plus the left stick as the Control Pad,
+// (pressed = 1), by fs_pad_bind.h (the layout of the pad's family) plus the left stick as the Control Pad,
 // past its dead zone.
 std::uint16_t pad_buttons(_SDL_GameController* pad);
 

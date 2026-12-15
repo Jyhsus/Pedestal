@@ -6,7 +6,7 @@
 #include <climits>
 #include <cstdio>
 
-#include "fs_pad_map.h"
+#include "fs_pad_bind.h"
 
 namespace fsr {
 namespace {
@@ -176,8 +176,28 @@ std::uint16_t PadSeats::buttons(unsigned player) const {
 
 std::uint16_t pad_buttons(SDL_GameController* pad) {
     std::uint16_t out = 0;
-    for (int bit = 0; bit < 10; ++bit) {
-        if (SDL_GameControllerGetButton(pad, kPadMap[bit])) out |= 1u << bit;
+    const SDL_GameControllerType type = SDL_GameControllerGetType(pad);
+    const padbind::Layout& layout = padbind::layout(padbind::family_of(type));
+    // The game's A, B, Select, Start, R and L: bits 0, 1, 2, 3, 8 and 9.
+    static constexpr struct {
+        padbind::Input input;
+        int bit;
+    } kBits[] = {{padbind::Input::A, 0},      {padbind::Input::B, 1},
+                 {padbind::Input::Select, 2}, {padbind::Input::Start, 3},
+                 {padbind::Input::R, 8},      {padbind::Input::L, 9}};
+    for (const auto& bind : kBits) {
+        for (const padbind::Part part : layout.input[static_cast<int>(bind.input)].part) {
+            if (part != padbind::Part::None && padbind::part_down(pad, part, type)) {
+                out |= 1u << bind.bit;
+            }
+        }
+    }
+    // The D-pad and the left stick always move.
+    static constexpr SDL_GameControllerButton kMove[4] = {
+        SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_LEFT,
+        SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN};
+    for (int i = 0; i < 4; ++i) {
+        if (SDL_GameControllerGetButton(pad, kMove[i])) out |= 1u << (4 + i);
     }
     const Sint16 x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
     const Sint16 y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
