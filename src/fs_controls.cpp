@@ -828,6 +828,16 @@ void pad_map(const LauncherTheme& th, ImFont* small, ImFont* strong, Device devi
         const float w1 = width_of(small, n.physical), w2 = width_of(strong, game);
         const float total = w1 + 18.0f + w2;
         const float x = n.on_left ? from.x - 5.0f - total : from.x + 5.0f;
+        const float room = n.on_left ? from.x - 9.0f - at.x : at.x + width - from.x - 9.0f;
+        if (total > room) {   // a narrow page: the control's name goes over what it does
+            text_at(d, small,
+                    {n.on_left ? from.x - 5.0f - w1 : from.x + 5.0f,
+                     from.y - strong->FontSize * 0.5f - small->FontSize},
+                    ink, n.physical);
+            text_at(d, strong, {n.on_left ? from.x - 5.0f - w2 : from.x + 5.0f, from.y - strong->FontSize * 0.5f},
+                    u32(th.text), game);
+            continue;
+        }
         text_at(d, small, {x, from.y - small->FontSize * 0.5f}, ink, n.physical);
         triangle(d, {x + w1 + 9.0f, from.y}, 3.5f, Arrow::Right, ink);
         text_at(d, strong, {x + w1 + 18.0f, from.y - strong->FontSize * 0.5f}, u32(th.text), game);

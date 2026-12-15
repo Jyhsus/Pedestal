@@ -3,6 +3,8 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -29,33 +31,30 @@ namespace {
 using ui::tr;
 
 // Layout units; the panel is drawn at `scale` of them.
-constexpr float kPanelWidth = 780.0f, kPanelHeight = 500.0f, kPadding = 20.0f;
+constexpr float kPanelWidth = 780.0f, kPanelHeight = 540.0f, kPadding = 20.0f;
 constexpr float kHeaderHeight = 56.0f, kSidebar = 170.0f, kColumnGap = 22.0f;
-constexpr float kButton = 42.0f, kRow = 30.0f, kTab = 40.0f, kFooter = 30.0f, kGap = 5.0f;
+constexpr float kButton = 38.0f, kRow = 30.0f, kTab = 36.0f, kFooter = 30.0f, kGap = 4.0f;
+// The help of the control in focus, above the hints.
+constexpr float kHelp = 40.0f;
 // A window smaller than the panel at this scale makes the content scroll.
 constexpr float kSmallestScale = 0.75f, kBiggestScale = 1.75f;
 // The panel comes in like a Sala dialog: it fades in and rises as it opens.
 constexpr float kOpenSeconds = 0.17f, kOpenRise = 10.0f, kOpenFrom = 0.2f;
-// The game stays visible: dimmed behind the panel, and the panel itself lets some
-// of it through.
-constexpr float kDim = 0.40f, kPanelAlpha = 0.82f;
+// The game stays visible around the panel, dimmed; under its text the panel is
+// all but opaque.
+constexpr float kDim = 0.40f, kPanelAlpha = 0.97f;
 
 ImVec4 vec(const LngColor& c) { return ImVec4(c.r, c.g, c.b, c.a); }
 ImU32 u32(const LngColor& c) { return ImGui::GetColorU32(vec(c)); }
-// The same colour with its own opacity: backs the text that must read over the game.
-ImU32 u32a(const LngColor& c, float alpha) {
-    return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, alpha));
-}
-constexpr float kBackingAlpha = 0.95f;
 LngColor blend(const LngColor& a, const LngColor& b, float t) {
     return LngColor{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t,
                     a.a + (b.a - a.a) * t};
 }
 
-enum class Category { Game, Display, Motion };
-constexpr int kCategoryCount = 3;
-constexpr const char* kCategoryNames[kCategoryCount] = {"category.game", "category.display",
-                                                       "category.motion"};
+enum class Category { Players, Controls, Image, Sound, Advanced };
+constexpr int kCategoryCount = 5;
+constexpr const char* kCategoryNames[kCategoryCount] = {
+    "category.players", "category.controls", "category.image", "category.sound", "category.advanced"};
 enum class Look { Plain, Accent, Warn };
 
 // Dear ImGui keeps one current context for the whole program, and the window has
@@ -155,7 +154,15 @@ struct PauseMenu::Impl {
     int missing = -1;
     bool save_problem = false;   // progress that could not be written yet
     std::string save_detail;     // which file and why, for the dialog
-    Category category = Category::Game;   // kept between openings in a session
+    Category category = Category::Players;   // kept between openings in a session
+    std::vector<PauseMenu::Player> players;
+    bool muted = false;
+    int shown_controls = -1;   // the device on Controls, or -1: the one in use
+    // keybinds.ini's keys for Up, Down, Left, Right, A, B, L, R, Start, Select.
+    std::string keys[controls::kInputs] = {"Up", "Down", "Left", "Right", "X",
+                                           "Z",  "C",    "V",    "Return", "Right Shift"};
+    int frames = 0, rate = 0;   // the FPS counter
+    std::chrono::steady_clock::time_point counted{};
     bool ask_leave = false;               // the confirmation is to open
     bool dialog_shown = false;            // a dialog was on screen last frame
     bool leave_shown = false;             // the confirmation to leave was
@@ -202,6 +209,8 @@ struct PauseMenu::Impl {
         adjusting = false;
         dragging = false;
         opened_now = true;
+        frames = rate = 0;
+        counted = {};
         ask("resume");
         device = controls::Device::Keyboard;
         if (context) {
@@ -224,7 +233,13 @@ struct PauseMenu::Impl {
             }
             return true;
         }
-        if (!open) return false;
+        if (!open) {
+            if (context && (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED)) {
+                const Current use(context);
+                ImGui_ImplSDL2_ProcessEvent(&e);
+            }
+            return false;
+        }
         if (context) {
             const Current use(context);
             ImGui_ImplSDL2_ProcessEvent(&e);
@@ -343,6 +358,44 @@ struct PauseMenu::Impl {
         }
     }
 
+    // Player 1's keys, which are the ones the game reads. A missing file or line
+    // leaves the default.
+    void read_keys(const std::filesystem::path& file) {
+        static constexpr const char* kNames[controls::kInputs] = {"up", "down", "left",  "right",  "a",
+                                                                  "b",  "l",    "r",     "start",  "select"};
+        const auto trimmed = [](const std::string& s) {
+            const std::size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
+            return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+        };
+        const auto lower = [](std::string s) {
+            for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return s;
+        };
+        // The short names the engine takes besides SDL's own.
+        static constexpr const char* kAliases[][2] = {
+            {"enter", "Return"},     {"lshift", "Left Shift"}, {"rshift", "Right Shift"},
+            {"lctrl", "Left Ctrl"},  {"rctrl", "Right Ctrl"},  {"lalt", "Left Alt"},
+            {"ralt", "Right Alt"},   {"esc", "Escape"}};
+        std::ifstream in(file);
+        std::string text;
+        bool mine = false;
+        while (std::getline(in, text)) {
+            text = trimmed(text);
+            if (!text.empty() && text[0] == '[') mine = lower(text.substr(0, text.find(']') + 1)) == "[player1]";
+            const std::size_t eq = text.find('=');
+            if (!mine || eq == std::string::npos) continue;
+            const std::string name = lower(trimmed(text.substr(0, eq)));
+            std::string value = text.substr(eq + 1);
+            value = trimmed(value.substr(0, value.find('#')));
+            for (const auto& alias : kAliases) {
+                if (lower(value) == alias[0]) value = alias[1];
+            }
+            for (int i = 0; i < controls::kInputs; ++i) {
+                if (name == kNames[i]) keys[i] = value;
+            }
+        }
+    }
+
     // ---- moving the focus ---------------------------------------------------------
     //
     // Dear ImGui moves it by where things are on the screen, which depends on the
@@ -358,48 +411,59 @@ struct PauseMenu::Impl {
         return kCategoryNames[static_cast<int>(c)];
     }
 
-    // The controls of the page shown, in order.
+    // The controls of the page shown, in order. A row that is off takes no focus.
     std::vector<const char*> page_order() const {
-        if (category == Category::Game) {
-            if (to_launcher) return {"volume", "leave", "quit"};
-            return {"volume", "leave"};
+        std::vector<const char*> order;
+        switch (category) {
+            case Category::Players: break;   // to look at
+            case Category::Controls: order = {"controls_device"}; break;
+            case Category::Image:
+                order.push_back("fullscreen");
+                if (!display.fullscreen) order.push_back("window");
+                order.insert(order.end(), {"pixels", "image", "screen"});
+                if (display.smooth_available) order.push_back("smooth");
+                break;
+            case Category::Sound: order = {"volume", "mute"}; break;
+            case Category::Advanced:
+                order.push_back("speed");
+                if (display.smooth_available && display.smooth) order.push_back("smooth_hz");
+                order.push_back("fps");
+                break;
         }
-        if (category == Category::Motion) {   // a row that is off takes no focus
-            if (!display.smooth_available) return {"speed"};
-            if (!display.smooth) return {"smooth", "speed"};
-            return {"smooth", "smooth_hz", "speed"};
-        }
-        if (display.fullscreen) return {"fullscreen", "fps", "image", "screen"};   // no window size
-        return {"fullscreen", "window", "fps", "image", "screen"};
+        return order;
     }
 
-    static bool steps_value(const std::string& name) { return name == "window" || name == "screen" || name == "smooth_hz"; }
+    static bool steps_value(const std::string& name) {
+        return name == "window" || name == "screen" || name == "smooth_hz" || name == "controls_device";
+    }
 
     // The control a press goes to from `from`, or nullptr to leave the focus alone.
     const char* target(const std::string& from, bool up, bool down, bool left, bool right) const {
         const std::vector<const char*> page = page_order();
-        const auto in_page = [&] {
-            return std::find(page.begin(), page.end(), from) != page.end();
-        };
-        if (from == "resume") {
-            if (down || left) return category_name(category);
+        // The left column, top to bottom.
+        const std::vector<const char*> side = sidebar();
+        const auto beside = std::find(side.begin(), side.end(), from);
+        if (beside != side.end()) {
+            if (up) return beside == side.begin() ? nullptr : *(beside - 1);
+            if (down) return beside + 1 == side.end() ? nullptr : *(beside + 1);
+            if (right && from.rfind("category.", 0) == 0 && !page.empty()) return page.front();
             return nullptr;
         }
-        for (int i = 0; i < kCategoryCount; ++i) {
-            if (from != kCategoryNames[i]) continue;
-            if (up) return i == 0 ? "resume" : kCategoryNames[i - 1];
-            if (down) return i + 1 == kCategoryCount ? nullptr : kCategoryNames[i + 1];
-            if (right) return page.front();
-            return nullptr;
-        }
-        if (in_page()) {
-            const auto at = std::find(page.begin(), page.end(), from);
-            if (up) return at == page.begin() ? "resume" : *(at - 1);
-            if (down) return at + 1 == page.end() ? nullptr : *(at + 1);
-            // A value that left and right step keeps them.
-            if (left && !steps_value(from)) return category_name(category);
-        }
+        const auto at = std::find(page.begin(), page.end(), from);
+        if (at == page.end()) return nullptr;
+        if (up) return at == page.begin() ? nullptr : *(at - 1);
+        if (down) return at + 1 == page.end() ? nullptr : *(at + 1);
+        // A value that left and right step keeps them.
+        if (left && !steps_value(from)) return category_name(category);
         return nullptr;
+    }
+
+    std::vector<const char*> sidebar() const {
+        std::vector<const char*> side{"resume"};
+        side.insert(side.end(), std::begin(kCategoryNames), std::end(kCategoryNames));
+        side.push_back("leave");
+        if (to_launcher) side.push_back("quit");
+        return side;
     }
 
     // Before anything is drawn, so that the control asked for is drawn after it.
@@ -426,8 +490,7 @@ struct PauseMenu::Impl {
             // so that it does not take the focus elsewhere.
             ask(to);
             ImGui::NavMoveRequestCancel();
-        } else if (focus_prev == "resume" || focus_prev.rfind("category.", 0) == 0 ||
-                   !steps_value(focus_prev)) {
+        } else if (up || down || !steps_value(focus_prev)) {
             // Nowhere to go: stay, rather than let the screen's layout choose.
             ImGui::NavMoveRequestCancel();
         }
@@ -536,6 +599,7 @@ struct PauseMenu::Impl {
     void set_volume_to(int pct) {
         pct = std::clamp(pct, 0, 100);
         if (pct == volume) return;
+        muted = false;
         volume = pct;
         volume_apply = true;
         volume_dirty = true;
@@ -626,12 +690,6 @@ struct PauseMenu::Impl {
                 }
             }
         }
-        space(2.0f);
-        line(small, th.text_muted,
-             adjusting ? tr("Left and right change it. Enter, A, B or Escape to finish.",
-                            "Izquierda y derecha lo cambian. Enter, A, B o Escape para terminar.")
-                       : tr("The same volume as the launcher; it is kept for next time.",
-                            "El mismo volumen que el launcher; se conserva para la próxima vez."));
         if (!volume_problem.empty()) {
             line(small, th.warn,
                  (std::string(tr("Could not be kept: ", "No se pudo conservar: ")) + volume_problem)
@@ -662,83 +720,96 @@ struct PauseMenu::Impl {
         ImGui::Dummy(ImVec2(width, strong->FontSize + 6.0f * scale));
     }
 
-    // The page's own title, with how long what is changed here lasts.
-    void page_title(const char* text, const char* badge) {
+    // The page's own title.
+    void page_title(const char* text) {
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x;
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const float h = title->FontSize;
-        draw->AddText(title, title->FontSize, at, u32(th.text), text);
-        if (badge) {
-            const ImVec2 extent = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, badge);
-            const float pad = 10.0f * scale;
-            const ImVec2 b1(at.x + width, at.y + h * 0.5f + extent.y * 0.5f + 3.0f * scale);
-            const ImVec2 b0(b1.x - extent.x - 2.0f * pad, b1.y - extent.y - 6.0f * scale);
-            draw->AddRectFilled(b0, b1, u32(th.accent), (b1.y - b0.y) * 0.5f);
-            draw->AddText(strong, strong->FontSize, ImVec2(b0.x + pad, b0.y + 3.0f * scale),
-                          u32(th.accent_text), badge);
-        }
-        ImGui::Dummy(ImVec2(width, h + 4.0f * scale));
+        ImGui::GetWindowDrawList()->AddText(title, title->FontSize, at, u32(th.text), text);
+        ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, title->FontSize + 4.0f * scale));
     }
 
     // ---- the categories -------------------------------------------------------
 
-    void game_page() {
-        page_title(tr("Game", "Partida"), nullptr);
-        section(tr("Sound", "Sonido"));
-        volume_row();
-        space(6.0f);
-        section(tr("Session", "Sesión"));
-        const char* label = to_launcher ? tr("Back to the launcher", "Volver al launcher")
-                                        : tr("Quit the game", "Cerrar el juego");
-        if (button("leave", label, Look::Plain, ImGui::GetContentRegionAvail().x)) {
-            asking_quit = false;
-            ask_leave = true;
-            ask("cancel");
+    static const char* yes_no(bool on) { return on ? tr("On", "S\u00ed") : tr("Off", "No"); }
+
+    void players_page() {
+        page_title(tr("Players", "Jugadores"));
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const float width = ImGui::GetContentRegionAvail().x, height = kRow * 1.6f * scale;
+        const float inset = 12.0f * scale;
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            const PauseMenu::Player& p = players[i];
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(width, height));
+            draw->AddRectFilled(a, ImVec2(a.x + width, a.y + height), u32(th.panel), th.radius_sm * scale);
+            char name[32];
+            std::snprintf(name, sizeof(name), tr("Player %d", "Jugador %d"), static_cast<int>(i) + 1);
+            draw->AddText(strong, strong->FontSize, ImVec2(a.x + inset, a.y + 6.0f * scale), u32(th.text), name);
+            char file[32];
+            if (p.file < 0) std::snprintf(file, sizeof(file), "%s", tr("Guest", "Invitado"));
+            else std::snprintf(file, sizeof(file), tr("File %d", "Partida %d"), p.file + 1);
+            draw->AddText(small, small->FontSize,
+                          ImVec2(a.x + inset, a.y + height - small->FontSize - 6.0f * scale), u32(th.text_muted), file);
+            std::string how = p.pad;
+            if (p.lost) how = tr("Controller disconnected", "Mando desconectado");
+            if (p.keyboard) how = how.empty() ? tr("Keyboard", "Teclado") : how + tr(" + keyboard", " + teclado");
+            if (how.empty()) how = tr("No controller", "Sin mando");
+            const float left = a.x + 130.0f * scale, right = a.x + width - inset;
+            const float wide = body->CalcTextSizeA(body->FontSize, FLT_MAX, 0.0f, how.c_str()).x;
+            draw->PushClipRect(ImVec2(left, a.y), ImVec2(right, a.y + height), true);
+            draw->AddText(body, body->FontSize,
+                          ImVec2(std::max(left, right - wide), a.y + (height - body->FontSize) * 0.5f),
+                          u32(p.lost ? th.warn : th.accent2), how.c_str());
+            draw->PopClipRect();
         }
-        // Without a launcher to go back to, the button above already closes.
-        if (to_launcher && button("quit", tr("Quit Pedestal", "Salir de Pedestal"), Look::Plain,
-                                  ImGui::GetContentRegionAvail().x)) {
-            asking_quit = true;
-            ask_leave = true;
-            ask("cancel");
-        }
-        space(2.0f);
-        line(small, th.text_muted,
-             to_launcher
-                 ? tr("Ends the session for every player. You are asked to confirm first.",
-                      "Termina la partida para todos los jugadores. Antes se pide confirmación.")
-                 : tr("Closes the game for every player. You are asked to confirm first.",
-                      "Cierra el juego para todos los jugadores. Antes se pide confirmación."));
     }
 
-    void display_page() {
-        const char* off = tr("Off", "No");
-        const char* on = tr("On", "Sí");
-        page_title(tr("Display", "Pantalla"), tr("This session only", "Solo esta sesión"));
-        {
-            // Backed by a nearly opaque strip so it reads over the game's hearts.
-            const char* note = tr("Changes apply until you leave the game.",
-                                  "Los cambios se aplican hasta que salgas de la partida");
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            const float pad = 6.0f * scale;
-            const ImVec2 extent = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, note);
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(at.x - pad, at.y - 2.0f * scale),
-                ImVec2(at.x + extent.x + pad, at.y + extent.y + 3.0f * scale),
-                u32a(th.background, kBackingAlpha), th.radius_sm * scale);
-            line(small, th.text, note);
+    void controls_page() {
+        page_title(tr("Controls", "Controles"));
+        const controls::Device on =
+            shown_controls < 0 ? device : static_cast<controls::Device>(shown_controls);
+        const char* const names[] = {tr("Keyboard", "Teclado"), "Xbox", "Nintendo Switch", "PlayStation"};
+        if (const int by = setting("controls_device", tr("Show", "Mostrar"), names[static_cast<int>(on)],
+                                   true, true)) {
+            shown_controls = (static_cast<int>(on) + by + 4) % 4;
         }
-        space(4.0f);
+        space(6.0f);
+        if (on != controls::Device::Keyboard) {
+            controls::pad_map(th, small, strong, on);
+            return;
+        }
+        // The keys by name, in two columns, and where they are.
+        const float width = ImGui::GetContentRegionAvail().x, half = width * 0.5f;
+        const float step = body->FontSize + 7.0f * scale;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const char* binds[controls::kInputs];
+        for (int i = 0; i < controls::kInputs; ++i) {
+            binds[i] = keys[i].c_str();
+            const float x = at.x + (i / 5) * half + 4.0f * scale, y = at.y + (i % 5) * step;
+            draw->AddText(body, body->FontSize, ImVec2(x, y), u32(th.text_muted), controls::control_name(i));
+            char buffer[64];
+            draw->AddText(strong, strong->FontSize, ImVec2(x + 145.0f * scale, y), u32(th.text),
+                          controls::key_text(binds[i], buffer, sizeof(buffer)));
+        }
+        ImGui::Dummy(ImVec2(width, 5.0f * step + 4.0f * scale));
+        const float high = controls::keyboard_height(width, ImGui::GetContentRegionAvail().y);
+        if (high > 60.0f * scale) {
+            const ImVec2 below = ImGui::GetCursorScreenPos();
+            controls::keyboard_map(th, small, binds, -1, -1, below, width, high);
+            ImGui::Dummy(ImVec2(width, high));
+        }
+    }
 
+    void image_page() {
+        page_title(tr("Image", "Imagen"));
         section(tr("Window", "Ventana"));
-        if (setting("fullscreen", tr("Fullscreen", "Pantalla completa"),
-                    display.fullscreen ? on : off, true, false)) {
+        if (setting("fullscreen", tr("Fullscreen", "Pantalla completa"), yes_no(display.fullscreen), true,
+                    false)) {
             display.fullscreen = !display.fullscreen;
         }
         const int most = std::max(6, display.window_scale);
         const int step = setting(
-            "window", tr("Window size", "Tamaño de ventana"),
+            "window", tr("Window size", "Tama\u00f1o de ventana"),
             display.fullscreen ? std::string(tr("windowed only", "solo en ventana"))
                                : std::to_string(display.window_scale) + "\xC3\x97",
             !display.fullscreen, true);
@@ -754,48 +825,58 @@ struct PauseMenu::Impl {
             if (!arrows && to > most) to = 1;
             display.window_scale = std::clamp(to, 1, most);
         }
-        if (setting("fps", tr("FPS in the title bar", "FPS en la barra de título"),
-                    display.fps ? on : off, true, false)) {
-            display.fps = !display.fps;
-        }
 
-        section(tr("Image", "Imagen"));
-        if (setting("image", tr("Image size", "Tamaño de imagen"),
-                    display.integer_scale ? tr("Whole-number scale", "Escala entera")
-                                          : tr("Fit to the window", "Ajustar a la ventana"),
+        section(tr("Picture", "Aspecto"));
+        if (setting("pixels", tr("Pixels", "P\u00edxeles"),
+                    display.soft_pixels ? tr("Smoothed", "Suavizados") : tr("Sharp", "N\u00edtidos"), true,
+                    false)) {
+            display.soft_pixels = !display.soft_pixels;
+        }
+        if (setting("image", tr("Fit", "Ajuste"),
+                    display.integer_scale ? tr("Exact pixels", "P\u00edxel exacto")
+                                          : tr("Fill the window", "Llenar la ventana"),
                     true, false)) {
             display.integer_scale = !display.integer_scale;
         }
         const char* const screens[kScreenModelCount] = {
-            tr("Direct colors", "Colores directos"), tr("Unlit", "Sin luz"),
-            tr("Frontlit", "Luz frontal"), tr("Backlit", "Retroiluminada"),
-            tr("Classic", "Clásico")};
-        if (const int by = setting("screen", tr("Screen model", "Modelo de pantalla"),
-                                   screens[display.screen], true, true)) {
+            tr("Original", "Originales"), tr("GBA, unlit", "GBA sin luz"),
+            tr("GBA, front light", "GBA con luz frontal"), tr("GBA, backlit", "GBA retroiluminada"),
+            tr("Classic", "Cl\u00e1sicos")};
+        if (const int by = setting("screen", tr("Colors", "Colores"), screens[display.screen], true, true)) {
             display.screen = (display.screen + by + kScreenModelCount) % kScreenModelCount;
         }
-        space(2.0f);
-        line(small, th.text_muted,
-             tr("The aspect ratio is chosen before starting.",
-                "La proporción se elige antes de empezar."));
-    }
-
-    void motion_page() {
-        const char* off = tr("Off", "No");
-        const char* on = tr("On", "Sí");
-        page_title(tr("Motion", "Movimiento"),
-                   to_launcher ? tr("Kept for next time", "Se conserva")
-                               : tr("This session only", "Solo esta sesión"));
         const bool can = display.smooth_available;
-        section(tr("Picture", "Imagen"));
-        if (setting("smooth", tr("Smooth motion", "Movimiento suave"), can && display.smooth ? on : off,
-                    can, false)) {
+        if (setting("smooth", tr("Motion", "Movimiento"),
+                    can && display.smooth ? tr("Smooth", "Fluido") : tr("Original", "Original"), can, false)) {
             display.smooth = !display.smooth;
         }
-        const std::string rate = display.smooth_hz ? std::to_string(display.smooth_hz)
-                                                   : std::string(tr("Automatic", "Automático"));
-        if (const int by = setting("smooth_hz", tr("Pictures per second", "Imágenes por segundo"), rate,
-                                   can && display.smooth, true)) {
+        if (!can) {
+            space(2.0f);
+            line(small, th.text_muted,
+                 tr("Smooth motion does not work in 16:9 yet.",
+                    "El movimiento fluido todav\u00eda no funciona en 16:9."));
+        }
+    }
+
+    void sound_page() {
+        page_title(tr("Sound", "Sonido"));
+        volume_row();
+        if (setting("mute", tr("Silence", "Silenciar"), yes_no(muted), true, false)) {
+            muted = !muted;
+            volume_apply = true;
+        }
+    }
+
+    void advanced_page() {
+        page_title(tr("Advanced", "Avanzado"));
+        if (setting("speed", tr("Game speed", "Velocidad del juego"),
+                    display.tick60 ? "60 Hz" : tr("Original", "Original"), true, false)) {
+            display.tick60 = !display.tick60;
+        }
+        const std::string rate_name = display.smooth_hz ? std::to_string(display.smooth_hz)
+                                                        : std::string(tr("Automatic", "Autom\u00e1tico"));
+        if (const int by = setting("smooth_hz", tr("Pictures per second", "Im\u00e1genes por segundo"),
+                                   rate_name, display.smooth_available && display.smooth, true)) {
             constexpr int kRates[] = {0, 120, 144, 240};
             int at = 0;
             for (int i = 0; i < 4; ++i) {
@@ -803,26 +884,95 @@ struct PauseMenu::Impl {
             }
             display.smooth_hz = kRates[(at + by + 4) % 4];
         }
-        space(6.0f);
-        section(tr("Pace", "Ritmo"));
-        if (setting("speed", tr("Game speed", "Velocidad del juego"),
-                    display.tick60 ? "60.00 Hz" : tr("Original (59.73 Hz)", "Original (59,73 Hz)"), true,
-                    false)) {
-            display.tick60 = !display.tick60;
+        if (setting("fps", tr("FPS counter", "Contador de FPS"), yes_no(display.fps), true, false)) {
+            display.fps = !display.fps;
         }
-        space(2.0f);
-        line(small, th.text_muted,
-             tr("Changes apply when you close the menu.", "Los cambios se aplican al cerrar el menú."));
-        if (!can) {
-            line(small, th.text_muted,
-                 tr("Smooth motion does not work in 16:9 yet.",
-                    "El movimiento suave todavía no funciona en 16:9."));
+    }
+
+    // What the control in focus does; one place for it, at the foot.
+    const char* help() const {
+        const std::string& on = focus_now;
+        if (on == "resume") return tr("Back to the game.", "Volver a la partida.");
+        if (on == "category.players") {
+            return tr("Who is playing, on which file and with what.",
+                      "Qui\u00e9n juega, en qu\u00e9 partida y con qu\u00e9.");
         }
+        if (on == "category.controls") {
+            return tr("What each button does in the game.", "Qu\u00e9 hace cada bot\u00f3n en el juego.");
+        }
+        if (on == "category.image") {
+            return to_launcher
+                       ? tr("Full screen, window size and motion are kept; the rest lasts until you leave the game.",
+                            "Pantalla completa, tama\u00f1o de ventana y movimiento se conservan; lo dem\u00e1s, solo esta partida.")
+                       : tr("These changes last until you leave the game.",
+                            "Estos cambios duran hasta salir de la partida.");
+        }
+        if (on == "category.sound") {
+            return to_launcher ? tr("The volume is the same as in the menu; it is kept.",
+                                    "El volumen es el mismo que en el men\u00fa; se conserva.")
+                               : tr("The volume is kept.", "El volumen se conserva.");
+        }
+        if (on == "category.advanced") {
+            return tr("Speed, pictures per second and the FPS counter.",
+                      "Velocidad, im\u00e1genes por segundo y contador de FPS.");
+        }
+        if (on == "controls_device") {
+            return tr("Buttons cannot be changed during a game.",
+                      "Los botones no se pueden cambiar durante la partida.");
+        }
+        if (on == "mute") {
+            return tr("No sound until you leave the game or turn it back on.",
+                      "Sin sonido hasta salir de la partida o volver a activarlo.");
+        }
+        if (on == "pixels") {
+            return tr("Sharp keeps the squares of the original; smoothed softens their edges.",
+                      "N\u00edtidos conserva los cuadros del original; suavizados difumina sus bordes.");
+        }
+        if (on == "volume") {
+            return adjusting ? tr("Left and right change it. Enter, A, B or Escape to finish.",
+                                  "Izquierda y derecha lo cambian. Enter, A, B o Escape para terminar.")
+                             : tr("Enter or A to change it.", "Enter o A para cambiarlo.");
+        }
+        if (on == "fullscreen") return tr("The whole screen of the desktop.", "La pantalla entera del escritorio.");
+        if (on == "window") {
+            return tr("How many times the original size the window is.",
+                      "Cu\u00e1ntas veces el tama\u00f1o original mide la ventana.");
+        }
+        if (on == "fps") {
+            return tr("Frames a second, in a corner of the screen and in the window's title.",
+                      "Fotogramas por segundo, en una esquina de la pantalla y en el t\u00edtulo.");
+        }
+        if (on == "image") {
+            return tr("Exact pixels are all the same size. The aspect ratio is chosen before starting.",
+                      "P\u00edxel exacto los deja todos iguales. La proporci\u00f3n se elige antes de empezar.");
+        }
+        if (on == "screen") {
+            return tr("Imitates the colors of a Game Boy Advance screen.",
+                      "Imita los colores de una pantalla de Game Boy Advance.");
+        }
+        if (on == "smooth" || on == "smooth_hz") {
+            return tr("Extra pictures between the game's own. Applies when you close the menu.",
+                      "Im\u00e1genes de m\u00e1s entre las del juego. Se aplica al cerrar el men\u00fa.");
+        }
+        if (on == "speed") {
+            return tr("The original game runs at 59.73 Hz. Applies when you close the menu.",
+                      "El juego original va a 59,73 Hz. Se aplica al cerrar el men\u00fa.");
+        }
+        if (on == "leave") {
+            return to_launcher ? tr("Ends the game for every player and goes back to the menu. You are asked first.",
+                                    "Termina la partida de todos y vuelve al men\u00fa. Antes se pide confirmaci\u00f3n.")
+                               : tr("Closes the game for every player. You are asked first.",
+                                    "Cierra el juego para todos. Antes se pide confirmaci\u00f3n.");
+        }
+        if (on == "quit") {
+            return tr("Closes Pedestal. You are asked first.", "Cierra Pedestal. Antes se pide confirmaci\u00f3n.");
+        }
+        return "";
     }
 
     // ---- the frame -------------------------------------------------------------
 
-    void header(float width) {
+    void header() {
         const float pad = kPadding * scale;
         ImGui::SetCursorPos(ImVec2(pad, pad));
         ImGui::BeginGroup();
@@ -843,9 +993,6 @@ struct PauseMenu::Impl {
                  tr("Every player is paused.", "Todos los jugadores están en pausa."));
         }
         ImGui::EndGroup();
-        const float button_w = 170.0f * scale;
-        ImGui::SetCursorPos(ImVec2(width - pad - button_w, pad + 2.0f * scale));
-        if (button("resume", tr("Resume", "Reanudar"), Look::Accent, button_w)) open = false;
     }
 
     void confirm_dialog(const ImVec2& centre) {
@@ -864,7 +1011,7 @@ struct PauseMenu::Impl {
             if (close_dialog) ImGui::CloseCurrentPopup();
             line(title, th.text,
                  asking_quit   ? tr("Quit Pedestal?", "¿Salir de Pedestal?")
-                 : to_launcher ? tr("Back to the launcher?", "¿Volver al launcher?")
+                 : to_launcher ? tr("Back to the menu?", "¿Volver al menú?")
                              : tr("Quit the game?", "¿Cerrar el juego?"));
             line(body, th.text_muted,
                  tr("The session ends for every player. Progress the game has not saved is lost.",
@@ -879,7 +1026,7 @@ struct PauseMenu::Impl {
             ImGui::SameLine();
             if (button("confirm",
                        asking_quit   ? tr("Quit", "Salir")
-                       : to_launcher ? tr("Back to the launcher", "Volver al launcher")
+                       : to_launcher ? tr("Back to the menu", "Volver al menú")
                                      : tr("Quit", "Cerrar"),
                        Look::Warn, half)) {
                 if (asking_quit) quit = true;
@@ -941,6 +1088,7 @@ struct PauseMenu::Impl {
 
     void panel() {
         const double now = ImGui::GetTime();
+        const bool first = opened_now;
         if (opened_now) {
             opened_at = now;
             opened_now = false;
@@ -972,7 +1120,7 @@ struct PauseMenu::Impl {
 
         // One press goes one step back: out of the confirmation, else to the game.
         // A controller's B already closed the dialog when the frame began.
-        const bool back = escaped || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+        const bool back = escaped || (!first && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
         if (back) {
             // The dialog being opened this frame counts: Escape must not close the menu
             // under it (the unsaved dialog would then never be drawn).
@@ -1006,51 +1154,74 @@ struct PauseMenu::Impl {
         const float pad = kPadding * scale;
         const float rule = pad + kHeaderHeight * scale;
         const ImVec2 origin = ImGui::GetWindowPos();
-        // The header sits on a nearly opaque band: the hearts of the game's HUD no
-        // longer cross the title and its line.
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            origin, ImVec2(origin.x + width, origin.y + rule),
-            u32a(th.background, kBackingAlpha), th.radius_lg * scale, ImDrawFlags_RoundCornersTop);
-        header(width);
+        header();
         ImGui::GetWindowDrawList()->AddRectFilled(
             ImVec2(origin.x + pad, origin.y + rule), ImVec2(origin.x + width - pad, origin.y + rule + 1.0f),
             u32(th.border));
 
-        // The categories, then the options of the one shown.
+        // The left column: resume, the categories, and at its foot the ways out.
         const float top = rule + 14.0f * scale;
         const float column = pad + kSidebar * scale + kColumnGap * scale;
-        const float body_h = height - top - pad - kFooter * scale;
+        const float body_h = height - top - pad - (kFooter + kHelp) * scale;
+        const float side_w = kSidebar * scale;
         ImGui::SetCursorPos(ImVec2(pad, top));
-        if (category_button("category.game", tr("Game", "Partida"), category == Category::Game)) {
-            category = Category::Game;
+        if (button("resume", tr("Resume", "Reanudar"), Look::Plain, side_w)) open = false;
+        const float tabs = top + (kButton + 2.0f * kGap) * scale;
+        const char* const names[kCategoryCount] = {
+            tr("Players", "Jugadores"), tr("Controls", "Controles"), tr("Image", "Imagen"),
+            tr("Sound", "Sonido"), tr("Advanced", "Avanzado")};
+        for (int i = 0; i < kCategoryCount; ++i) {
+            ImGui::SetCursorPos(ImVec2(pad, tabs + i * (kTab + kGap) * scale));
+            if (category_button(kCategoryNames[i], names[i], category == static_cast<Category>(i))) {
+                category = static_cast<Category>(i);
+            }
         }
-        ImGui::SetCursorPos(ImVec2(pad, top + (kTab + kGap) * scale));
-        if (category_button("category.display", tr("Display", "Pantalla"),
-                            category == Category::Display)) {
-            category = Category::Display;
+        const float ways = std::max(
+            height - pad - kFooter * scale - (to_launcher ? 2.0f : 1.0f) * (kButton + kGap) * scale,
+            tabs + kCategoryCount * (kTab + kGap) * scale);
+        ImGui::SetCursorPos(ImVec2(pad, ways));
+        const bool leaving = button("leave",
+                                    to_launcher ? tr("Back to the menu", "Volver al men\u00fa")
+                                                : tr("Quit the game", "Cerrar el juego"),
+                                    Look::Plain, side_w);
+        bool quitting = false;
+        if (to_launcher) {   // without a menu to go back to, the button above closes
+            ImGui::SetCursorPos(ImVec2(pad, ways + (kButton + kGap) * scale));
+            quitting = button("quit", tr("Quit Pedestal", "Salir de Pedestal"), Look::Plain, side_w);
         }
-        ImGui::SetCursorPos(ImVec2(pad, top + 2.0f * (kTab + kGap) * scale));
-        if (category_button("category.motion", tr("Motion", "Movimiento"),
-                            category == Category::Motion)) {
-            category = Category::Motion;
+        if (leaving || quitting) {
+            asking_quit = quitting;
+            ask_leave = true;
+            ask("cancel");
         }
         ImGui::GetWindowDrawList()->AddRectFilled(
             ImVec2(origin.x + column - kColumnGap * 0.5f * scale, origin.y + top),
-            ImVec2(origin.x + column - kColumnGap * 0.5f * scale + 1.0f, origin.y + top + body_h),
+            ImVec2(origin.x + column - kColumnGap * 0.5f * scale + 1.0f,
+                   origin.y + height - pad - kFooter * scale),
             u32(th.border));
 
+        if (category != Category::Sound) adjusting = dragging = false;
         moves.page(static_cast<int>(category));
         ImGui::SetCursorPos(ImVec2(column, top));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f * scale, 6.0f * scale));
         if (ImGui::BeginChild("##options", ImVec2(width - column - pad, body_h),
                               ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding,
                               ImGuiWindowFlags_NoBackground)) {
-            if (category == Category::Game) game_page();
-            else if (category == Category::Display) display_page();
-            else motion_page();
+            switch (category) {
+                case Category::Players: players_page(); break;
+                case Category::Controls: controls_page(); break;
+                case Category::Image: image_page(); break;
+                case Category::Sound: sound_page(); break;
+                case Category::Advanced: advanced_page(); break;
+            }
         }
         ImGui::EndChild();
         ImGui::PopStyleVar();
+
+        ImGui::SetCursorPos(ImVec2(column + 6.0f * scale, top + body_h + 4.0f * scale));
+        ImGui::PushTextWrapPos(width - pad);
+        line(small, th.text_muted, help());
+        ImGui::PopTextWrapPos();
 
         // The hints of the device in use, along the foot of the panel.
         const float row = std::max(kFooter * scale, 26.0f);
@@ -1155,10 +1326,61 @@ struct PauseMenu::Impl {
         script.shot.clear();
     }
 
+    // Fonts and style for the window as it is now: they grow with a tall window
+    // and shrink to fit a short one, down to a limit.
+    void fit(SDL_Window* window, SDL_Renderer* renderer) {
+        int w = 0, h = 0, out_w = 0, out_h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+        const float fits = std::min((h - 16.0f) / kPanelHeight, (w - 16.0f) / kPanelWidth);
+        float to = std::min({fits, std::max(1.0f, h / 720.0f), kBiggestScale});
+        to = std::floor(std::max(to, kSmallestScale) * 20.0f + 0.001f) / 20.0f;
+        if (to != scale) {
+            build(to, w > 0 ? std::max(1.0f, static_cast<float>(out_w) / w) : 1.0f);
+        }
+    }
+
+    // The pictures presented in the last half second, in the top left corner while
+    // the game runs. The window's cursor is left as it is.
+    void counter(SDL_Window* window, SDL_Renderer* renderer) {
+        const auto now = std::chrono::steady_clock::now();
+        ++frames;
+        const double span = std::chrono::duration<double>(now - counted).count();
+        if (span >= 0.5) {
+            rate = span < 2.0 ? static_cast<int>(std::lround(frames / span)) : 0;
+            frames = 0;
+            counted = now;
+        }
+        if (rate <= 0) return;
+        if (!start(window, renderer)) {
+            broken = true;
+            return;
+        }
+        const Current use(context);
+        fit(window, renderer);
+        ImGuiIO& io = ImGui::GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        ImGui_ImplSDLRenderer2_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+        char text[16];
+        std::snprintf(text, sizeof(text), "%d FPS", rate);
+        const ImVec2 extent = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, text);
+        const float m = 6.0f * scale;
+        ImDrawList* draw = ImGui::GetForegroundDrawList();
+        draw->AddRectFilled(ImVec2(m, m), ImVec2(3.0f * m + extent.x, 2.0f * m + extent.y),
+                            IM_COL32(0, 0, 0, 170), 4.0f * scale);
+        draw->AddText(strong, strong->FontSize, ImVec2(2.0f * m, 1.5f * m), IM_COL32(255, 255, 255, 255), text);
+        ImGui::Render();
+        ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+        io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+    }
+
     void draw(SDL_Window* window, SDL_Renderer* renderer) {
         if (!script.commands.empty() && !start(window, renderer)) broken = true;
         run_script(window);
         if (!open) {
+            if (display.fps && !broken) counter(window, renderer);
             take_shot(renderer);
             return;
         }
@@ -1168,17 +1390,7 @@ struct PauseMenu::Impl {
             return;
         }
         const Current use(context);
-        int w = 0, h = 0, out_w = 0, out_h = 0;
-        SDL_GetWindowSize(window, &w, &h);
-        SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
-        // Large enough to read: it grows with a tall window and shrinks to fit a
-        // short one, down to a limit.
-        const float fits = std::min((h - 16.0f) / kPanelHeight, (w - 16.0f) / kPanelWidth);
-        float to = std::min({fits, std::max(1.0f, h / 720.0f), kBiggestScale});
-        to = std::floor(std::max(to, kSmallestScale) * 20.0f + 0.001f) / 20.0f;
-        if (to != scale) {
-            build(to, w > 0 ? std::max(1.0f, static_cast<float>(out_w) / w) : 1.0f);
-        }
+        fit(window, renderer);
         ImGui_ImplSDLRenderer2_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         // Without a controller the backend says there is none, and Dear ImGui would
@@ -1202,7 +1414,12 @@ PauseMenu::PauseMenu(const std::filesystem::path& program_dir, bool to_launcher,
     ui::set_language(impl_->prefs.language);
     impl_->th = launcher_theme_default();
     sala::theme_colours(impl_->prefs.theme, impl_->th);
+    impl_->read_keys(program_dir / "keybinds.ini");
 }
+
+void PauseMenu::set_players(const std::vector<Player>& players) { impl_->players = players; }
+bool PauseMenu::muted() const { return impl_->muted; }
+void PauseMenu::unmute() { impl_->muted = false; }
 
 PauseMenu::~PauseMenu() {
     if (!impl_->context) return;
@@ -1233,7 +1450,7 @@ bool PauseMenu::take_volume(int* pct) {
     Impl& m = *impl_;
     if (!m.volume_apply) return false;
     m.volume_apply = false;
-    if (pct) *pct = m.volume;
+    if (pct) *pct = m.muted ? 0 : m.volume;
     return true;
 }
 

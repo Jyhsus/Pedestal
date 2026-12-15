@@ -86,6 +86,8 @@ public:
 
     // A player who had a controller during the session and lost it, or -1.
     int missing() const;
+    // Had a controller during the session and has none now.
+    bool lost(unsigned player) const;
 
     // pad_buttons() of that player's controller, or 0.
     std::uint16_t buttons(unsigned player) const;

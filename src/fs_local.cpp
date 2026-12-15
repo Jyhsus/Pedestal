@@ -757,7 +757,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                     canvas.assign(static_cast<std::size_t>(canvas_w) * canvas_h * 3, 0);
                     layout = local_layout(static_cast<int>(players), canvas_w, canvas_h, view_w, kHeight,
                                           shown.integer_scale);
-                    scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h, shown.soft_pixels);
                     log.line("window %dx%d, each view %dx%d (%.3fx)", canvas_w, canvas_h, layout.view[0].w,
                              layout.view[0].h, static_cast<double>(layout.view[0].w) / view_w);
                 }
@@ -767,7 +767,9 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 // Interpolated views are drawn and scaled at once, one per thread.
                 if (!interp.empty()) {
                     if (interp_scalers.size() != players) interp_scalers.resize(players);
-                    for (auto& sc : interp_scalers) sc.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    for (auto& sc : interp_scalers) {
+                        sc.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h, shown.soft_pixels);
+                    }
                     interp_pool->run(players, [&](unsigned id) {
                         const ViewRect& view = layout.view[id];
                         if (view.w < 1 || view.h < 1) return;
@@ -969,6 +971,10 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             canvas_w = 0;   // lay the views out again
             log.line("pause menu: image size %s", wanted.integer_scale ? "integer" : "fit");
         }
+        if (wanted.soft_pixels != shown.soft_pixels) {
+            canvas_w = 0;
+            log.line("pause menu: pixels %s", wanted.soft_pixels ? "smoothed" : "sharp");
+        }
         if (wanted.screen != shown.screen) {
             window.set_screen_model(kScreenModels[wanted.screen]);
             log.line("pause menu: screen \"%s\"", kScreenModels[wanted.screen]);
@@ -1004,12 +1010,16 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             window.set_surface_size(native_w, native_h);   // the scale steps are in views
             window.adjust_scale(events.window_bigger ? 1 : -1);
         }
+        if ((events.volume_up || events.volume_down) && menu.muted()) {
+            menu.unmute();
+            window.set_volume(menu.volume());
+        }
         if (events.volume_up) window.set_volume(window.volume() + 5);
         if (events.volume_down) window.set_volume(window.volume() - 5);
         if (events.toggle_fps) window.set_fps_readout(!window.fps_readout());
         // While closed, the menu follows what the hotkeys change.
         if (!menu.open()) {
-            menu.set_volume(window.volume());
+            if (!menu.muted()) menu.set_volume(window.volume());
             shown.fullscreen = window.fullscreen() != 0;
             shown.window_scale = window.window_scale();
             shown.fps = window.fps_readout();
@@ -1053,6 +1063,21 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         }
 
         menu.set_missing_player(seats.missing());
+        if (menu.open()) {
+            std::vector<PauseMenu::Player> who(players);
+            for (unsigned id = 0; id < players; ++id) {
+                who[id].file = plan.file[id] == kGuestFile ? -1 : plan.file[id];
+                who[id].keyboard = plan.keyboard == static_cast<int>(id);
+                const int instance = seats.instance(id);
+                if (instance >= 0) {
+                    SDL_GameController* pad = SDL_GameControllerFromInstanceID(instance);
+                    const char* name = pad ? SDL_GameControllerName(pad) : nullptr;
+                    who[id].pad = name ? name : "Controller";
+                }
+                who[id].lost = seats.lost(id);
+            }
+            menu.set_players(who);
+        }
         // No GBA runs while paused or while the menu is up: play goes on from
         // the same frame.
         const bool frozen = paused || menu.open();

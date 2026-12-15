@@ -2687,6 +2687,31 @@ display scales; a controller lost with the menu open; fullscreen from the menu o
 real display (the headless display is 1024×768); how it looks to the maintainer. No
 independent review.
 
+**Reorganized, with new options (14 Dec 2026; maintainer's choices, "one panel everywhere" and then "a game menu, not
+only settings"; the launcher's Settings are still to follow).** The left column holds *Resume* (focused when it opens),
+the categories *Players*, *Controls*, *Image*, *Sound* and *Advanced*, and at its foot *Back to the menu* and *Quit
+Pedestal* (only *Quit the game* without a launcher), each behind the same confirmation as before.
+
+* **Players** (to look at): each player's file, controller and keyboard, and *Controller disconnected* for one that
+  was lost during the session.
+* **Controls** (to look at): the launcher's pictures for the keyboard (player 1 of `keybinds.ini`) or an Xbox,
+  Switch or PlayStation pad; the one in use is shown first. A narrow page puts a control's name over what it does.
+* **Image:** fullscreen, window size, **pixels sharp or smoothed** (new: `ViewScaler` mixes neighbours; this session
+  only), fit (fill the window or exact pixels), colors (the screen models), motion original or smooth.
+* **Sound:** volume and **silence** (new: the window gets 0, the kept volume does not change; moving the volume or a
+  volume hotkey ends it; this session only).
+* **Advanced:** game speed, pictures per second, **FPS counter**, which besides the title is now drawn in the top left
+  corner while the game runs (presents counted over half a second).
+
+The notes under the options are gone (the 16:9 and volume warnings stay): one place under the page says what the
+control in focus does. The panel is 780x540 and all but opaque. Q/E or LB/RB change category (`category:0` to `4` in
+the script, in the order above). **Checked by script** in a stage: keyboard and virtual pad walks, the confirmation,
+dark and light, 1280x720 and 800x600, clicks on the column, every page's picture, the counter while playing, the
+smoothed filter (15,482 colors against 7,441 in the same frame), 24 `fs_` tests. **Not checked:** the maintainer's
+trial of the new options, a physical controller, 16:9, the cost of smoothed pixels with four views, a real controller
+name on *Players*. In a 480x320 window the last button reaches the hints. Save states and restarting a level are left
+out on purpose: they could desynchronize the linked GBAs or damage a game.
+
 ### Local play: game volume in the pause menu (2 Dec 2026)
 
 *Why.* The maintainer reported (second-hand, from a friend's computer) that candidate 2
@@ -3252,7 +3277,7 @@ is the same. The command-line paths (`--local`, `--slot`, netplay, `--frames`) k
   window: the window keeps the size the player leaves.
 - **Closing:** fullscreen has no close button. On the launcher's first page Esc (or a controller's B) asks *Quit
   Pedestal?*, with Cancel in focus; in a game, Esc opens the pause menu, which has *Quit Pedestal* under *Back to the
-  launcher*, with the same confirmation as leaving (the save is written first).
+  menu*, with the same confirmation as leaving (the save is written first).
 - **Renderer:** a window that had a Direct3D 11 renderer can no longer show OpenGL (measured with a probe: the launcher
   stayed frozen on return), and SDL's "direct3d" driver becomes d3d11 in fullscreen. The game therefore draws with SDL's
   OpenGL renderer on this window.

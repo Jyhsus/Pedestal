@@ -160,6 +160,10 @@ int PadSeats::missing() const {
     return -1;
 }
 
+bool PadSeats::lost(unsigned player) const {
+    return player < players_ && seats_[player].lost && !seats_[player].pad;
+}
+
 int PadSeats::instance(unsigned player) const {
     return player < players_ && seats_[player].pad ? seats_[player].instance : -1;
 }

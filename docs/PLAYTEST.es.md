@@ -122,8 +122,8 @@ Terminad una fase entera, con su jefe. Anota qué fase y cuánto se tardó.
 ### F. Salir y volver a abrir (guardado)
 1. Para volver al launcher: en la pantalla de enlace (P1–P4), cualquier
    jugador pulsa **B dos veces**. Desde cualquier punto, **Esc** abre el menú
-   de pausa, que detiene a todos los jugadores; en su categoría **Partida**,
-   **Volver al launcher** pide confirmación, con Cancelar seleccionado. Cerrar la
+   de pausa, que detiene a todos los jugadores; **Volver al menú**, al pie de su
+   columna izquierda, pide confirmación, con Cancelar seleccionado. Cerrar la
    ventana también termina la sesión y guarda.
 2. Vuelve a abrir el juego. En la pantalla de jugadores (**Jugar**, únete y usa arriba y abajo), comprueba que cada
    archivo usado conserva su progreso y que los demás archivos siguen igual.

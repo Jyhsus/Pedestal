@@ -121,7 +121,7 @@ took.
 ### F. Quit and open again (saving)
 1. To go back to the launcher: on the link screen (P1–P4), any player
    presses **B twice**. From anywhere, **Esc** opens the pause menu, which
-   stops every player; in its **Game** category **Back to the launcher** asks for
+   stops every player; **Back to the menu**, at the foot of its left column, asks for
    confirmation, with Cancel selected. Closing the window also ends the session
    and saves.
 2. Open the game again. On the player screen (**Play**, join, then up and down), check that each file that was

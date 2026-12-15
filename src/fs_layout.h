@@ -95,15 +95,18 @@ inline LocalLayout local_layout(int views, int canvas_w, int canvas_h, int view_
 // Scales RGB888 frames into a view. Each source pixel becomes a block of
 // floor(scale) whole canvas pixels and only the leftover fraction is blended
 // at the block edges, so pixels keep one size and stay sharp at any window
-// size. At a whole scale this is exact pixel repetition. Not a smoothing
-// filter: no neighbouring pixels are mixed inside a block.
+// size. At a whole scale this is exact pixel repetition: no neighbouring pixels
+// are mixed inside a block. With `smooth` they are, across the whole pixel.
 class ViewScaler {
 public:
-    void resize(int src_w, int src_h, int dst_w, int dst_h) {
-        if (src_w == src_w_ && src_h == src_h_ && dst_w == dst_w_ && dst_h == dst_h_) return;
+    void resize(int src_w, int src_h, int dst_w, int dst_h, bool smooth = false) {
+        if (src_w == src_w_ && src_h == src_h_ && dst_w == dst_w_ && dst_h == dst_h_ && smooth == smooth_) {
+            return;
+        }
+        smooth_ = smooth;
         src_w_ = src_w; src_h_ = src_h; dst_w_ = dst_w; dst_h_ = dst_h;
-        make_axis(x_, dst_w, src_w);
-        make_axis(y_, dst_h, src_h);
+        make_axis(x_, dst_w, src_w, smooth);
+        make_axis(y_, dst_h, src_h, smooth);
         rows_.assign(static_cast<std::size_t>(src_h) * dst_w * 3, 0);
     }
 
@@ -149,14 +152,14 @@ private:
         unsigned weight = 0;
     };
 
-    static void make_axis(std::vector<Tap>& axis, int dst, int src) {
+    static void make_axis(std::vector<Tap>& axis, int dst, int src, bool smooth) {
         axis.assign(static_cast<std::size_t>(std::max(dst, 0)), {});
         const double scale = static_cast<double>(dst) / src;
         const double block = std::max(1.0, std::floor(scale));
         for (int i = 0; i < dst; ++i) {
             const double u = (i + 0.5) / scale - 0.5;
             const double whole = std::floor(u);
-            const double f = std::clamp((u - whole - 0.5) * block + 0.5, 0.0, 1.0);
+            const double f = std::clamp(smooth ? u - whole : (u - whole - 0.5) * block + 0.5, 0.0, 1.0);
             int index = static_cast<int>(whole);
             unsigned weight = static_cast<unsigned>(f * 256.0 + 0.5);
             if (weight == 256) { ++index; weight = 0; }
@@ -167,6 +170,7 @@ private:
     }
 
     int src_w_ = 0, src_h_ = 0, dst_w_ = 0, dst_h_ = 0;
+    bool smooth_ = false;
     std::vector<Tap> x_, y_;
     std::vector<std::uint8_t> rows_;
 };

@@ -2891,6 +2891,35 @@ un mando con el menú abierto; pantalla completa desde el menú en una pantalla 
 (la pantalla sin ventana visible es de 1024×768); cómo lo ve el responsable. Sin
 revisión independiente.
 
+**Reorganizado y con opciones nuevas (14 dic 2026; elecciones del mantenedor, «un mismo panel en todas partes» y
+después «un menú de juego, no solo de ajustes»; faltan los Ajustes del launcher).** La columna izquierda tiene
+*Reanudar* (con el foco al abrir), las categorías *Jugadores*, *Controles*, *Imagen*, *Sonido* y *Avanzado* y, al pie,
+*Volver al menú* y *Salir de Pedestal* (solo *Cerrar el juego* sin launcher), cada una tras la misma confirmación de
+antes.
+
+* **Jugadores** (solo consulta): la partida, el mando y el teclado de cada jugador, y *Mando desconectado* a quien lo
+  perdió durante la sesión.
+* **Controles** (solo consulta): los dibujos del launcher para el teclado (jugador 1 de `keybinds.ini`) o un mando
+  Xbox, Switch o PlayStation; primero se muestra el que se está usando. Si la página es estrecha, el nombre del control
+  va encima de lo que hace.
+* **Imagen:** pantalla completa, tamaño de ventana, **píxeles nítidos o suavizados** (nueva: `ViewScaler` mezcla
+  vecinos; solo la sesión), ajuste (llenar la ventana o píxel exacto), colores (los modelos de pantalla), movimiento
+  original o fluido.
+* **Sonido:** volumen y **silenciar** (nueva: la ventana recibe 0 y el volumen guardado no cambia; mover el volumen o
+  su atajo lo quita; solo la sesión).
+* **Avanzado:** velocidad del juego, imágenes por segundo y **contador de FPS**, que además del título se dibuja ahora
+  en la esquina superior izquierda mientras se juega (fotogramas presentados en medio segundo).
+
+Las notas bajo las opciones desaparecen (los avisos de 16:9 y de volumen se quedan): un solo sitio bajo la página dice
+qué hace el control con el foco. El panel mide 780x540 y es casi opaco. Q/E o LB/RB cambian de categoría
+(`category:0` a `4` en el guion, en el orden anterior). **Comprobado con guion** dentro de un nivel: recorridos con
+teclado y mando virtual, la confirmación, oscuro y claro, 1280x720 y 800x600, clics en la columna, la imagen de cada
+página, el contador jugando, el filtro suavizado (15.482 colores frente a 7.441 en el mismo fotograma), 24 pruebas
+`fs_`. **Sin comprobar:** la prueba del mantenedor de las opciones nuevas, un mando físico, 16:9, el coste de los
+píxeles suavizados con cuatro vistas, el nombre de un mando real en *Jugadores*. En una ventana de 480x320 el último
+botón llega hasta las indicaciones. Guardar estados y reiniciar un nivel quedan fuera a propósito: podrían
+desincronizar las GBA enlazadas o dañar una partida.
+
 ### Juego local: volumen del juego en el menú de pausa (2 dic 2026)
 
 *Por qué.* El responsable comunicó (de segunda mano, desde el ordenador de un amigo) que
@@ -3486,7 +3515,7 @@ uno a otro no se ve el escritorio ni aparece un segundo icono en la barra de tar
   muestra con esta ventana: conserva el tamaño que le deje el jugador.
 - **Cerrar:** a pantalla completa no hay botón de cerrar. En la primera página del launcher, Esc (o B en un mando)
   pregunta *¿Salir de Pedestal?*, con Cancelar seleccionado; en una partida, Esc abre el menú de pausa, que tiene
-  *Salir de Pedestal* debajo de *Volver al launcher*, con la misma confirmación que al volver (antes se guarda).
+  *Salir de Pedestal* debajo de *Volver al menú*, con la misma confirmación que al volver (antes se guarda).
 - **Renderizador:** una ventana que ha tenido un renderizador Direct3D 11 ya no puede mostrar OpenGL (medido con una
   sonda: el launcher quedaba congelado al volver), y el controlador «direct3d» de SDL pasa a d3d11 en pantalla completa.
   Por eso el juego dibuja con el renderizador OpenGL de SDL en esta ventana.

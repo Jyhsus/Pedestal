@@ -156,6 +156,7 @@ void unplug_and_replug() {
     detach(p2);
     frames(seats, 1);
     CHECK(seats.missing() == 1);
+    CHECK(seats.lost(1) && !seats.lost(0));
     frames(seats, kScan * 3);
     CHECK(seats.instance(1) < 0 && seats.missing() == 1);
 
@@ -220,6 +221,7 @@ void plan_without_pad_waits() {
     fsr::PadSeats seats({0, 1, fsr::kNoPad, fsr::kNoPad}, 3, {});
     CHECK(seats.instance(0) == a.instance && seats.instance(1) < 0 && seats.instance(2) < 0);
     CHECK(seats.missing() < 0);   // never had one: not "disconnected"
+    CHECK(!seats.lost(1) && !seats.lost(2));
     Virtual b = attach("Pad B", 2);
     frames(seats, kScan);
     CHECK(seats.instance(1) == b.instance);
