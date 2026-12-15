@@ -570,7 +570,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     // The program's own window keeps the mode it has (fs_window.h).
     if (!window::handle()) window.set_fullscreen(boot.fullscreen ? 1 : 0);
     window.set_volume(boot.volume);
-    window.set_fps_readout(boot.show_fps);
+    window.set_fps_readout(boot.show_fps || plan.fps);
     window.set_gamepad_enabled(false);   // PadSeats (fs_pads.h) owns every controller
     if (SDL_DisplayMode mode{}; SDL_GetCurrentDisplayMode(0, &mode) == 0) display_hz = mode.refresh_rate;
     interp_hz = pictures_hz(plan.smooth_hz);
@@ -611,10 +611,11 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     shown.fullscreen = window.fullscreen() != 0;
     shown.window_scale = window.window_scale();
     shown.integer_scale = plan.integer_scale;
+    shown.soft_pixels = plan.soft_pixels;
     for (int i = 0; i < kScreenModelCount; ++i) {
         if (boot.screen == kScreenModels[i]) shown.screen = i;
     }
-    shown.fps = boot.show_fps;
+    shown.fps = boot.show_fps || plan.fps;
     shown.smooth_available = interp_possible;
     shown.smooth = !interp.empty();
     shown.smooth_hz = forced_hz >= 61 ? static_cast<int>(forced_hz) : plan.smooth_hz;

@@ -110,6 +110,8 @@ std::string asset_path(const char* relative) {
 
 }  // namespace
 
+void draw_emblem(ImDrawList* draw, ImVec2 at, float size);
+
 LngColor seat_colour(int seat, bool light);   // with the Local page, below
 
 void theme_colours(ui::Theme theme, LauncherTheme& colours) { palette(theme, colours); }
@@ -250,12 +252,13 @@ struct Launcher::Impl {
     void heading(const LauncherTheme& th, const char* s);
     bool menu_row(const LauncherTheme& th, const char* name, const char* label, const char* note,
                   bool enabled, float width);
-    int settings_tab = 0;           // Display, Sound, General
+    int settings_tab = 1;           // Controls, Image, Sound, Advanced, General
+    const char* row_help = nullptr;  // of the setting under the focus or the mouse
+    bool on_categories = false;      // a category has the focus
+    bool row_steps = false;          // left and right belong to the focused row
     bool choice(const LauncherTheme& th, const char* name, const char* label, const char* help,
                 const char* const* items, int count, int& value, bool enabled = true,
                 bool wraps = true);
-    bool tab_row(const LauncherTheme& th, const char* const* ids, const char* const* labels,
-                 int count, int& value, bool keys = true);
 
     void home(LauncherModel* m, const LauncherTheme& th);
     // Left and right between the menu and the update card: `item` has the focus.
@@ -437,7 +440,10 @@ void Launcher::Impl::style_hook() {
 // ---- navigation ---------------------------------------------------------------
 
 void Launcher::Impl::measure_column() {
-    const float available = ImGui::GetContentRegionAvail().x;
+    float available = ImGui::GetContentRegionAvail().x;
+    // The scrollbar's room is kept on a page that has none, so that the column
+    // does not move aside when a long page brings one.
+    if (!ImGui::GetCurrentWindow()->ScrollbarY) available -= ImGui::GetStyle().ScrollbarSize;
     column_w = std::min(available, kColumnMax);
     column_x = ImGui::GetCursorPosX() + (available - column_w) * 0.5f;
 }
@@ -469,8 +475,8 @@ void Launcher::Impl::go(LauncherModel* m, Tab tab) {
             launcher_model_set_view(m, LNG_VIEW_SETTINGS);
             break;
         case Tab::Controls:
-            section = Section::Controls;
-            launcher_model_set_view(m, LNG_VIEW_DASHBOARD);
+            settings_tab = 0;
+            launcher_model_set_view(m, LNG_VIEW_SETTINGS);
             break;
         case Tab::GameFiles:
             section = Section::GameFiles;
@@ -519,7 +525,6 @@ void Launcher::Impl::go_back(LauncherModel* m) {
     } else if (m->view == LNG_VIEW_DASHBOARD) {
         if (section == Section::Home) return;   // nowhere further back
         if (section == Section::Local) from = "menu.play";
-        else if (section == Section::Controls) from = "menu.controls";
     }
     go(m, Tab::Play);
     restore = from;
@@ -755,11 +760,10 @@ bool Launcher::Impl::choice(const LauncherTheme& th, const char* name, const cha
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
-    ImFont* small = small_font ? small_font : ImGui::GetFont();
-    const float wrap = width - kControlWidth - 18.0f * 3.0f;
-    const float help_h =
-        help ? small->CalcTextSizeA(small->FontSize, FLT_MAX, wrap, help).y : 0.0f;
-    const float height = help ? std::max(64.0f, 38.0f + help_h + 10.0f) : 52.0f;
+    const float height = 46.0f;
+    // Off and on, and the like: left and right are not theirs, so that left goes
+    // back to the categories.
+    const bool steps = count > 2;
     focus_before(name);
     ImGui::BeginDisabled(!enabled);
     bool clicked = ImGui::InvisibleButton(name, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
@@ -768,7 +772,8 @@ bool Launcher::Impl::choice(const LauncherTheme& th, const char* name, const cha
     const ImGuiID id = ImGui::GetItemID();
     if (ImGui::IsItemFocused()) moves.own_mark();
     int step = 0;
-    if (focused && count > 1) {
+    if (focused && steps) {
+        row_steps = true;
         // Left and right are the row's: they do not move the focus away.
         for (const ImGuiKey key : {ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft}) {
             if (ImGui::IsKeyPressed(key, false)) step = -1;
@@ -789,6 +794,7 @@ bool Launcher::Impl::choice(const LauncherTheme& th, const char* name, const cha
         if (count > 0 && !by_mouse) wraps = true;   // one button must reach every value
     }
     const float lit = moves.highlight(name, enabled && (focused || hovered));
+    if (help && (hovered || (focused && !ImGui::IsAnyItemHovered()))) row_help = help;
     ImGui::EndDisabled();
 
     bool changed = false;
@@ -809,49 +815,26 @@ bool Launcher::Impl::choice(const LauncherTheme& th, const char* name, const cha
         draw->AddRect(at, ImVec2(at.x + width, at.y + height), u32(th.border), th.radius_sm);
     }
     const LngColor ink = blend(enabled ? th.text : th.text_muted, th.panel, lit);
-    const LngColor faint = blend(th.text_muted, th.panel, lit * 0.8f);
-    const float label_y = help ? at.y + 11.0f : at.y + (height - strong->FontSize) * 0.5f;
+    const float label_y = at.y + (height - strong->FontSize) * 0.5f;
     draw->AddText(strong, strong->FontSize, ImVec2(at.x + 18.0f, label_y), u32(ink), label);
-    if (help) {
-        draw->AddText(small, small->FontSize, ImVec2(at.x + 18.0f, at.y + 36.0f), u32(faint), help,
-                      nullptr, wrap);
-    }
     const float middle = std::floor(at.y + height * 0.5f);
     const auto arrow = [&](float x, float to) {   // pointing to `to` * right
         draw->AddTriangleFilled(ImVec2(x - 4.0f * to, middle - 7.0f),
                                 ImVec2(x - 4.0f * to, middle + 7.0f),
                                 ImVec2(x + 5.0f * to, middle), u32(ink));
     };
-    if (count == 0) {
+    if (count == 0 && !items) {
         arrow(right - 8.0f, 1.0f);
     } else {
-        if (enabled && (wraps || value > 0)) arrow(left + 12.0f, -1.0f);
-        if (enabled && (wraps || value < count - 1)) arrow(right - 8.0f, 1.0f);
-        const char* shown = items[std::clamp(value, 0, count - 1)];
+        if (enabled && steps && (wraps || value > 0)) arrow(left + 12.0f, -1.0f);
+        if (enabled && steps && (wraps || value < count - 1)) arrow(right - 8.0f, 1.0f);
+        const char* shown = items[count ? std::clamp(value, 0, count - 1) : 0];
         const float w = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, shown).x;
         draw->AddText(strong, strong->FontSize,
                       ImVec2(left + (kControlWidth - w) * 0.5f, middle - strong->FontSize * 0.5f),
                       u32(ink), shown);
     }
     return count == 0 ? taken : changed;
-}
-
-// Category tabs, also changed with Q and E or the shoulder buttons.
-bool Launcher::Impl::tab_row(const LauncherTheme& th, const char* const* ids,
-                             const char* const* labels, int count, int& value, bool keys) {
-    const int before = value;
-    const float width = ImGui::GetContentRegionAvail().x;
-    const float each = (width - 10.0f * (count - 1)) / count;
-    for (int i = 0; i < count; ++i) {
-        if (i) ImGui::SameLine(0.0f, 10.0f);
-        if (pill(th, ids[i], labels[i], value == i, each)) value = i;
-    }
-    if (keys && popups_open == 0) {
-        const auto hit = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
-        if (hit(ImGuiKey_Q) || hit(ImGuiKey_GamepadL1)) value = (value + count - 1) % count;
-        if (hit(ImGuiKey_E) || hit(ImGuiKey_GamepadR1)) value = (value + 1) % count;
-    }
-    return value != before;
 }
 
 // ---- header and footer ----------------------------------------------------------
@@ -942,14 +925,11 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
         ImGui::SetCursorPosX(column_x);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        for (int i = 0; i < 4; ++i) {
-            const ImVec2 a(at.x + (i % 2) * 14.0f, at.y + 5.0f + (i / 2) * 14.0f);
-            draw->AddRectFilled(a, ImVec2(a.x + 12.0f, a.y + 12.0f),
-                                u32(seat_colour(i, prefs.theme == ui::Theme::Light)), 3.0f);
-        }
+        constexpr float kMark = 34.0f;
+        draw_emblem(draw, ImVec2(at.x, at.y + 18.0f - kMark * 0.5f), kMark);
         ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
         draw->AddText(strong, strong->FontSize,
-                      ImVec2(at.x + 36.0f, at.y + 18.0f - strong->FontSize * 0.5f), u32(th.text),
+                      ImVec2(at.x + kMark + 12.0f, at.y + 18.0f - strong->FontSize * 0.5f), u32(th.text),
                       "Pedestal");
         const ImVec2 line(at.x, at.y + kHeaderHeight);
         draw->AddRectFilled(line, ImVec2(line.x + column_w, line.y + 1.0f), u32(th.border));
@@ -989,7 +969,8 @@ void Launcher::Impl::footer(LauncherModel* m, const LauncherTheme& th) {
     controls::draw_hints(th, small_font ? small_font : ImGui::GetFont(), nav_device,
                          ImGui::GetCursorScreenPos(),
                          home ? tr("Quit", "Salir") : nullptr,
-                         m->view == LNG_VIEW_SETTINGS || section == Section::Controls);
+                         m->view == LNG_VIEW_SETTINGS,
+                         tr("Categories", "Categor\xC3\xAD""as"));
     if (home) {
         ImGui::SetCursorPos(ImVec2(column_x + 4.0f, top + 10.0f));
         text(small_font, th.text_muted, ("v" + setup.version).c_str());
@@ -1048,8 +1029,6 @@ int Launcher::Impl::body(LauncherModel* m, const LauncherTheme& th) {
         local_page(m, th);
     } else if (section == Section::Files) {
         file_page(m, th);
-    } else if (section == Section::Controls) {
-        controls_page(m, th);
     } else if (section == Section::GameFiles) {
         game_files(m, th);
     } else if (section == Section::Prepare) {
@@ -1137,13 +1116,6 @@ void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
                 if (menu_row(th, "menu.settings", tr("Settings", "Ajustes"), nullptr, true, width)) {
                     go(m, Tab::Settings);
                     restore = "set.mode";
-                }
-                break;
-            case menu::Item::Controls:
-                if (menu_row(th, "menu.controls", tr("Controls", "Controles"), nullptr, true,
-                             width)) {
-                    go(m, Tab::Controls);
-                    restore = "ctl.keyboard";
                 }
                 break;
             case menu::Item::Mods:
@@ -2225,15 +2197,15 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
 
     ImGuiWindow* page = ImGui::GetCurrentWindow();
     const float view_top = page->InnerClipRect.Min.y;
-    constexpr float kCaption = 28.0f, kTitles = 24.0f, kRow = 32.0f, kGap = 5.0f, kMore = 36.0f;
+    constexpr float kCaption = 28.0f, kRow = 46.0f, kGap = 6.0f;
     const float map_h =
-        controls::keyboard_height(width, std::max(page->InnerClipRect.GetHeight() * 0.5f, 180.0f));
-    const float pinned_h = map_h + kCaption + kTitles;
+        controls::keyboard_height(width, std::max(page->InnerClipRect.GetHeight() * 0.4f, 170.0f));
+    const float pinned_h = map_h + kCaption;
     const ImVec2 flow = ImGui::GetCursorScreenPos();
     // They stay while the list reaches the bottom of the page and leave with it,
     // so that what follows has the whole page.
     const float list_end = flow.y + pinned_h + ImGui::GetStyle().ItemSpacing.y +
-                           controls::kInputs * (kRow + kGap) + kMore + kGap;
+                           (controls::kInputs + 1) * (kRow + kGap);
     const float pin_y =
         std::max(flow.y, view_top + std::min(0.0f, list_end - page->InnerClipRect.Max.y));
     const float cover = pin_y + pinned_h + 4.0f;
@@ -2256,23 +2228,21 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
     ImGui::SetCursorScreenPos(flow);
     ImGui::Dummy(ImVec2(width, pinned_h));
 
-    const float second = width * 0.5f;
     int focused = -1, hovered = -1;
     static const int order[controls::kInputs] = {4, 5, 6, 7, 8, 9, 0, 1, 2, 3};
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, kGap));
+    int unused = 0;
     for (const int b : order) {
-        char id[24], name[16], key[64];
-        std::snprintf(id, sizeof(id), "###bind%d", b);
+        char name[16], key[64];
         std::snprintf(name, sizeof(name), "ctl.bind%d", b);
         const bool this_one = listening && m->capture_btn == b;
-        focus_before(name);
+        const char* const value[] = {this_one ? tr("press a key...", "pulsa una tecla...")
+                                              : controls::key_text(binds[b], key, sizeof(key))};
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        if (this_one) ImGui::PushStyleColor(ImGuiCol_Button, vec(th.accent_dim));
-        if (ImGui::Button(id, ImVec2(width, kRow))) {
+        if (choice(th, name, controls::control_name(b), nullptr, value, 0, unused)) {
             m->cfg_player = 0;
             launcher_model_begin_capture(m, b);
         }
-        if (this_one) ImGui::PopStyleColor();
         // Not a row the picture lies over.
         if (ImGui::IsItemHovered() && ImGui::GetIO().MousePos.y >= cover) hovered = b;
         if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
@@ -2281,22 +2251,10 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
             if (bind_in_view != b) reveal(at.y);
             bind_in_view = b;
         }
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const float y = at.y + (kRow - strong->FontSize) * 0.5f;
-        const LngColor ink = this_one ? th.accent_text : th.text;
-        draw->AddText(strong, strong->FontSize, ImVec2(at.x + 18.0f, y),
-                      u32(this_one ? th.accent_text : th.text),
-                      this_one ? tr("press a key...", "pulsa una tecla...")
-                               : controls::key_text(binds[b], key, sizeof(key)));
-        draw->AddText(strong, strong->FontSize, ImVec2(at.x + second + 18.0f, y), u32(ink),
-                      controls::control_name(b));
-        draw->AddRectFilled(ImVec2(at.x + second, at.y + 7.0f),
-                            ImVec2(at.x + second + 1.0f, at.y + kRow - 7.0f), u32(th.border));
     }
     const ImVec2 more_at = ImGui::GetCursorScreenPos();
-    focus_before("ctl.more");
-    if (ImGui::Button(tr("More keyboard options", "Más opciones del teclado"),
-                      ImVec2((width - 10.0f) / 2.0f, kMore))) {
+    if (choice(th, "ctl.more", tr("More keyboard options", "M\xC3\xA1s opciones del teclado"), nullptr,
+               nullptr, 0, unused)) {
         // The stock page: assign all in turn, restore the defaults.
         launcher_model_open_config(m, 0);
     }
@@ -2311,8 +2269,12 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
 
     // Drawn after the rows, so that it lies over those scrolled beneath it.
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(ImVec2(flow.x - 6.0f, pin_y), ImVec2(flow.x + width + 6.0f, pin_y + pinned_h),
-                        u32(th.background));
+    // Only while the page has gone up under it: at rest it would be a box of its
+    // own, unlike the other categories.
+    if (pin_y > flow.y + 0.5f) {
+        draw->AddRectFilled(ImVec2(flow.x, pin_y), ImVec2(flow.x + width, pin_y + pinned_h),
+                            u32(th.background));
+    }
     const int in_focus = hovered >= 0 ? hovered : focused;
     const bool on_picture = controls::keyboard_map(
         th, small, binds, in_focus, listening ? m->capture_btn : -1, ImVec2(flow.x, pin_y), width,
@@ -2327,29 +2289,21 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
                  "Elige una asignación para cambiar su tecla. Las usa quien tenga el teclado.");
     draw->AddText(small, small->FontSize, ImVec2(flow.x + 2.0f, pin_y + map_h + 6.0f),
                   u32(listening ? th.warn : th.text_muted), caption);
-    const float titles_y = pin_y + map_h + kCaption + 3.0f;
-    draw->AddText(strong, strong->FontSize, ImVec2(flow.x + 18.0f, titles_y), u32(th.text_muted),
-                  tr("Keyboard key", "Tecla del teclado"));
-    draw->AddText(strong, strong->FontSize, ImVec2(flow.x + second + 18.0f, titles_y),
-                  u32(th.text_muted), tr("GBA control", "Control de GBA"));
     ImGui::SetCursorScreenPos(after);
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
 }
 
 void Launcher::Impl::controls_page(LauncherModel* m, const LauncherTheme& th) {
-    heading(th, tr("Controls", "Controles"));
     const float width = ImGui::GetContentRegionAvail().x;
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.0f, 6.0f));
 
-    const char* const devices[4] = {tr("Keyboard", "Teclado"), "Xbox", "Switch Pro",
+    const char* const devices[4] = {tr("Keyboard", "Teclado"), "Xbox", "Nintendo Switch",
                                     "PlayStation"};
-    static const char* const ids[4] = {"ctl.keyboard", "ctl.xbox", "ctl.switch", "ctl.playstation"};
     int device = static_cast<int>(map_device);
-    // While a key is being bound, Q and E are keys to bind.
-    if (tab_row(th, ids, devices, 4, device, !m->capturing && !m->hk_capturing)) {
+    if (choice(th, "ctl.keyboard", tr("Show", "Mostrar"),
+               nullptr, devices, 4, device)) {
         launcher_model_cancel_capture(m);
         map_device = static_cast<controls::Device>(device);
-        restore = ids[device];   // the focus follows Q and E
     }
     ImFont* small = small_font ? small_font : ImGui::GetFont();
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
@@ -2406,160 +2360,233 @@ void Launcher::Impl::hotkeys(LauncherModel* m, const LauncherTheme& th, float wi
              tr("Press the keys. Esc cancels, Backspace leaves it without any.",
                 "Pulsa las teclas. Esc cancela, Retroceso lo deja sin ninguna."));
     }
-    const float cell = (width - 10.0f) / 2.0f;
-    int shown = 0;
+    int unused = 0;
     for (int h = 0; h < LNG_HK_COUNT; ++h) {
         if (!(mask & (1u << h))) continue;
-        if (shown++ % 2) ImGui::SameLine(0.0f, 10.0f);
         const bool this_one = m->hk_capturing && m->capture_hk == static_cast<LngHotkey>(h);
-        char label[160], id[16];
-        std::snprintf(label, sizeof(label), "%s:  %s###hotkey%d", name(static_cast<LngHotkey>(h)),
-                      this_one ? tr("press the keys...", "pulsa las teclas...")
-                      : m->hotkeys[h][0] ? m->hotkeys[h]
-                                         : tr("(none)", "(ninguna)"),
-                      h);
+        const char* const value[] = {this_one ? tr("press the keys...", "pulsa las teclas...")
+                                     : m->hotkeys[h][0] ? m->hotkeys[h]
+                                                        : tr("(none)", "(ninguna)")};
+        char id[16];
         std::snprintf(id, sizeof(id), "ctl.hotkey%d", h);
-        focus_before(id);
-        if (this_one) ImGui::PushStyleColor(ImGuiCol_Button, vec(th.accent_dim));
-        if (ImGui::Button(label, ImVec2(cell, 36.0f))) {
+        if (choice(th, id, name(static_cast<LngHotkey>(h)), nullptr, value, 0, unused)) {
             launcher_model_begin_hk_capture(m, static_cast<LngHotkey>(h));
         }
-        if (this_one) ImGui::PopStyleColor();
     }
 }
 
 void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     heading(th, tr("Settings", "Ajustes"));
-    // Coming to one row in particular opens its tab.
-    if (restore == "set.mode") settings_tab = 0;
-    if (restore == "set.volume") settings_tab = 1;
-    if (restore == "set.files") settings_tab = 2;
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 10.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.0f, 8.0f));
-    static const char* const ids[] = {"set.tab.display", "set.tab.sound", "set.tab.general"};
-    const char* const tabs[] = {tr("Display", "Pantalla"), tr("Sound", "Sonido"),
-                                tr("General", "General")};
-    if (tab_row(th, ids, tabs, 3, settings_tab)) {
-        // Q and E leave the focus on the page it opened.
-        static const char* const firsts[] = {"set.mode", "set.volume", "set.files"};
-        if (ImGui::IsKeyPressed(ImGuiKey_Q, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ||
-            ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ||
-            ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) {
-            restore = firsts[settings_tab];
-        }
-    }
-    ImGui::Dummy(ImVec2(0.0f, 4.0f));
-    bool open_files = false;
-    [[maybe_unused]] const char* const off_on[] = {tr("Off", "No"), tr("On", "Sí")};
+    // Coming to one row in particular opens its category.
+    if (restore == "set.mode") settings_tab = 1;
+    if (restore == "set.volume") settings_tab = 2;
+    if (restore == "set.files") settings_tab = 4;
+    const int current = settings_tab;
+    row_help = nullptr;
+    row_steps = false;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.0f, 6.0f));
 
-    if (settings_tab == 0) {
+    // The categories down the left, in sight while a long page scrolls.
+    constexpr float kSide = 180.0f, kBetween = 22.0f, kTabH = 40.0f;
+    static const char* const ids[] = {"set.tab.controls", "set.tab.image", "set.tab.sound",
+                                      "set.tab.advanced", "set.tab.general"};
+    static const char* const firsts[] = {"ctl.keyboard", "set.mode", "set.volume", "set.speed",
+                                         "set.files"};
+    const char* const tabs[] = {tr("Controls", "Controles"), tr("Image", "Imagen"),
+                                tr("Sound", "Sonido"), tr("Advanced", "Avanzado"),
+                                tr("General", "General")};
+    ImGuiWindow* page = ImGui::GetCurrentWindow();
+    const ImVec2 flow = ImGui::GetCursorScreenPos();
+    const float side_y = std::max(flow.y, page->InnerClipRect.Min.y + 4.0f);
+    int chosen = current;
+    // Up and down from a setting stay among the settings: to Dear ImGui a category
+    // beside the next row is nearer than the row itself.
+    bool vertical = false;
+    for (const ImGuiKey key : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_GamepadDpadUp,
+                               ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickUp,
+                               ImGuiKey_GamepadLStickDown}) {
+        vertical = vertical || ImGui::IsKeyDown(key);
+    }
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, vertical && !on_categories);
+    bool on_one = false;
+    for (int i = 0; i < 5; ++i) {
+        ImGui::SetCursorScreenPos(ImVec2(flow.x, side_y + i * (kTabH + 6.0f)));
+        if (pill(th, ids[i], tabs[i], current == i, kSide, kTabH)) chosen = i;
+        on_one = on_one || ImGui::IsItemFocused();
+    }
+    ImGui::PopItemFlag();
+    on_categories = on_one;
+    // Q and E or the shoulder buttons: the category beside this one, on its page.
+    bool by_key = false;
+    if (popups_open == 0 && !m->capturing && !m->hk_capturing) {
+        const auto hit = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
+        if (hit(ImGuiKey_Q) || hit(ImGuiKey_GamepadL1)) chosen = (current + 4) % 5, by_key = true;
+        if (hit(ImGuiKey_E) || hit(ImGuiKey_GamepadR1)) chosen = (current + 1) % 5, by_key = true;
+    }
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(ImVec2(flow.x + kSide + kBetween * 0.5f, side_y),
+                        ImVec2(flow.x + kSide + kBetween * 0.5f + 1.0f, side_y + 5 * (kTabH + 6.0f)),
+                        u32(th.border));
+    ImGui::SetCursorScreenPos(flow);
+    ImGui::Indent(kSide + kBetween);
+    const float width = ImGui::GetContentRegionAvail().x;
+
+    bool open_files = false;
+    const char* const off_on[] = {tr("Off", "No"), tr("On", "S\xC3\xAD")};
+    const char* const at_start =
+        tr("Saved when you start a game.", "Se guarda al empezar a jugar.");
+    const auto keep = [&](bool (*store)(const std::filesystem::path&, const LocalPlan&, std::string*),
+                          const LocalPlan& plan) {
+        std::string error;
+        if (!setup.prefs_file.empty() && !store(setup.prefs_file, plan, &error)) {
+            std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
+        }
+    };
+
+    if (current == 0) {
+        controls_page(m, th);
+    } else if (current == 1) {
+        LocalPlan& plan = files(m).local();
         if (window::handle()) {
-            const char* const screens[] = {tr("Fullscreen", "Pantalla completa"), tr("Window", "Ventana")};
-            int screen = window::fullscreen() ? 0 : 1;
-            if (choice(th, "set.mode", tr("Display mode", "Modo de pantalla"),
+            int full = window::fullscreen() ? 1 : 0;
+            if (choice(th, "set.mode", tr("Fullscreen", "Pantalla completa"),
                        tr("At once, for the menus and the game. F11 or Alt+Enter changes it too.",
                           "Al momento, para los men\xC3\xBAs y el juego. Tambi\xC3\xA9n con F11 o Alt+Intro."),
-                       screens, 2, screen)) {
-                window::set_fullscreen(screen == 0);
-                launcher_model_set_fullscreen(m, screen == 0 ? 1 : 0);
+                       off_on, 2, full)) {
+                window::set_fullscreen(full == 1);
+                launcher_model_set_fullscreen(m, full);
             }
         } else {
-        const char* const modes[] = {tr("Windowed", "En ventana"),
-                                     tr("Borderless", "Completa sin bordes"),
-                                     tr("Exclusive", "Completa exclusiva")};
-        int mode = std::clamp(m->s.fullscreen, 0, 2);
-        // Local play opens Exclusive as borderless (fs_local.cpp).
-        if (choice(th, "set.mode", tr("Display mode", "Modo de pantalla"),
-                   mode == 2 ? tr("Local play uses Borderless instead",
-                                  "El juego local usa sin bordes en su lugar")
-                             : nullptr,
-                   modes, 3, mode)) {
-            launcher_model_set_fullscreen(m, mode);
-        }
-        }
-
-        // The program's window keeps the size the player leaves it at.
-        if (!window::handle()) {
+            const char* const modes[] = {tr("Windowed", "En ventana"),
+                                         tr("Borderless", "Completa sin bordes"),
+                                         tr("Exclusive", "Completa exclusiva")};
+            int mode = std::clamp(m->s.fullscreen, 0, 2);
+            // Local play opens Exclusive as borderless (fs_local.cpp).
+            if (choice(th, "set.mode", tr("Display mode", "Modo de pantalla"),
+                       mode == 2 ? tr("Local play uses Borderless instead",
+                                      "El juego local usa sin bordes en su lugar")
+                                 : nullptr,
+                       modes, 3, mode)) {
+                launcher_model_set_fullscreen(m, mode);
+            }
+            // The program's window keeps the size the player leaves it at.
             static const char* const scales[] = {"1\xC3\x97", "2\xC3\x97", "3\xC3\x97",
                                                  "4\xC3\x97", "5\xC3\x97", "6\xC3\x97"};
             int scale = std::clamp(m->s.window_scale, 1, 6) - 1;
-            const bool scale_changed =
-                choice(th, "set.scale", tr("Window scale", "Tamaño de ventana"),
-                       tr("Applies in windowed mode", "Se aplica en modo ventana"), scales, 6, scale);
             // A saved value above 6 stays until the player picks another.
-            if (scale_changed) launcher_model_set_scale(m, scale + 1);
+            if (choice(th, "set.scale", tr("Window size", "Tama\xC3\xB1o de ventana"),
+                       tr("Applies in windowed mode", "Se aplica en modo ventana"), scales, 6, scale)) {
+                launcher_model_set_scale(m, scale + 1);
+            }
         }
 
-        const char* const screens[] = {tr("Direct colors (Raw)", "Colores directos (Raw)"),
-                                       tr("Unlit", "Sin luz (Unlit)"),
-                                       tr("Frontlit", "Luz frontal (Frontlit)"),
-                                       tr("Backlit", "Retroiluminada (Backlit)"),
-                                       tr("Classic", "Clásico (Classic)")};
+        bool view = false, pace = false;
+        const char* const pixels[] = {tr("Sharp", "N\xC3\xADtidos"), tr("Smoothed", "Suavizados")};
+        int soft = plan.soft_pixels ? 1 : 0;
+        if (choice(th, "set.pixels", tr("Pixels", "P\xC3\xADxeles"),
+                   tr("Sharp keeps the squares of the original; smoothed softens their edges.",
+                      "N\xC3\xADtidos conserva los cuadros del original; suavizados difumina sus bordes."),
+                   pixels, 2, soft)) {
+            plan.soft_pixels = soft == 1;
+            view = true;
+        }
+        const char* const fits[] = {tr("Fill the window", "Llenar la ventana"),
+                                    tr("Exact pixels", "P\xC3\xADxel exacto")};
+        int fit = plan.integer_scale ? 1 : 0;
+        if (choice(th, "set.image", tr("Fit", "Ajuste"),
+                   tr("Exact pixels are all the same size, with larger borders.",
+                      "P\xC3\xADxel exacto los deja todos iguales, con bordes mayores."),
+                   fits, 2, fit)) {
+            plan.integer_scale = fit == 1;
+            view = true;
+        }
+        const char* const screens[] = {
+            tr("Original", "Originales"), tr("GBA, unlit", "GBA sin luz"),
+            tr("GBA, front light", "GBA con luz frontal"), tr("GBA, backlit", "GBA retroiluminada"),
+            tr("Classic", "Cl\xC3\xA1sicos")};
         int screen = std::clamp(m->s.screen_kind, 0, 4);
-        if (choice(th, "set.screen", tr("Screen model", "Modelo de pantalla"), nullptr, screens, 5,
-                   screen)) {
+        if (choice(th, "set.screen", tr("Colors", "Colores"), at_start, screens, 5, screen)) {
             m->s.screen_kind = screen;
         }
-
+        const char* const ratios[] = {"3:2 (original)", tr("16:9 (experimental)", "16:9 (experimental)")};
+        int ratio = plan.wide ? 1 : 0;
+        if (choice(th, "set.aspect", tr("Aspect ratio", "Proporci\xC3\xB3n"),
+                   tr("16:9 shows more of the stage. Some screens stay 3:2 with bands.",
+                      "16:9 muestra m\xC3\xA1s escenario. Algunas pantallas siguen en 3:2 con bandas."),
+                   ratios, 2, ratio)) {
+            plan.wide = ratio == 1;
+            view = true;
+        }
+        const char* const motions[] = {tr("Original", "Original"), tr("Smooth", "Fluido")};
+        int motion = plan.smooth && !plan.wide ? 1 : 0;
+        if (choice(th, "set.smooth", tr("Motion", "Movimiento"),
+                   tr("Extra pictures between the game's own.",
+                      "Im\xC3\xA1genes de m\xC3\xA1s entre las del juego."),
+                   motions, 2, motion, !plan.wide)) {
+            plan.smooth = motion == 1;
+            pace = true;
+        }
+        // A row that is off cannot take the focus: why is written under it.
+        if (plan.wide) {
+            text(small_font, th.text_muted,
+                 tr("Smooth motion does not work in 16:9 yet.",
+                    "El movimiento fluido todav\xC3\xAD""a no funciona en 16:9."));
+        }
+        if (view) keep(&fsr::prefs::store_view, plan);
+        if (pace) keep(&fsr::prefs::store_picture, plan);
         // Nothing reads it in local play; the saved value is kept.
         if (kSinglePlayerOffered || kOnlineOffered) {
             int linear = m->s.linear_filter ? 1 : 0;
             if (choice(th, "set.linear", tr("Linear filtering", "Filtrado lineal"),
-                       kSinglePlayerOffered || kOnlineOffered
-                           ? tr("Single-player and online", "Un jugador y en línea")
-                           : tr("Single player and online only (coming soon)",
-                                "Solo un jugador y en línea (muy pronto)"),
-                       off_on, 2, linear)) {
+                       tr("Single-player and online", "Un jugador y en l\xC3\xADnea"), off_on, 2, linear)) {
                 launcher_model_toggle_filter(m);
             }
-
         }
-        // The local game's picture, kept as soon as it is chosen.
-        {
-            LocalPlan& plan = files(m).local();
-            bool changed = false;
-            const char* const sizes[] = {tr("Fit to the window", "Ajustar a la ventana"),
-                                         tr("Whole-number scale", "Escala entera")};
-            int size = plan.integer_scale ? 1 : 0;
-            if (choice(th, "set.image", tr("Local image", "Imagen del juego local"),
-                       plan.integer_scale
-                           ? tr("Every pixel the same size, with larger borders.",
-                                "Todos los p\xC3\xADxeles iguales, con bordes mayores.")
-                           : tr("As large as possible, without stretching or cropping.",
-                                "Lo m\xC3\xA1s grande posible, sin deformar ni recortar."),
-                       sizes, 2, size)) {
-                plan.integer_scale = size == 1;
-                changed = true;
-            }
-            const char* const ratios[] = {"3:2 (original)",
-                                          tr("16:9 (experimental)", "16:9 (experimental)")};
-            int ratio = plan.wide ? 1 : 0;
-            if (choice(th, "set.aspect", tr("Local aspect ratio", "Proporci\xC3\xB3n del juego local"),
-                       plan.wide
-                           ? tr("16:9 shows more of the stage. Some screens stay 3:2 with bands; an object "
-                                "may appear late on the left.",
-                                "16:9 muestra m\xC3\xA1s escenario. Algunas pantallas siguen en 3:2 con "
-                                "bandas; un objeto puede aparecer tarde por la izquierda.")
-                           : tr("3:2 is the original picture.", "3:2 es la imagen original."),
-                       ratios, 2, ratio)) {
-                plan.wide = ratio == 1;
-                changed = true;
-            }
-            std::string error;
-            if (changed && !setup.prefs_file.empty() &&
-                !fsr::prefs::store_view(setup.prefs_file, plan, &error)) {
-                std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
-            }
-        }
-
-    } else if (settings_tab == 1) {
+    } else if (current == 2) {
         static const char* const levels[] = {"0%", "5%", "10%", "15%", "20%", "25%", "30%",
                                              "35%", "40%", "45%", "50%", "55%", "60%", "65%",
                                              "70%", "75%", "80%", "85%", "90%", "95%", "100%"};
         int level = std::clamp((m->s.volume + 2) / 5, 0, 20);
-        if (choice(th, "set.volume", tr("Volume", "Volumen"), nullptr, levels, 21, level, true,
-                   false)) {
+        if (choice(th, "set.volume", tr("Game volume", "Volumen del juego"), at_start, levels, 21, level,
+                   true, false)) {
             m->s.volume = level * 5;
+        }
+    } else if (current == 3) {
+        LocalPlan& plan = files(m).local();
+        const char* const speeds[] = {tr("Original", "Original"), "60 Hz"};
+        int speed = plan.tick60 ? 1 : 0;
+        if (choice(th, "set.speed", tr("Game speed", "Velocidad del juego"),
+                   tr("The original game runs at 59.73 Hz.", "El juego original va a 59,73 Hz."), speeds, 2,
+                   speed)) {
+            plan.tick60 = speed == 1;
+            keep(&fsr::prefs::store_picture, plan);
+        }
+        constexpr int kRates[] = {0, 120, 144, 240};
+        const char* rates[] = {tr("Automatic", "Autom\xC3\xA1tico"), "120", "144", "240"};
+        int rate = 0;
+        for (int i = 0; i < 4; ++i) {
+            if (kRates[i] == plan.smooth_hz) rate = i;
+        }
+        // A rate written by hand in the file is shown as it is.
+        const std::string by_hand = std::to_string(plan.smooth_hz);
+        if (rate == 0 && plan.smooth_hz) rates[0] = by_hand.c_str();
+        if (choice(th, "set.smooth_hz", tr("Pictures per second", "Im\xC3\xA1genes por segundo"),
+                   tr("With smooth motion. Automatic follows the display.",
+                      "Con movimiento fluido. Autom\xC3\xA1tico sigue a la pantalla."),
+                   rates, 4, rate, plan.smooth && !plan.wide)) {
+            plan.smooth_hz = kRates[rate];
+            keep(&fsr::prefs::store_picture, plan);
+        }
+        if (!plan.smooth || plan.wide) {
+            text(small_font, th.text_muted,
+                 tr("Only with smooth motion (Image).", "Solo con movimiento fluido (Imagen)."));
+        }
+        int counter = plan.fps ? 1 : 0;
+        if (choice(th, "set.fps", tr("FPS counter", "Contador de FPS"),
+                   tr("In a corner of the screen while you play.", "En una esquina de la pantalla al jugar."),
+                   off_on, 2, counter)) {
+            plan.fps = counter == 1;
+            keep(&fsr::prefs::store_view, plan);
         }
     } else {
         int unused = 0;
@@ -2567,7 +2594,8 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
                             tr("Your game ROM", "La ROM de tu juego"), nullptr, 0, unused);
         const char* const themes[] = {tr("Dark", "Oscuro"), tr("Light", "Claro")};
         int theme = prefs.theme == ui::Theme::Light ? 1 : 0;
-        if (choice(th, "set.theme", tr("Theme", "Tema"), nullptr, themes, 2, theme)) {
+        if (choice(th, "set.theme", tr("Theme", "Tema"),
+                   tr("The colors of the menus.", "Los colores de los men\xC3\xBAs."), themes, 2, theme)) {
             prefs.theme = theme ? ui::Theme::Light : ui::Theme::Dark;
             restyle = true;
             save_prefs();
@@ -2575,19 +2603,10 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         // Each language under its own name.
         static const char* const languages[] = {"English", "Espa\xC3\xB1ol"};
         int language = prefs.language == ui::Language::Spanish ? 1 : 0;
-        // What the Spanish pages still show in English (checked 28 Nov 2026; Game
-        // files redone 30 Nov 2026).
-        std::string english = tr(
-            "Still in English in Spanish: More keyboard options, some key names, the original save "
-            "panel and dialogs of the launcher, and save errors.",
-            "A\xC3\xBAn en ingl\xC3\xA9s: M\xC3\xA1s opciones del teclado, algunos nombres de "
-            "teclas, el panel de partida y los di\xC3\xA1logos del launcher original, y los errores "
-            "del guardado.");
-        if (kModsOffered || kOnlineOffered) {
-            english += tr(" Netplay and Mods too.", " Tambi\xC3\xA9n Netplay y Mods.");
-        }
-        if (choice(th, "set.language", tr("Language", "Idioma"), english.c_str(), languages, 2,
-                   language)) {
+        if (choice(th, "set.language", tr("Language", "Idioma"),
+                   tr("Of the menus. The game itself is not translated.",
+                      "De los men\xC3\xBAs. El juego no se traduce."),
+                   languages, 2, language)) {
             prefs.language = language ? ui::Language::Spanish : ui::Language::English;
             ui::set_language(prefs.language);
             discord::speak(prefs.language == ui::Language::Spanish);
@@ -2617,13 +2636,8 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         // Skipping leads to single player: not offered while that is not.
         if (kSinglePlayerOffered) {
             int skip = m->s.skip_launcher ? 1 : 0;
-            // Skipping leads to single player, so the alpha keeps the saved choice and
-            // shows the launcher anyway (main.cpp).
             if (choice(th, "set.skip", tr("Skip the launcher on start", "Saltar el launcher al iniciar"),
-                       kSinglePlayerOffered ? nullptr
-                                            : tr("Not used in this alpha; your choice is kept",
-                                                 "Sin efecto en esta alfa; tu elección se conserva"),
-                       off_on, 2, skip, kSinglePlayerOffered)) {
+                       at_start, off_on, 2, skip)) {
                 if (skip) {
                     confirm = Confirm::SkipLauncher;
                     confirm_opening = true;
@@ -2632,22 +2646,62 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
                 }
             }
         }
-    }
-    text(small_font, th.text_muted,
-         window::handle()
-             ? tr("Theme, language, these switches, display mode and the local picture are saved at once; the rest when you start a game.",
-                  "Tema, idioma, estos interruptores, modo de pantalla e imagen del juego local se guardan al momento; el resto, al empezar a jugar.")
-             : tr("Theme, language, these switches and the local picture are saved at once; the rest when you start a game.",
-                  "Tema, idioma, estos interruptores e imagen del juego local se guardan al momento; el resto, al empezar a jugar."));
-    if (settings_tab == 2 && launcher_model_can_restore_defaults(m)) {
-        focus_before("set.restore");
-        if (ImGui::Button(tr("Restore defaults", "Restablecer valores"))) {
-            confirm = Confirm::RestoreDefaults;
-            confirm_opening = true;
+        if (launcher_model_can_restore_defaults(m)) {
+            focus_before("set.restore");
+            if (ImGui::Button(tr("Restore defaults", "Restablecer valores"), ImVec2(width, 40.0f))) {
+                confirm = Confirm::RestoreDefaults;
+                confirm_opening = true;
+            }
         }
     }
-    ImGui::PopStyleVar(2);
 
+    // Left goes to the category in use and right back to its settings. Dear ImGui
+    // does not find the way from every row.
+    if (popups_open == 0 && confirm == Confirm::None && !m->capturing && !m->hk_capturing &&
+        chosen == current) {
+        const auto hit = [](ImGuiKey a, ImGuiKey b) {
+            return ImGui::IsKeyPressed(a, false) || ImGui::IsKeyPressed(b, false);
+        };
+        // Only from the settings: Back, below, is another window at the categories' side.
+        const ImGuiWindow* at = GImGui->NavWindow;
+        const float edge = flow.x + kSide + kBetween;
+        const float from =
+            at ? at->Pos.x + at->NavRectRel[ImGuiNavLayer_Main].Min.x : edge + width;
+        const bool at_edge = from > edge - 8.0f && from < edge + 24.0f;
+        if (!on_categories && !row_steps && at_edge &&
+            hit(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft)) {
+            restore = ids[current];
+        } else if (on_categories && hit(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight)) {
+            restore = firsts[current];
+        }
+    }
+
+    // One place for what the focused setting does: the foot of the page.
+    if (current != 0) {
+        ImFont* small = small_font ? small_font : ImGui::GetFont();
+        // As tall as the text, so that a short page does not scroll for an empty line.
+        const float high =
+            row_help ? small->CalcTextSizeA(small->FontSize, FLT_MAX, width, row_help).y
+                     : small->FontSize;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float y = std::max(at.y, page->InnerClipRect.Max.y - high - 8.0f);
+        ImGui::SetCursorScreenPos(ImVec2(at.x, y));
+        if (row_help) {
+            draw->AddText(small, small->FontSize, ImVec2(at.x + 2.0f, y), u32(th.text_muted), row_help,
+                          nullptr, width);
+        }
+        ImGui::Dummy(ImVec2(width, high));
+    }
+    ImGui::Unindent(kSide + kBetween);
+    ImGui::PopStyleVar();
+
+    if (chosen != current) {
+        const int to = chosen;
+        ImGui::SetScrollY(0.0f);   // each category from its top
+        go(m, to == 0 ? Tab::Controls : Tab::Settings);
+        settings_tab = to;
+        restore = by_key ? firsts[to] : ids[to];
+    }
     if (open_files) {
         go(m, Tab::GameFiles);
         files_from_settings = true;
@@ -2710,13 +2764,19 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
             launcher_model_skip_confirm(m);
         } else {
             launcher_model_restore_defaults(m);
-            // The local picture's two choices are this program's own.
+            // The local picture's choices are this program's own.
             LocalPlan& plan = files(m).local();
             plan.integer_scale = false;
             plan.wide = false;
+            plan.soft_pixels = false;
+            plan.fps = false;
+            plan.smooth = false;
+            plan.smooth_hz = 0;
+            plan.tick60 = false;
             std::string error;
             if (!setup.prefs_file.empty() &&
-                !fsr::prefs::store_view(setup.prefs_file, plan, &error)) {
+                !(fsr::prefs::store_view(setup.prefs_file, plan, &error) &&
+                  fsr::prefs::store_picture(setup.prefs_file, plan, &error))) {
                 std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
             }
         }

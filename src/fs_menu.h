@@ -6,7 +6,7 @@
 
 namespace fsr::menu {
 
-enum class Item { Single, Play, Online, Settings, Controls, Mods, Quit };
+enum class Item { Single, Play, Online, Settings, Mods, Quit };
 
 struct Entry {
     Item item;

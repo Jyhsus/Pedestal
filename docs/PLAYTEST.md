@@ -35,11 +35,11 @@ If something goes wrong with saving, put the copy back with the game closed.
 
 ### Settings
 
-- Launcher: **Screen = raw** (the console's exact colours; the other choices
+- **Settings, Image, Colors: Original** (the console's exact colours; the other choices
   simulate GBA screens and change the colours on purpose).
 - Fullscreen: either option works; local multiplayer always uses the desktop
   resolution. You can also play in a window and resize it.
-- One window (from 14 Dec 2026): *Display mode* in Settings applies at once to the menus and the game; F11 or
+- One window (from 14 Dec 2026): *Fullscreen* in Settings, Image applies at once to the menus and the game; F11 or
   Alt+Enter does the same.
 - To close: Esc (or B) on the main menu (or *Quit* there), or *Quit Pedestal* in the pause menu; both ask first.
 - In the launcher's menu, **Play** (the scale and view last
@@ -48,10 +48,10 @@ If something goes wrong with saving, put the copy back with the game closed.
   gives player N the N-th file in use and makes the others guests, so check each
   player's file):
   - A file or **Guest** in each joined player's column.
-  - In **Settings**, **Local image**: *Fit to the window* (the picture fills more
-    of the screen) or *Whole-number scale* (every pixel the same size, with larger
+  - In **Settings, Image**, **Fit**: *Fill the window* (the picture fills more
+    of the screen) or *Exact pixels* (every pixel the same size, with larger
     borders). Pick one and keep it for the whole test.
-  - In **Settings**, **Local aspect ratio**: *3:2 (original)* for the first part.
+  - In **Settings, Image**, **Aspect ratio**: *3:2 (original)* for the first part.
 
 ## 2. Join with each controller
 

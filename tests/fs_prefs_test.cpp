@@ -37,6 +37,8 @@ fsr::LocalPlan chosen() {
     plan.keyboard = 3;
     plan.integer_scale = true;
     plan.wide = true;
+    plan.soft_pixels = true;
+    plan.fps = true;
     plan.smooth = true;
     plan.smooth_hz = 144;
     plan.tick60 = true;
@@ -45,7 +47,7 @@ fsr::LocalPlan chosen() {
 
 bool same_choices(const fsr::LocalPlan& a, const fsr::LocalPlan& b) {
     return a.players == b.players && a.pad == b.pad && a.keyboard == b.keyboard &&
-           a.integer_scale == b.integer_scale && a.wide == b.wide && a.smooth == b.smooth &&
+           a.integer_scale == b.integer_scale && a.wide == b.wide && a.soft_pixels == b.soft_pixels && a.fps == b.fps && a.smooth == b.smooth &&
            a.smooth_hz == b.smooth_hz && a.tick60 == b.tick60;
 }
 
@@ -118,6 +120,9 @@ void hand_edits_are_read(const fs::path& dir) {
                                        "[local]\r\n  keyboard=3   # third player\r\n"
                                        "; a comment\r\nplayers  =  3\r\nscale = integer\r\n");
     CHECK(plan.players == 3 && plan.keyboard == 2 && plan.integer_scale && !plan.wide);
+    CHECK(loaded(file, "pixels = smooth\n").soft_pixels);
+    CHECK(!loaded(file, "pixels = sharp\n").soft_pixels);
+    CHECK(!loaded(file, "pixels = fuzzy\n").soft_pixels);
 }
 
 void keyboard_beyond_the_players_is_dropped(const fs::path& dir) {
@@ -197,11 +202,15 @@ void picture_choices_are_stored_alone(const fs::path& dir) {
     view.integer_scale = !view.integer_scale;
     view.wide = !view.wide;
     view.players = view.players == 4 ? 2 : 4;   // not to be written
+    view.soft_pixels = !view.soft_pixels;
+    view.fps = !view.fps;
     view.smooth = !view.smooth;
     CHECK(fsr::prefs::store_view(file, view));
     fsr::LocalPlan kept = chosen();
     kept.integer_scale = view.integer_scale;
     kept.wide = view.wide;
+    kept.soft_pixels = view.soft_pixels;
+    kept.fps = view.fps;
     got = fsr::LocalPlan{};
     fsr::prefs::load(file, got);
     CHECK(same_choices(got, kept));

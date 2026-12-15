@@ -36,12 +36,12 @@ juego cerrado.
 
 ### Configuración
 
-- Launcher: **Screen = raw** (los colores exactos de la consola; las demás
+- **Ajustes, Imagen, Colores: Originales** (los colores exactos de la consola; las demás
   opciones simulan pantallas de GBA y cambian los colores a propósito).
 - Pantalla completa: cualquiera de las dos opciones vale; en multijugador
   local siempre se usa la resolución del escritorio. También puedes jugar en
   ventana y cambiar su tamaño.
-- Una sola ventana (desde el 14 dic 2026): *Modo de pantalla*, en Ajustes, se aplica al momento a los menús y al
+- Una sola ventana (desde el 14 dic 2026): *Pantalla completa*, en Ajustes, Imagen, se aplica al momento a los menús y al
   juego; F11 o Alt+Intro hacen lo mismo.
 - Para cerrar: Esc (o B) en el menú principal (o *Salir* allí), o *Salir de Pedestal* en el menú de pausa; ambos preguntan antes.
 - En el menú del launcher, **Jugar** (se
@@ -51,10 +51,10 @@ juego cerrado.
   uso y los demás entran como invitados, así que comprueba el archivo de cada
   jugador):
   - Un archivo o **Invitado** en la columna de cada jugador unido.
-  - En **Ajustes**, **Imagen del juego local**: *Ajustar a la ventana* (la imagen
-    ocupa más pantalla) o *Escala entera* (todos los píxeles del mismo tamaño,
+  - En **Ajustes, Imagen**, **Ajuste**: *Llenar la ventana* (la imagen
+    ocupa más pantalla) o *Píxel exacto* (todos los píxeles del mismo tamaño,
     con bordes más grandes). Elige uno y no lo cambies durante la prueba.
-  - En **Ajustes**, **Proporción del juego local**: *3:2 (original)* para la
+  - En **Ajustes, Imagen**, **Proporción**: *3:2 (original)* para la
     primera parte.
 
 ## 2. Unirse con cada mando

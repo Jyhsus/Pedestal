@@ -477,6 +477,11 @@ int main(int argc, char** argv) {
                 fsr::prefs::load(prefs_file, kept);
                 last_local.integer_scale = kept.integer_scale;
                 last_local.wide = kept.wide;
+                last_local.soft_pixels = kept.soft_pixels;
+                last_local.fps = kept.fps;
+                last_local.smooth = kept.smooth;
+                last_local.smooth_hz = kept.smooth_hz;
+                last_local.tick60 = kept.tick60;
                 fsr::prefs::apply_flags(local_flags, last_local);
             }
         }

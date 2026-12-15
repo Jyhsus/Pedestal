@@ -3596,6 +3596,28 @@ teclado, en oscuro y claro, a 1920x1080 y 800x600, las pestañas, y que asignar 
 **Sin comprobar:** mandos físicos, escribir un nombre con un teclado real, el stick, un guardado ilegible o una carpeta
 sin escritura con el panel, cuatro jugadores.
 
+**Los Ajustes del launcher en el panel del menú de Esc (14 dic 2026, paso 2 de la reorganización; aprobado por el
+mantenedor).** Sustituye las pestañas del párrafo anterior y la página aparte de Controles: una sola página *Ajustes* con
+las categorías *Controles*, *Imagen*, *Sonido*, *Avanzado* y *General* a la izquierda, con los nombres y valores del menú
+de Esc. Controles es una categoría de la
+misma vista, así que al elegirla no hay cambio de página; sus asignaciones y los atajos del teclado son filas como los
+demás ajustes, una por línea, bajo el dibujo fijo del teclado. La cabecera de las páginas lleva el emblema del menú
+principal en lugar de los cuatro cuadros de colores (petición del mantenedor). El menú principal solo tiene
+*Ajustes*: la entrada *Controles* se quitó (petición del mantenedor, el mismo día), y *Volver* desde *Controles* vuelve al menú, sobre
+*Ajustes*. Se añaden al launcher: *Píxeles*, *Movimiento*,
+*Velocidad del juego*, *Imágenes por segundo* y *Contador de FPS*; `fsr_local_settings.ini` suma `pixels = sharp|smooth`
+y `fps = off|on`, así que esos dos ya se conservan entre sesiones si se ponen aquí (en el menú de Esc siguen cambiando
+solo la sesión en curso). *Controles* elige el dispositivo en una fila *Mostrar*. Fuera de *Controles*, una línea al pie dice qué
+hace el ajuste enfocado, en lugar de una nota dentro de cada fila; el porqué de una fila desactivada se escribe debajo. Q y E o LB y RB cambian de categoría; Izquierda desde un ajuste va a
+las categorías y Derecha vuelve (las dos las pone la página: Dear ImGui no encontraba el camino desde una fila de ancho
+completo), y Arriba y Abajo se quedan entre los ajustes. Desaparece la nota larga «Aún en inglés» bajo *Idioma*; lo que
+enumeraba sigue en inglés: más opciones del teclado, algunos nombres de teclas, el panel de partida y los diálogos del
+launcher original, los errores del guardado, y Netplay y Mods si se ofrecen. **Comprobado con guion:** todas las
+categorías, oscuro y claro, inglés y español, 1280x720 y 800x600, el recorrido con teclado, reasignar una tecla,
+*Archivos del juego* y vuelta. **Sin comprobar:** un mando físico, el ratón en esta disposición, pantalla completa, el
+botón *Restablecer valores* (no se ofrecía en estas ejecuciones), empezar una partida desde el launcher con *Píxeles* o
+el *Contador de FPS* puestos.
+
 **Buscar actualizaciones (14 dic 2026, fase 4, primera entrega).** Al abrir el launcher pregunta, en un hilo aparte, a
 `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nada del jugador,
 límites de 5 s). Si los tres números de `tag_name` son mayores que los del programa, una tarjeta a la derecha del menú

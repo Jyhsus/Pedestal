@@ -10,7 +10,6 @@ std::vector<Entry> entries(const Offer& offer) {
     list.push_back({Item::Play, true});
     list.push_back({Item::Online, offer.online});
     list.push_back({Item::Settings, true});
-    list.push_back({Item::Controls, true});
     if (offer.mods) list.push_back({Item::Mods, true});
     list.push_back({Item::Quit, true});
     return list;

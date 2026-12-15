@@ -3357,6 +3357,26 @@ the keyboard, dark and light, 1920x1080 and 800x600, the tabs, and that binding 
 **Not checked:** physical controllers, typing a name on a real keyboard, the stick, an unreadable save or a folder
 without write access with the panel, four players.
 
+**The launcher's Settings on the Esc menu's panel (14 Dec 2026, menu reorganization step 2; maintainer's approval).**
+Replaces the tabs of the paragraph above and the separate Controls page: one *Settings* page with the categories
+*Controls*, *Image*, *Sound*, *Advanced* and *General* down the left, under the Esc menu's names and values. Controls is a category of the
+same view, so taking it runs no page change; its assignments and keyboard shortcuts are rows like the other settings,
+one per line, under the pinned keyboard picture. The header of the pages carries the main menu's emblem in place of the
+four coloured squares (maintainer's request). The main menu
+lists *Settings* only: its *Controls* entry is gone (maintainer's request, the same day), and *Back* from *Controls*
+returns to the menu, on *Settings*. Added to the launcher: *Pixels*, *Motion*, *Game speed*, *Pictures per second*
+and *FPS counter*; `fsr_local_settings.ini` gains `pixels = sharp|smooth` and `fps = off|on`, so the two now last between
+sessions when set here (in the Esc menu they still change the running session only). *Controls* picks the device in a
+*Show* row. Outside *Controls*, one line at the foot says what the focused setting does, instead of a note inside each row;
+why a row is off is written under it. Q and E or LB and
+RB change category; Left from a setting goes to the categories and Right back (both set by the page: Dear ImGui did not
+find the way from a full-width row), and Up and Down stay among the settings. The long "Still in English in Spanish" note
+under *Language* is gone; what it listed is still in English: more keyboard options, some key names, the original save
+panel and dialogs of the launcher, save errors, and Netplay and Mods if offered. **Checked by script:** every category,
+dark and light, English and Spanish, 1280x720 and 800x600, the keyboard walk, rebinding a key, *Game files* and back.
+**Not checked:** a physical controller, the mouse on this layout, fullscreen, the *Restore defaults* button (it was not
+on offer in these runs), starting a game from the launcher with *Pixels* or *FPS counter* set.
+
 **Looking for updates (14 Dec 2026, phase 4, first delivery).** When the launcher opens it asks, on a thread of its
 own, `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nothing about the
 player, 5 s limits). If the three numbers of `tag_name` are higher than the program's, a card to the right of the menu

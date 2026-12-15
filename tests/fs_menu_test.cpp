@@ -36,16 +36,15 @@ bool same(const std::vector<Entry>& got, const std::vector<Entry>& want) {
 int main() {
     using fsr::menu::entries;
     CHECK(same(entries(Offer{}), {{Item::Play, true}, {Item::Online, false}, {Item::Settings, true},
-                                  {Item::Controls, true}, {Item::Quit, true}}));
+                                  {Item::Quit, true}}));
     CHECK(entries(Offer{false, true}).at(1).enabled);   // online offered
     CHECK(same(entries(Offer{true}), {{Item::Single, true}, {Item::Play, true}, {Item::Online, false},
-                                      {Item::Settings, true}, {Item::Controls, true},
-                                      {Item::Quit, true}}));
+                                      {Item::Settings, true}, {Item::Quit, true}}));
     // --slot: Play itself starts that file.
     CHECK(same(entries(Offer{true, false, false, true}), entries(Offer{})));
     CHECK(same(entries(Offer{false, false, true}),
                {{Item::Play, true}, {Item::Online, false}, {Item::Settings, true},
-                {Item::Controls, true}, {Item::Mods, true}, {Item::Quit, true}}));
+                {Item::Mods, true}, {Item::Quit, true}}));
     // The focus starts, and comes back to by default, on an entry that is listed.
     using fsr::menu::play_entry;
     CHECK(play_entry(Offer{}) == Item::Play);
