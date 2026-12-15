@@ -3668,6 +3668,48 @@ cada una, reflejada, tres posiciones de alas, con las cuatro paletas de jugador 
 `0x0849B2E8` (alas arriba, 8x16), `0x0849B368` (a media altura, 8x8), `0x0849B328` (abajo, 8x8). Los destellos que dejan
 las hadas del juego no se dibujan. Sin ROM no hay hadas.
 
+**Un aviso en la esquina (15 dic 2026, petición del mantenedor).** Mientras se conoce una versión más nueva, una
+tarjeta *Actualización disponible*, con la versión que ofrece y las mismas cuatro hadas revoloteando alrededor (dibujadas sobre la página, no sobre un diálogo), está arriba a la derecha solo en el menú (`update_badge`,
+`src/fs_sala.cpp`; desde la última prueba del mantenedor, ya no en las demás páginas), y no mientras su propia tarjeta está a la vista. Al pulsarla se abre esa misma tarjeta
+en un diálogo (`update_notice`, los mismos Actualizar / Ahora no y los mismos estados de descarga, progreso y fallo).
+En el diálogo, *Ahora no*, Escape y B solo lo cierran y la tarjeta se queda; ninguno lo cierra mientras corre una
+descarga o instalación (Cancelar sí). *Ahora no* en la tarjeta del menú sigue ocultando esa tarjeta hasta que se cierra
+el programa, pero entonces la tarjeta aparece también en el menú. `update::available()` da la versión incluso después;
+*Buscar actualizaciones* desactivado oculta ambas. **Comprobado con guion** con `FSR_UPDATE_FEED` apuntando a una
+v9.9.9 inventada, oscuro y claro, español, 1280x720: la tarjeta del menú, *Ahora no*, la tarjeta en el menú y en
+*Ajustes*, un clic en ella abriendo el diálogo, *Ahora no* allí cerrándolo con la tarjeta aún visible; 24 pruebas
+`fs_`. `fsr-reviewer` (solo código, sin ejecutar nada): un hallazgo importante, la tarjeta quedaba fuera de la
+navegación con teclado y mando (`InvisibleButton` sin `ImGuiButtonFlags_EnableNav`), ya corregido; y un estilo de borde
+sin efecto, ahora `PopupBorderSize`. Tras la corrección, **con guion y teclado**: Arriba desde *Jugar* llegó a la
+tarjeta (aro de foco), Intro abrió el diálogo con el foco en Actualizar, Escape lo cerró y *Ajustes* seguía abriéndose
+con su primera fila enfocada. **Sin comprobar:** un mando (cruceta, A, B), si la tarjeta toma el primer foco en
+páginas distintas del menú y *Ajustes*, el diálogo durante una descarga, 800x600 con la tarjeta, una traducción larga
+que choque con la cabecera, otras páginas (*Archivos del juego*, *Preparar el juego*, *Elige jugador*), una segunda
+revisión. Una ejecución con guion pudo pulsar Actualizar con el teclado sobre la versión inventada, lo que habría
+abierto la página de descargas en un navegador (sin verificar).
+
+**Rediseño y zona de pulsación (15 dic 2026, tras la prueba del propio mantenedor).** La primera versión costaba
+pulsarla; la causa probable (sin confirmar) es que su botón vivía dentro de la ventana de la cabecera, cuya parte
+baja tapa el cuerpo de la página, así que parte de la tarjeta no respondía. Ahora `update_badge` solo la coloca y
+`update_badge_window` la dibuja en una ventana propia, hecha la última, con un solo botón sobre toda la tarjeta. La
+tarjeta es un escalón más pequeña que antes (título un escalón bajo los de página),
+en el color de acento como el botón elegido de los menús (texto oscuro, relleno plano, un destello de cuatro puntas que respira despacio en vez de icono; se quitaron uno a uno un degradado, un resplandor, una sombra y una línea interior, porque la ventana de la tarjeta recorta lo que se dibuja fuera de ella y parecían un rectángulo transparente detrás; un primer intento gris con flecha y chevrón le pareció un prototipo al mantenedor), más claro al pasar el ratón y con aro blanco al enfocar.
+**Comprobado con guion** (1920x1080 oscuro, 1280x720): se ve bien en
+*Ajustes* y un clic en su parte baja abre el diálogo. **Sin comprobar:** la segunda prueba a mano del mantenedor, un
+mando, 800x600, las demás páginas.
+
+**Segunda ronda (15 dic 2026, revisión y la foto del mantenedor de la tarjeta enfocada).** La tarjeta enfocada
+mostraba dos contornos: el del propio programa (el que recibe todo control, de `fs_motion.cpp`) más uno dibujado por
+la tarjeta; el de la tarjeta ya no está. `fsr-reviewer` (solo código) avisó de que teclado y mando no pasan de la ventana
+de la página a la de la tarjeta, y un *Arriba* con guion lo confirmó: el foco no se movía. Ahora la tarjeta tiene un
+botón suplente en la propia ventana de la página (`update.nav`, `EnableNav`) para teclado y mando, y la ventana encima
+(`NoNav`, llevada al frente cada fotograma para que un clic en la página no la entierre) atiende al ratón. **Comprobado
+con guion:** *Arriba* llega a la tarjeta, que se vuelve blanca con texto oscuro como una fila elegida (sin aro: `Motion::own_mark` esconde el contorno del programa para ella), Intro abre el diálogo, y tras un clic en la página un
+clic en la parte baja de la tarjeta sigue abriéndolo. **Sin comprobar:** el mando, el foco tras cerrar el diálogo con
+Escape, si Escape o B cierran el diálogo durante una descarga real (el revisor sospecha que ImGui lo cierra igualmente; la
+guarda puede no sostenerse), 800x600 (el ancho se recorta a la columna y un texto largo puede desbordar), las hadas
+dibujadas sobre el fundido entre páginas (el revisor lo vio en el código).
+
 **Instalar desde el programa (14 dic 2026, segunda entrega).** En una carpeta hecha con el paquete (está
 `prebuilt/link.txt`), Actualizar descarga a `update/` el `Pedestal-win64.zip` de la publicación, solo desde las
 publicaciones de este repositorio, lo instala solo si su SHA-256 es el que publica GitHub e inicia el nuevo

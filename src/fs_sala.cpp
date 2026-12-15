@@ -266,7 +266,17 @@ struct Launcher::Impl {
     void step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to);
     // "A new version is available", to the right of the menu: its rows do not move.
     // `fairies`: there is room round it for them.
-    void update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies);
+    // `popup`: the card inside the corner notice's dialog, which "Not now" only closes.
+    void update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies, bool popup = false);
+    void update_badge(const LauncherModel* m, const LauncherTheme& th, float top);
+    void update_badge_window(const LauncherTheme& th);
+    bool badge_on = false;   // the corner notice is wanted this frame
+    bool badge_focus = false;   // its stand-in in the header has the keyboard / pad focus
+    ImVec2 badge_pos{}, badge_size{};
+    void draw_fairies(ImDrawList* draw, ImVec2 at, float width, float height);
+    void update_notice(const LauncherTheme& th);
+    bool update_popup_asked = false;   // the badge was pressed; open the dialog
+    bool update_popup_open = false;
     update::Job updater;   // downloads and installs the new version
     bool update_restarting = false;
     bool update_working = false;   // last frame, to give the focus back when it stops
@@ -948,6 +958,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
 
     measure_column();
     const float top = ImGui::GetCursorPosY();
+    update_badge(m, th, top);
     // The menu carries the name itself; the other pages keep it small up here.
     if (m->view != LNG_VIEW_DASHBOARD || section != Section::Home) {
         ImGui::SetCursorPosX(column_x);
@@ -1005,6 +1016,8 @@ void Launcher::Impl::footer(LauncherModel* m, const LauncherTheme& th) {
     }
     ImGui::EndChild();
     mods_notice(th);   // here so that it can open over any of the pages
+    update_badge_window(th);
+    update_notice(th);
     moves.end();       // the footer is the last thing these pages draw
 }
 
@@ -1169,6 +1182,162 @@ void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
     }
 }
 
+namespace {
+
+// What the corner notice says and how big it is; the same in the header, which
+// places it, and in the window that draws and answers it.
+struct BadgeLook {
+    std::string title, line;
+    float title_size = 0.0f, width = 0.0f, height = 0.0f;
+};
+
+constexpr float kBadgeIcon = 30.0f, kBadgePadX = 22.0f, kBadgePadY = 13.0f, kBadgeGap = 14.0f,
+                kBadgeChevron = 0.0f, kBadgeMinWidth = 380.0f;
+
+BadgeLook badge_look(ImFont* big, ImFont* small, const std::string& version, float room) {
+    BadgeLook look;
+    look.title = tr("Update available", "Actualizaci\xC3\xB3n disponible");
+    look.line = "Pedestal " + version;
+    look.title_size = big->FontSize * 0.7f;   // a step under the page titles
+    const float title_w =
+        big->CalcTextSizeA(look.title_size, FLT_MAX, 0.0f, look.title.c_str()).x;
+    const float line_w = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, look.line.c_str()).x;
+    look.width = std::min(std::max(kBadgePadX * 2.0f + kBadgeIcon + kBadgeGap +
+                                       std::max(title_w, line_w) + kBadgeGap + kBadgeChevron,
+                                   kBadgeMinWidth),
+                          room);
+    look.height = kBadgePadY * 2.0f + look.title_size + 3.0f + small->FontSize;
+    return look;
+}
+
+}  // namespace
+
+// The corner notice: where it goes. The header only places it (the page's own
+// window would take the clicks over its lower part); `update_badge_window` draws it.
+void Launcher::Impl::update_badge(const LauncherModel* m, const LauncherTheme&, float top) {
+    badge_on = false;
+    if (!prefs.check_updates) return;
+    const auto newer = update::available();
+    if (!newer) return;
+    // Not while the menu shows the same news on its own card.
+    if (m->view != LNG_VIEW_DASHBOARD || section != Section::Home || update::found()) return;
+    ImFont* big = title_font ? title_font : ImGui::GetFont();
+    ImFont* small = small_font ? small_font : ImGui::GetFont();
+    const BadgeLook look = badge_look(big, small, newer->version, column_w);
+    // Room above for the fairies that hover over it.
+    constexpr float kAbove = 56.0f;
+    const ImVec2 saved = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(column_x + column_w - look.width, top + kAbove));
+    badge_pos = ImGui::GetCursorScreenPos();
+    badge_size = ImVec2(look.width, look.height);
+    badge_on = true;
+    // Keyboard and pad reach the card through this stand-in, in the page's own window (the
+    // navigation does not cross to another window); the mouse is answered by the window over it.
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));   // the card shows its own focus
+    if (ImGui::InvisibleButton("update.nav", badge_size, ImGuiButtonFlags_EnableNav)) update_popup_asked = true;
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemFocused()) moves.own_mark();   // its white fill is the mark; no ring around it
+    badge_focus = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+    ImGui::SetCursorPos(saved);
+}
+
+// A window of its own, made last so that it lies over the page and takes the
+// clicks over all of its area; pressing it opens the card in a dialog.
+void Launcher::Impl::update_badge_window(const LauncherTheme& th) {
+    if (!badge_on) return;
+    const auto newer = update::available();
+    if (!newer || !prefs.check_updates) return;
+    ImFont* big = title_font ? title_font : ImGui::GetFont();
+    ImFont* small = small_font ? small_font : ImGui::GetFont();
+    const BadgeLook look = badge_look(big, small, newer->version, badge_size.x);
+    ImGui::SetNextWindowPos(badge_pos);
+    ImGui::SetNextWindowSize(badge_size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    const bool open = ImGui::Begin("###update_badge", nullptr,
+                                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                       ImGuiWindowFlags_NoScrollWithMouse |
+                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::PopStyleVar(2);
+    if (open) {
+        // Over the page even after a click on it brings the page's window to the front.
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        const bool pressed = ImGui::InvisibleButton("update.badge", badge_size);
+        if (pressed) update_popup_asked = true;
+        const bool hovered = ImGui::IsItemHovered();
+        const bool focused = badge_focus;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 at = badge_pos, end(at.x + look.width, at.y + look.height);
+        const float radius = th.radius_lg;
+        // A flat card in the accent colour, like the chosen button of the menus. Nothing is drawn
+        // outside it: the window is cut at its edge, and a shadow there showed as a rectangle.
+        const bool lit = hovered || focused;
+        draw->AddRectFilled(at, end, u32(lit ? blend(th.accent, th.text, 0.9f) : th.accent), radius);
+        // A four-point sparkle, a nod to the fairies.
+        const ImU32 ink = u32(th.accent_text);
+        const ImVec2 c(at.x + kBadgePadX + kBadgeIcon * 0.5f, at.y + look.height * 0.5f);
+        const float breathe = 1.0f + 0.12f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.2f);
+        const float r = 13.0f * breathe, w = 4.0f * breathe;
+        draw->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + w, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - w, c.y), ink);
+        draw->AddQuadFilled(ImVec2(c.x - r, c.y), ImVec2(c.x, c.y - w), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + w), ink);
+        const float text_x = at.x + kBadgePadX + kBadgeIcon + kBadgeGap;
+        draw->AddText(big, look.title_size, ImVec2(text_x, at.y + kBadgePadY), ink, look.title.c_str());
+        LngColor soft = th.accent_text;
+        soft.a = 0.78f;
+        draw->AddText(small, small->FontSize, ImVec2(text_x, at.y + kBadgePadY + look.title_size + 3.0f),
+                      u32(soft), look.line.c_str());
+        // Over the page, so that the ones below the card are not hidden by its rows; not over a dialog.
+        if (popups_open == 0) draw_fairies(ImGui::GetForegroundDrawList(), at, look.width, look.height);
+    }
+    ImGui::End();
+    badge_on = false;   // the header places it again every frame
+}
+
+// The card of the menu, in a dialog of its own, from the corner notice.
+void Launcher::Impl::update_notice(const LauncherTheme& th) {
+    if (update_popup_asked) {
+        ImGui::OpenPopup("###update");
+        update_popup_asked = false;
+        update_popup_open = true;
+    }
+    if (!update_popup_open && !ImGui::IsPopupOpen("###update")) return;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0, 0, 0, 0));
+    const bool open = ImGui::BeginPopupModal("###update", nullptr,
+                                             ImGuiWindowFlags_NoTitleBar |
+                                                 ImGuiWindowFlags_AlwaysAutoResize |
+                                                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    if (!open) {
+        update_popup_open = false;
+        return;
+    }
+    const bool appearing = ImGui::IsWindowAppearing();
+    if (appearing) {
+        ImGui::SetKeyboardFocusHere();
+        ImGui::SetNavCursorVisible(true);
+    }
+    const float width = std::min(400.0f, ImGui::GetIO().DisplaySize.x - 40.0f);
+    update_card(th, ImGui::GetCursorScreenPos(), width, false, true);
+    // Escape or B closes it, but not while a download or installation is under way.
+    const bool working = updater.busy() || update_restarting;
+    bool close = !update_popup_open || !prefs.check_updates || !update::available();
+    close |= !appearing && !working &&
+             (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+              ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
+    if (close) {
+        ImGui::CloseCurrentPopup();
+        update_popup_open = false;
+        ImGui::SetNavCursorVisible(true);   // show where the focus went back to
+    }
+    ImGui::EndPopup();
+}
+
 void Launcher::Impl::step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to) {
     if (!ImGui::IsItemFocused()) return;
     for (const ImGuiKey key : {arrow, dpad}) {
@@ -1177,8 +1346,10 @@ void Launcher::Impl::step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to) 
     }
 }
 
-void Launcher::Impl::update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies) {
-    const auto newer = update::found();
+void Launcher::Impl::update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies,
+                                bool popup) {
+    // In the dialog the release stays even after "Not now" on the menu's card.
+    const auto newer = popup ? update::available() : update::found();
     if (!newer || !prefs.check_updates) return;
     const update::Progress progress = updater.progress();
     // Installed: the new program takes over.
@@ -1272,20 +1443,29 @@ void Launcher::Impl::update_card(const LauncherTheme& th, ImVec2 at, float width
                 SDL_OpenURL(update::kPage);
             }
         }
-        step_across(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, play_focus());
+        if (!popup) step_across(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, play_focus());
         ImGui::SetCursorScreenPos(ImVec2(at.x + kPad + half + kBetween, y));
         if (failed) {
             if (pill(th, "update.page", tr("Downloads", "Descargas"), false, half, kButton)) {
                 SDL_OpenURL(update::kPage);
             }
         } else if (pill(th, "update.later", tr("Not now", "Ahora no"), false, half, kButton)) {
-            update::dismiss();
-            restore = play_focus();
+            if (popup) {
+                update_popup_open = false;   // the corner notice stays
+            } else {
+                update::dismiss();
+                restore = play_focus();
+            }
         }
     }
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(ImVec2(width, height));
-    if (!fairies || !fairy_picture) return;
+    if (fairies) draw_fairies(draw, at, width, height);
+}
+
+// The game's four small fairies hovering above and below a box at `at`.
+void Launcher::Impl::draw_fairies(ImDrawList* draw, ImVec2 at, float width, float height) {
+    if (!fairy_picture) return;
     constexpr float kDot = 3.0f;
     for (int i = 0; i < fairy::kCount; ++i) {
         const fairy::Place place = fairy::hover(i, ImGui::GetTime(), width, height, kDot);

@@ -3425,6 +3425,45 @@ picture each, mirrored, three wing positions, with the four player palettes at `
 `0x0849B2E8` (wings up, 8x16), `0x0849B368` (halfway, 8x8), `0x0849B328` (low, 8x8). The sparkles the game's fairies
 leave are not drawn. Without the ROM there are no fairies.
 
+**A notice in the corner (15 Dec 2026, maintainer's request).** While a newer release is known, a card *Update
+available*, with the version it offers and the same four fairies hovering around it (drawn over the page, not over a dialog), sits at the top right of the menu only (`update_badge`, `src/fs_sala.cpp`; since the maintainer's last test, not on the other pages), and not while
+its own card is on show. Pressing it opens that same card in a dialog (`update_notice`, same Update / Not now and the
+same download, progress and failure states). In the dialog *Not now*, Escape and B only close it, and the card stays;
+none of them closes it while a download or installation runs (Cancel does). *Not now* on the menu's card still hides
+that card until the program closes, but the card then appears on the menu too. `update::available()` gives the release
+even after that; *Check for updates* off hides both. **Checked by script** with `FSR_UPDATE_FEED` naming an invented
+v9.9.9, dark and light, Spanish, 1280x720: the card on the menu, *Not now*, the card on the menu and on *Settings*, a
+click on it opening the dialog, *Not now* there closing it with the card still shown; 24 `fs_` tests. `fsr-reviewer`
+(code only, nothing run): one important finding, the card was left out of keyboard and controller navigation
+(`InvisibleButton` without `ImGuiButtonFlags_EnableNav`), now fixed; and a pointless border style, now `PopupBorderSize`.
+After the fix, **by script with the keyboard**: Up from *Play* reached the card (focus ring), Enter opened the
+dialog with the focus on Update, Escape closed it, and *Settings* still opened with its first row focused. **Not
+checked:** a controller (D-pad, A, B), whether the card takes the first focus on pages other than the menu and
+*Settings*, the dialog while downloading, 800x600 with the card, a long translation overlapping the header, other
+pages (*Game files*, *Prepare the game*, *Choose your player*), a second review. One scripted run may have pressed
+Update by keyboard with the invented release, which would have opened the downloads page in a browser (not verified).
+
+**Redesign and hit area (15 Dec 2026, after the maintainer's own test).** The first version was hard to press; the likely cause (not confirmed) is that its
+button lived inside the page's header window, whose lower part the page body covers, so part of the card did not
+answer. Now `update_badge` only places it and `update_badge_window` draws it in a window of its own, made last,
+with one button over the whole card. The card is a step smaller than before (title a step under the page titles),
+in the accent colour like the chosen button of the menus (dark text, a solid fill with one soft shadow under it and a four-point sparkle that breathes slowly instead of an icon; a gradient, a glow, a shadow and an inner line were all dropped one by one, because the card's window cuts what is drawn outside it and they read as a transparent rectangle behind the card; a first try with a grey card, arrow icon and chevron looked like a prototype to the maintainer), lighter on hover and
+with a white ring on focus. **Checked by script** (1920x1080 dark, 1280x720): it looks right on
+*Settings* and a click on its lower part opens the dialog. **Not checked:** the maintainer's second hand test, a
+controller, 800x600, the other pages.
+
+**Second round (15 Dec 2026, review and the maintainer's photo of the focused card).** The focused card showed two
+outlines: the program's own focus ring (`fs_motion.cpp`) plus one drawn by the
+card; the card's own is gone. `fsr-reviewer` (code only) warned that the keyboard and pad cannot cross from the page's
+window to the card's window, and a scripted *Up* confirmed it: the focus did not move. So the card now has a stand-in
+button in the page's own window (`update.nav`, `EnableNav`) for keyboard and pad, and the window over it (`NoNav`, brought
+to the front every frame so that a click on the page does not bury it) answers the mouse. **Checked by script:** *Up*
+reaches the card, which turns white with dark text like a chosen row (it takes no ring: `Motion::own_mark`, the outline of the program is hidden for it), Enter opens the dialog, and after a click on the page a click on the lower part of
+the card still opens it. **Not checked:** the controller, the focus after the dialog closes by Escape, whether Escape or B
+closes the dialog during a real download (the reviewer suspects ImGui closes it anyway; the guard may not hold), 800x600
+(the width is cut to the column and a long text may overflow), the fairies drawn over the fade between pages (the reviewer
+saw it in the code).
+
 **Installing from the program (14 Dec 2026, second delivery).** In a folder made from the package (`prebuilt/link.txt`
 is there) Update downloads the release's `Pedestal-win64.zip`, only from this repository's releases, to `update/`,
 installs it only if its SHA-256 is the one GitHub publishes, and starts the new `Pedestal.exe`; elsewhere, or when the

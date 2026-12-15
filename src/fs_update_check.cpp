@@ -95,6 +95,11 @@ std::optional<Release> found() {
     return state().newer;
 }
 
+std::optional<Release> available() {
+    const std::lock_guard<std::mutex> hold(state().lock);
+    return state().newer;
+}
+
 void dismiss() {
     const std::lock_guard<std::mutex> hold(state().lock);
     state().dismissed = true;

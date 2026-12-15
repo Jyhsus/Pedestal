@@ -18,6 +18,8 @@ constexpr const char* kPage = "https://github.com/Jyhsus/Pedestal/releases/lates
 void start_check(const std::string& current);
 // The newer release found, or nothing (yet, or once put off).
 std::optional<Release> found();
+// The same, even after "Not now": what the corner notice keeps offering.
+std::optional<Release> available();
 // "Not now": nothing more is said of it until the program closes.
 void dismiss();
 
