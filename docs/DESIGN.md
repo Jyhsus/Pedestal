@@ -2722,6 +2722,21 @@ trial of the new options, a physical controller, 16:9, the cost of smoothed pixe
 name on *Players*. In a 480x320 window the last button reaches the hints. Save states and restarting a level are left
 out on purpose: they could desynchronize the linked GBAs or damage a game.
 
+**Contrast on the pages over the picture (15 Dec 2026; step 3 of the menu reorganization).** *Choose your player*
+and the other pages that sit over the stage picture keep their layout; the words that stood straight on the picture
+now have a backing of the theme's background at 90 % opacity, hugging the text: the page title (`heading()`, and the
+player page's own), the line under the player columns, the help line of the focused setting, and the hints along the
+foot (`controls::draw_hints`, new argument `backing`, on by default; the pause menu passes `false` because its panel
+is already opaque). Nothing else moved. **Checked by script** (captures in `local/diseno/menus/c3/`, not committed):
+*Choose your player* at 1280x720 in Spanish, dark and light, and at 800x600 in English, dark; *Settings* at 1280x720,
+dark and light, and at 800x600 in Spanish, light; the *Manage files* panel over the columns (already opaque);
+24 `fs_` tests. `fsr-reviewer` (code only, nothing run): one important finding (the title font is a null pointer when
+its file is missing, now measured with the default font) and one risk (the backing under the pause menu's hints,
+now off); both fixed and checked by rebuilding and the captures above, **not re-reviewed**. **Not checked:** the
+other pages that use `heading()` (*Game files*, *Choose a file*, *Prepare the game*) with the new backing, the foot of
+*Controls*, the pause menu in a game after the change, hints of an Xbox, Switch or PlayStation pad, a physical
+controller, 800x600 in the cases above not listed, a wrapped multi-line status line.
+
 ### Local play: game volume in the pause menu (2 Dec 2026)
 
 *Why.* The maintainer reported (second-hand, from a friend's computer) that candidate 2

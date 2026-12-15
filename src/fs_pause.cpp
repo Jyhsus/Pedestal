@@ -1232,7 +1232,7 @@ struct PauseMenu::Impl {
                              dialog_shown ? tr("Cancel", "Cancelar")
                              : adjusting  ? tr("Done", "Listo")
                                           : tr("Resume", "Reanudar"),
-                             !dialog_shown, tr("Categories", "Categorías"));
+                             !dialog_shown, tr("Categories", "Categorías"), false);
         ImGui::Dummy(ImVec2(0.0f, row));
 
         confirm_dialog(ImVec2(origin.x + width * 0.5f, origin.y + height * 0.5f));

@@ -2931,6 +2931,22 @@ píxeles suavizados con cuatro vistas, el nombre de un mando real en *Jugadores*
 botón llega hasta las indicaciones. Guardar estados y reiniciar un nivel quedan fuera a propósito: podrían
 desincronizar las GBA enlazadas o dañar una partida.
 
+**Contraste en las páginas sobre la imagen (15 dic 2026; paso 3 de la reorganización de menús).** *Elige jugador* y
+las demás páginas que están sobre la imagen del escenario conservan su disposición; las palabras que estaban
+directamente sobre la imagen llevan ahora un fondo del color de fondo del tema al 90 % de opacidad, ajustado al texto:
+el título de la página (`heading()`, y el propio de la página de jugadores), la línea bajo las columnas de jugador, la
+línea de ayuda del ajuste con el foco y las indicaciones del pie (`controls::draw_hints`, argumento nuevo `backing`,
+activo por defecto; el menú de pausa pasa `false` porque su panel ya es opaco). Nada más se movió. **Comprobado con
+guion** (capturas en `local/diseno/menus/c3/`, no se suben): *Elige jugador* a 1280x720 en español, oscuro y claro, y a
+800x600 en inglés, oscuro; *Ajustes* a 1280x720, oscuro y claro, y a 800x600 en español, claro; el panel de partidas
+sobre las columnas (ya opaco); 24 pruebas `fs_`. `fsr-reviewer` (solo código, sin ejecutar nada): un hallazgo
+importante (la fuente del título es un puntero nulo si falta su fichero; ahora se mide con la fuente por defecto) y un
+riesgo (el fondo bajo las indicaciones del menú de pausa, ahora desactivado); ambos corregidos y comprobados
+recompilando y con las capturas anteriores, **sin nueva revisión**. **Sin comprobar:** las demás páginas que usan
+`heading()` (*Archivos del juego*, *Elige un archivo*, *Preparar el juego*) con el fondo nuevo, el pie de *Controles*,
+el menú de pausa en una partida tras el cambio, las indicaciones de un mando Xbox, Switch o PlayStation, un mando
+físico, el 800x600 en los casos no citados, una línea de estado de varias líneas con ajuste de renglón.
+
 ### Juego local: volumen del juego en el menú de pausa (2 dic 2026)
 
 *Por qué.* El responsable comunicó (de segunda mano, desde el ordenador de un amigo) que

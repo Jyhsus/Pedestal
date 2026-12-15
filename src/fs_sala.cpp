@@ -702,6 +702,17 @@ void Launcher::Impl::text(ImFont* font, const LngColor& c, const char* s) {
 }
 
 void Launcher::Impl::heading(const LauncherTheme& th, const char* s) {
+    // Over the picture behind the page: a near-opaque backing hugs the title.
+    {
+        ImFont* face = title_font ? title_font : ImGui::GetFont();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const ImVec2 size = face->CalcTextSizeA(face->FontSize, FLT_MAX, 0.0f, s);
+        LngColor backing = th.background;
+        backing.a = 0.9f;
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 8.0f, at.y - 2.0f),
+                                                  ImVec2(at.x + size.x + 12.0f, at.y + size.y + 4.0f),
+                                                  u32(backing), th.radius_sm);
+    }
     text(title_font, th.text, s);
     if (!notice.empty()) text(nullptr, th.warn, notice.c_str());
     ImGui::Dummy(ImVec2(0.0f, 4.0f));
@@ -1310,6 +1321,18 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     const float spare = std::max(page_h - around - card_h, 0.0f);
     if (spare > 1.0f) ImGui::Dummy(ImVec2(0.0f, std::floor(spare * 0.4f)));
     const ImVec2 head = ImGui::GetCursorScreenPos();
+    // The title and the line below the columns sit over the picture behind the
+    // page: each gets a near-opaque backing so the Links do not cross the words.
+    LngColor backing = th.background;
+    backing.a = 0.9f;
+    {
+        const char* title = tr("Choose your player", "Elige jugador");
+        ImFont* face = title_font ? title_font : ImGui::GetFont();   // text() copes with none
+        const ImVec2 size = face->CalcTextSizeA(face->FontSize, FLT_MAX, 0.0f, title);
+        draw->AddRectFilled(ImVec2(head.x - 8.0f, head.y - 2.0f),
+                            ImVec2(head.x + size.x + 12.0f, head.y + size.y + 4.0f), u32(backing),
+                            th.radius_sm);
+    }
     text(title_font, th.text, tr("Choose your player", "Elige jugador"));
     ImGui::SetCursorScreenPos(head);
     ImGui::Dummy(ImVec2(width, kHead));
@@ -1457,9 +1480,23 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     const float room = width - 12.0f;
     const float tall =
         small->CalcTextSizeA(small->FontSize, FLT_MAX, room, status.c_str()).y;
-    draw->AddText(small, small->FontSize,
-                  ImVec2(bar.x + 6.0f, bar.y + std::max((kBar - tall) * 0.5f, 0.0f)), u32(ink),
-                  status.c_str(), nullptr, room);
+    const float top = bar.y + std::max((kBar - tall) * 0.5f, 0.0f);
+    float longest = 0.0f;   // the plate hugs the words, as the title's does
+    {
+        size_t from = 0;
+        while (from <= status.size()) {
+            const size_t to = std::min(status.find('\n', from), status.size());
+            const std::string line = status.substr(from, to - from);
+            longest = std::max(longest, small->CalcTextSizeA(small->FontSize, FLT_MAX, room,
+                                                             line.c_str()).x);
+            from = to + 1;
+        }
+    }
+    draw->AddRectFilled(ImVec2(bar.x, top - 4.0f),
+                        ImVec2(bar.x + std::min(longest + 18.0f, width), top + tall + 4.0f),
+                        u32(backing), th.radius_sm);
+    draw->AddText(small, small->FontSize, ImVec2(bar.x + 6.0f, top), u32(ink), status.c_str(),
+                  nullptr, room);
     ImGui::SetCursorScreenPos(bar);
     ImGui::Dummy(ImVec2(width, std::max(kBar, tall)));
     ImGui::PopStyleVar(2);
@@ -2687,6 +2724,13 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         const float y = std::max(at.y, page->InnerClipRect.Max.y - high - 8.0f);
         ImGui::SetCursorScreenPos(ImVec2(at.x, y));
         if (row_help) {
+            // Over the picture behind the page: a backing hugs the words.
+            LngColor backing = th.background;
+            backing.a = 0.9f;
+            const float wide = std::min(
+                small->CalcTextSizeA(small->FontSize, FLT_MAX, width, row_help).x + 14.0f, width);
+            draw->AddRectFilled(ImVec2(at.x - 4.0f, y - 4.0f), ImVec2(at.x - 4.0f + wide, y + high + 4.0f),
+                                u32(backing), th.radius_sm);
             draw->AddText(small, small->FontSize, ImVec2(at.x + 2.0f, y), u32(th.text_muted), row_help,
                           nullptr, width);
         }

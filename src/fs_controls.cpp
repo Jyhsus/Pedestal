@@ -204,7 +204,7 @@ const char* key_text(const char* binding, char* buffer, int size) {
 }
 
 void draw_hints(const LauncherTheme& th, ImFont* small, Device device, ImVec2 right_middle,
-                const char* back_word, bool with_tabs, const char* tabs_word) {
+                const char* back_word, bool with_tabs, const char* tabs_word, bool backing) {
     ImDrawList* d = ImGui::GetWindowDrawList();
     // A hint is one or two button chips and a word.
     enum class Chip { Text, Round, Dpad, Arrows, Cross, Circle };
@@ -262,6 +262,11 @@ void draw_hints(const LauncherTheme& th, ImFont* small, Device device, ImVec2 ri
     float x = right_middle.x - total;
     const float y = right_middle.y - kHeight * 0.5f;
     const ImU32 fill = u32(th.control), ink = u32(th.text);
+    // The hints sit over the picture behind the page: a backing keeps them readable.
+    if (backing) {
+        d->AddRectFilled({x - 12.0f, y - 6.0f}, {right_middle.x + 12.0f, y + kHeight + 6.0f},
+                         u32(th.background, 0.9f), 12.0f);
+    }
     for (const Hint& h : hints) {
         for (const Button& b : h.buttons) {
             const float w = chip_width(b);

@@ -32,10 +32,11 @@ const char* key_text(const char* binding, char* buffer, int size);
 // The hints Move, Confirm, Back and Tabs with `device`'s buttons, in one line
 // ending at `right_middle`. `back_word` names what the back button does there if
 // not "Back"; without `tabs` that hint is left out, and `tabs_word` renames it
-// (the pause menu's categories).
+// (the pause menu's categories). `backing` puts a near-opaque plate under them, for
+// pages over the launcher's picture; the pause panel is already opaque.
 void draw_hints(const LauncherTheme& th, ImFont* small, Device device, ImVec2 right_middle,
                 const char* back_word = nullptr, bool tabs = true,
-                const char* tabs_word = nullptr);
+                const char* tabs_word = nullptr, bool backing = true);
 
 // What the left middle button of that kind of pad is called: SDL's Back, which
 // the launcher gives no use, so holding it says whose a pad is.
