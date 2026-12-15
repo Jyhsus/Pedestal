@@ -8,6 +8,7 @@
 //   language = en        en or es
 //   screen = fullscreen  fullscreen or window
 //   window = X,Y,W,H     the window's place when not fullscreen
+//   updates = on         on or off
 //
 // Game settings stay where they were (config.ini, fsr_local_settings.ini).
 
@@ -28,6 +29,8 @@ struct Prefs {
     // place. x and y of -1: none kept yet, the window is centred.
     bool fullscreen = true;
     int window_x = -1, window_y = -1, window_w = 1280, window_h = 720;
+    // Ask GitHub for a newer release when the launcher opens (fs_update_check.h).
+    bool check_updates = true;
 };
 
 // Reads the file into prefs. A missing or unreadable file, an absent key or a

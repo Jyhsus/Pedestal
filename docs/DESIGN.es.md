@@ -3567,6 +3567,24 @@ teclado, en oscuro y claro, a 1920x1080 y 800x600, las pestañas, y que asignar 
 **Sin comprobar:** mandos físicos, escribir un nombre con un teclado real, el stick, un guardado ilegible o una carpeta
 sin escritura con el panel, cuatro jugadores.
 
+**Buscar actualizaciones (14 dic 2026, fase 4, primera entrega).** Al abrir el launcher pregunta, en un hilo aparte, a
+`https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nada del jugador,
+límites de 5 s). Si los tres números de `tag_name` son mayores que los del programa, una tarjeta a la derecha del menú
+lo dice, con Actualizar (abre la página de descargas) y Ahora no (hasta cerrar el programa); con derecha se va a ella
+desde el menú y con izquierda se vuelve. Cualquier otra cosa es silencio. Ajustes, General, *Buscar actualizaciones* lo
+apaga (`updates = off` en `fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<archivo>` da la respuesta desde un archivo, y una
+ejecución guionizada sin él no pregunta nada. Reglas: `src/fs_update.*` (prueba `fs_update`); petición:
+`src/fs_update_check.*`. **Comprobado:** capturas con una versión inventada, en oscuro y claro, a 1920x1080 y 800x600,
+con teclado y un mando virtual; una petición real a GitHub que encontró la 0.0.2 al decirle que el programa era 0.0.1.
+GitHub no da las pre-releases en esa dirección: una publicación marcada así no se anuncia, y solo se comparan los
+números X.Y.Z, así que cada publicación necesita un número mayor. **Sin comprobar:** un proxy, sin red, el botón Actualizar abriendo el navegador. Cuatro hadas pequeñas
+del juego, una con los colores de cada jugador, revolotean encima y debajo de la tarjeta (no en la disposición
+estrecha). Se leen de la ROM del jugador (`src/fs_fairy.*`, prueba `fs_fairy` con una imagen inventada): media figura
+cada una, reflejada, tres posiciones de alas, con las cuatro paletas de jugador de `0x0844DD74`. Direcciones halladas el
+14 dic 2026 reproduciendo una partida grabada hasta el jefe del bosque y buscando en la ROM las piezas en pantalla:
+`0x0849B2E8` (alas arriba, 8x16), `0x0849B368` (a media altura, 8x8), `0x0849B328` (abajo, 8x8). Los destellos que dejan
+las hadas del juego no se dibujan. Sin ROM no hay hadas.
+
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
 despacio y tenues (más en las páginas que no son el menú, cuya columna va sombreada). Lo que sigue, hallado al

@@ -51,6 +51,10 @@ TWO WINDOWS, A CLOSED WINDOW, A DAMAGED GAME
  checks the file against prepared.txt), says so on the "Prepare the game" page and makes it
  again. You can force that yourself by deleting prepared.txt.
 
+NEW VERSIONS
+ When it opens, the program asks GitHub whether there is a newer release (nothing about
+ you is sent) and says so in the menu. To turn that off: Settings, General.
+
 SOUND
  A new installation starts at 50% volume. During play press Esc, then Game, then "Game
  volume": Enter (or A on a pad) starts adjusting, Left and Right change it, Esc or B
@@ -151,6 +155,10 @@ DOS VENTANAS, UNA VENTANA CERRADA, UN JUEGO DANADO
  Si el FourSwordsRecomp.exe preparado esta danado o fue sustituido, Pedestal.exe lo nota
  (lo comprueba contra prepared.txt), lo dice en la pagina "Preparar el juego" y lo crea de
  nuevo. Puedes forzarlo borrando prepared.txt.
+
+VERSIONES NUEVAS
+ Al abrirse, el programa pregunta a GitHub si hay una version nueva (no se envia nada
+ tuyo) y lo avisa en el menu. Para apagarlo: Ajustes, General.
 
 SONIDO
  Una instalacion nueva empieza al 50 % de volumen. Durante la partida pulsa Esc, luego

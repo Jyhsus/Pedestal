@@ -94,6 +94,17 @@ int main() {
     CHECK(!restored.fullscreen && restored.window_x == 100 && restored.window_y == 50 &&
           restored.window_w == 1000 && restored.window_h == 700);
 
+    // Looking for updates: on unless turned off.
+    CHECK(Prefs{}.check_updates);
+    CHECK(!loaded(file, "updates = off\n").check_updates);
+    CHECK(loaded(file, "updates = maybe\n").check_updates);
+    Prefs quiet;
+    quiet.check_updates = false;
+    CHECK(fsr::ui::save(file, quiet));
+    Prefs kept_off;
+    fsr::ui::load(file, kept_off);
+    CHECK(!kept_off.check_updates);
+
     std::string error;
     CHECK(!fsr::ui::save(dir / "no_such_folder" / "x.ini", {}, &error));
     CHECK(!error.empty());

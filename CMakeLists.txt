@@ -303,7 +303,8 @@ if(GBAGAME_RECOMP_UI)
         src/fs_window.cpp src/fs_window_lend.cpp
         src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
         src/fs_maps.cpp
-        src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp
+        src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp src/fs_update.cpp
+        src/fs_update_check.cpp src/fs_fairy.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -314,6 +315,9 @@ if(GBAGAME_RECOMP_UI)
     endif()
     find_package(SDL2 REQUIRED)
     target_link_libraries(game_launcher_ui PUBLIC SDL2::SDL2)
+    if(WIN32)
+        target_link_libraries(game_launcher_ui PUBLIC winhttp)   # fs_update_check.cpp
+    endif()
     if(WIN32)
         target_link_libraries(game_launcher_ui PUBLIC opengl32)
     endif()
@@ -364,6 +368,14 @@ if(BUILD_TESTING)
     add_executable(fs_manage_test tests/fs_manage_test.cpp src/fs_manage.cpp src/fs_save.cpp)
     target_include_directories(fs_manage_test PRIVATE src)
     add_test(NAME fs_manage COMMAND fs_manage_test)
+    # Whether a release is newer: ctest --test-dir build -R fs_update
+    add_executable(fs_update_test tests/fs_update_test.cpp src/fs_update.cpp)
+    target_include_directories(fs_update_test PRIVATE src)
+    add_test(NAME fs_update COMMAND fs_update_test)
+    # The fairy read from the cartridge: ctest --test-dir build -R fs_fairy
+    add_executable(fs_fairy_test tests/fs_fairy_test.cpp src/fs_fairy.cpp)
+    target_include_directories(fs_fairy_test PRIVATE src)
+    add_test(NAME fs_fairy COMMAND fs_fairy_test)
     # Where the program's window goes: ctest --test-dir build -R fs_window
     if(TARGET SDL2::SDL2)
         add_executable(fs_window_test tests/fs_window_test.cpp src/fs_window.cpp src/fs_ui_prefs.cpp)

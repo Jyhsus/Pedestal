@@ -3332,6 +3332,24 @@ the keyboard, dark and light, 1920x1080 and 800x600, the tabs, and that binding 
 **Not checked:** physical controllers, typing a name on a real keyboard, the stick, an unreadable save or a folder
 without write access with the panel, four players.
 
+**Looking for updates (14 Dec 2026, phase 4, first delivery).** When the launcher opens it asks, on a thread of its
+own, `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nothing about the
+player, 5 s limits). If the three numbers of `tag_name` are higher than the program's, a card to the right of the menu
+says so, with Update (opens the releases page) and Not now (until the program closes); right goes to it from the menu,
+left comes back. Anything else is silence. Settings, General, *Check for updates* turns it off (`updates = off` in
+`fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<file>` gives the answer from a file instead, and a scripted run without it
+asks nothing. Rules: `src/fs_update.*` (test `fs_update`); request: `src/fs_update_check.*`. **Checked:** captures with
+an invented release, dark and light, 1920x1080 and 800x600, with keyboard and a virtual pad; a real request to GitHub
+that found 0.0.2 when told the program was 0.0.1. GitHub does not give pre-releases on that address: a release marked as one is not announced, and only the
+X.Y.Z numbers are compared, so every release needs a higher number. **Not checked:** a proxy, no network, the Update button opening the
+browser.
+Four of the game's small fairies, one in each player's colours, hover above and below the card (not in the narrow
+layout). They are read from the player's own ROM (`src/fs_fairy.*`, test `fs_fairy` on an invented image): half a
+picture each, mirrored, three wing positions, with the four player palettes at `0x0844DD74`. Addresses, found
+14 Dec 2026 by replaying a recorded session to the forest boss and searching the ROM for the tiles on screen:
+`0x0849B2E8` (wings up, 8x16), `0x0849B368` (halfway, 8x8), `0x0849B328` (low, 8x8). The sparkles the game's fairies
+leave are not drawn. Without the ROM there are no fairies.
+
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly
 and faint (fainter on pages other than the menu, whose column is shaded). What it follows, found by disassembling the

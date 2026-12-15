@@ -37,6 +37,8 @@
 #include "fs_manage.h"
 #include "fs_manage_page.h"
 #include "fs_select.h"
+#include "fs_update_check.h"
+#include "fs_fairy.h"
 #include "fs_select_page.h"
 #include "fs_ui_prefs.h"
 #include "fs_window.h"
@@ -142,6 +144,7 @@ struct Launcher::Impl {
     // The panel holds a plan of local play: coming back keeps who plays which.
     bool local_planned = false;
     LinkSprites sprites;   // its four seats' pictures, from the player's ROM
+    std::optional<fairy::Sprite> fairy_picture;   // the card's fairies, from the same ROM
     std::string sprites_rom;   // the path they were last read from
     backdrop::Painter painter;
     int backdrop_frames = 0;   // drawn, and since when: the rate is reported on closing
@@ -253,6 +256,11 @@ struct Launcher::Impl {
                  int count, int& value, bool keys = true);
 
     void home(LauncherModel* m, const LauncherTheme& th);
+    // Left and right between the menu and the update card: `item` has the focus.
+    void step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to);
+    // "A new version is available", to the right of the menu: its rows do not move.
+    // `fairies`: there is room round it for them.
+    void update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies);
     void file_page(LauncherModel* m, const LauncherTheme& th);
     void settings(LauncherModel* m, const LauncherTheme& th);
     void game_files(LauncherModel* m, const LauncherTheme& th);
@@ -300,6 +308,7 @@ struct Launcher::Impl {
 Launcher::Impl::Impl(Setup s) : setup(std::move(s)) {
     ui::load(setup.ui_file, prefs);
     ui::set_language(prefs.language);
+    if (prefs.check_updates) update::start_check(setup.version);
     result.local = setup.local;
     open_local_pending = setup.open_local;
     // The main action starts with the focus.
@@ -540,6 +549,8 @@ void Launcher::Impl::load_sprites(const std::string& rom) {
     if (rom == sprites_rom) return;
     sprites_rom = rom;
     sprites.load(std::filesystem::path(rom), setup.rom_sha1);
+    fairy_picture.reset();
+    if (const auto& image = sprites.image()) fairy_picture = fairy::decode(image->data(), image->size());
     painter.release();   // its textures are of the pictures before
 }
 
@@ -703,6 +714,9 @@ bool Launcher::Impl::menu_row(const LauncherTheme& th, const char* name, const c
     // The solid row is its own focus mark; no second outline around it.
     if (ImGui::IsItemFocused()) moves.own_mark();
     const bool nav = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+    if (prefs.check_updates && update::found()) {
+        step_across(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, "update.get");
+    }
     const float lit =
         moves.highlight(name, enabled && (ImGui::IsItemHovered() || nav));
     ImGui::EndDisabled();
@@ -1086,6 +1100,8 @@ void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
     offer.fixed_slot = setup.fixed_slot >= 0;
     const float width = std::min(340.0f, ImGui::GetContentRegionAvail().x);
     const char* soon = tr("coming soon", "muy pronto");
+    const ImVec2 rows = ImGui::GetCursorScreenPos();
+    const float room = ImGui::GetContentRegionAvail().x;
     for (const menu::Entry& entry : menu::entries(offer)) {
         switch (entry.item) {
             case menu::Item::Single:
@@ -1136,6 +1152,76 @@ void Launcher::Impl::home(LauncherModel* m, const LauncherTheme& th) {
                     confirm_opening = true;
                 }
                 break;
+        }
+    }
+    constexpr float kGap = 32.0f;
+    const float card = std::min(380.0f, room - width - kGap);
+    if (card >= 230.0f) {
+        const ImVec2 below = ImGui::GetCursorScreenPos();
+        update_card(th, ImVec2(rows.x + width + kGap, rows.y), card, true);
+        ImGui::SetCursorScreenPos(below);
+        ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    } else {
+        update_card(th, ImGui::GetCursorScreenPos(), width, false);
+    }
+}
+
+void Launcher::Impl::step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to) {
+    if (!ImGui::IsItemFocused()) return;
+    for (const ImGuiKey key : {arrow, dpad}) {
+        if (ImGui::IsKeyPressed(key, false)) restore = to;
+        ImGui::SetKeyOwner(key, ImGui::GetItemID());
+    }
+}
+
+void Launcher::Impl::update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies) {
+    const auto newer = update::found();
+    if (!newer || !prefs.check_updates) return;
+    ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
+    ImFont* small = small_font ? small_font : ImGui::GetFont();
+    constexpr float kPad = 18.0f, kButton = 36.0f;
+    const float inner = width - kPad * 2.0f;
+    const char* title = tr("A new version is available", "Hay una versi\xC3\xB3n nueva");
+    const std::string line = "Pedestal " + *newer;
+    const float title_h =
+        strong->CalcTextSizeA(strong->FontSize, FLT_MAX, inner, title).y;
+    const float height = kPad * 2.0f + title_h + 6.0f + small->FontSize + 14.0f + kButton;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 end(at.x + width, at.y + height);
+    draw->AddRectFilled(at, end, u32(th.panel), th.radius_lg);
+    draw->AddRect(at, end, u32(th.accent), th.radius_lg, 0, 2.0f);
+    draw->AddText(strong, strong->FontSize, ImVec2(at.x + kPad, at.y + kPad), u32(th.text), title,
+                  nullptr, inner);
+    draw->AddText(small, small->FontSize, ImVec2(at.x + kPad, at.y + kPad + title_h + 6.0f),
+                  u32(th.text_muted), line.c_str());
+    const float y = end.y - kPad - kButton;
+    const float half = std::floor((inner - 10.0f) * 0.5f);
+    ImGui::SetCursorScreenPos(ImVec2(at.x + kPad, y));
+    if (pill(th, "update.get", tr("Update", "Actualizar"), true, half, kButton)) {
+        SDL_OpenURL(update::kPage);
+    }
+    step_across(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, play_focus());
+    ImGui::SetCursorScreenPos(ImVec2(at.x + kPad + half + 10.0f, y));
+    if (pill(th, "update.later", tr("Not now", "Ahora no"), false, half, kButton)) {
+        update::dismiss();
+        restore = play_focus();
+    }
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(width, height));
+    if (!fairies || !fairy_picture) return;
+    constexpr float kDot = 3.0f;
+    for (int i = 0; i < fairy::kCount; ++i) {
+        const fairy::Place place = fairy::hover(i, ImGui::GetTime(), width, height, kDot);
+        const ImVec2 corner(std::floor(at.x + place.x), std::floor(at.y + place.y));
+        for (int y = 0; y < fairy::kSide; ++y) {
+            for (int x = 0; x < fairy::kSide; ++x) {
+                const std::uint8_t ink = fairy_picture->frames[place.frame][y * fairy::kSide + x];
+                if (!ink) continue;
+                const std::uint32_t c = fairy_picture->palettes[i][ink];
+                const ImVec2 a(corner.x + x * kDot, corner.y + y * kDot);
+                draw->AddRectFilled(a, ImVec2(a.x + kDot, a.y + kDot),
+                                    IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255));
+            }
         }
     }
 }
@@ -2428,6 +2514,15 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
             prefs.language = language ? ui::Language::Spanish : ui::Language::English;
             ui::set_language(prefs.language);
             notice.clear();
+            save_prefs();
+        }
+        int updates = prefs.check_updates ? 1 : 0;
+        if (choice(th, "set.updates", tr("Check for updates", "Buscar actualizaciones"),
+                   tr("Asks GitHub for a newer version when the program opens. Nothing about you is sent.",
+                      "Pregunta a GitHub si hay una versi\xC3\xB3n nueva al abrir el programa. No se env\xC3\xADa nada tuyo."),
+                   off_on, 2, updates)) {
+            prefs.check_updates = updates == 1;
+            if (prefs.check_updates) update::start_check(setup.version);
             save_prefs();
         }
         // Skipping leads to single player: not offered while that is not.

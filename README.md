@@ -62,6 +62,8 @@ The game's ARM code is translated ahead of time into C++ and compiled into a nor
 5. Each player presses A (or Enter), picks a save file with up and down (X creates, renames or erases one) and presses A again: with 2 to 4 players all ready, the game starts (in the 0.0.2 download: choose players, files and controllers, then "Start").
 
 No GBA BIOS file is needed (a free replacement is built in; its limits are in [DESIGN](docs/DESIGN.md) §8.2). `READ-ME-FIRST.txt` in the ZIP (English, then Spanish) says where your saves are and how to back them up.
+
+In versions after 0.0.2, the program asks GitHub for a newer release when it opens (nothing about you is sent) and says so in the menu; turn it off in Settings, General.
 The ZIP holds **no game** and no Nintendo BIOS; it does carry free MSYS2 tools, with licences in `licenses/`, their source in the release's `Pedestal-sources-win64.zip` and the details in `SOURCE-OFFER.txt`.
 The game made on your PC does contain code compiled from your ROM; how that should be described is still an open question ([PROGRESS](PROGRESS.md), "Distributing the alpha").
 

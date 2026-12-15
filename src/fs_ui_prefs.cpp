@@ -37,6 +37,8 @@ void load(const std::filesystem::path& file, Prefs& prefs) {
             }
         } else if (key == "screen") {
             if (value == "fullscreen" || value == "window") prefs.fullscreen = value == "fullscreen";
+        } else if (key == "updates") {
+            if (value == "on" || value == "off") prefs.check_updates = value == "on";
         } else if (key == "window") {
             int x = 0, y = 0, w = 0, h = 0;
             char rest = 0;
@@ -63,7 +65,8 @@ bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* er
             << "language = " << (prefs.language == Language::Spanish ? "es" : "en") << '\n'
             << "screen = " << (prefs.fullscreen ? "fullscreen" : "window") << '\n'
             << "window = " << prefs.window_x << ',' << prefs.window_y << ',' << prefs.window_w << ','
-            << prefs.window_h << '\n';
+            << prefs.window_h << '\n'
+            << "updates = " << (prefs.check_updates ? "on" : "off") << '\n';
         out.close();
         if (!out) {
             if (error) *error = "cannot write " + temporary.string();
