@@ -249,6 +249,7 @@ struct Launcher::Impl {
     void save_prefs();
 
     void text(ImFont* font, const LngColor& c, const char* s);
+    void note(const LauncherTheme& th, ImFont* font, const LngColor& c, const char* s);
     void heading(const LauncherTheme& th, const char* s);
     bool menu_row(const LauncherTheme& th, const char* name, const char* label, const char* note,
                   bool enabled, float width);
@@ -699,6 +700,22 @@ void Launcher::Impl::text(ImFont* font, const LngColor& c, const char* s) {
     ImGui::TextUnformatted(s);
     ImGui::PopStyleColor();
     ImGui::PopFont();
+}
+
+// A line of text that stands on the picture behind the page: a near-opaque
+// backing hugs it (as wide as the text, wrapped at the edge of the room).
+void Launcher::Impl::note(const LauncherTheme& th, ImFont* font, const LngColor& c, const char* s) {
+    ImFont* face = font ? font : ImGui::GetFont();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float room = std::max(ImGui::GetContentRegionAvail().x, 1.0f);
+    const ImVec2 size = face->CalcTextSizeA(face->FontSize, FLT_MAX, room, s);
+    LngColor backing = th.background;
+    backing.a = 0.9f;
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        ImVec2(at.x - 4.0f, at.y - 3.0f),
+        ImVec2(at.x + std::min(size.x + 10.0f, room + 4.0f), at.y + size.y + 3.0f), u32(backing),
+        th.radius_sm);
+    text(font, c, s);
 }
 
 void Launcher::Impl::heading(const LauncherTheme& th, const char* s) {
@@ -2324,6 +2341,16 @@ void Launcher::Impl::keyboard_assignments(LauncherModel* m, const LauncherTheme&
                  "Esa asignación no tiene una tecla en este dibujo.")
             : tr("Choose an assignment to change its key. The keyboard player uses them.",
                  "Elige una asignación para cambiar su tecla. Las usa quien tenga el teclado.");
+    {
+        // The caption stands on the picture behind the page, like the other notes.
+        LngColor backing = th.background;
+        backing.a = 0.9f;
+        const float wide = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, caption).x;
+        const float top = pin_y + map_h + 6.0f;
+        draw->AddRectFilled(ImVec2(flow.x - 2.0f, top - 3.0f),
+                            ImVec2(flow.x + std::min(wide + 12.0f, width), top + small->FontSize + 3.0f),
+                            u32(backing), th.radius_sm);
+    }
     draw->AddText(small, small->FontSize, ImVec2(flow.x + 2.0f, pin_y + map_h + 6.0f),
                   u32(listening ? th.warn : th.text_muted), caption);
     ImGui::SetCursorScreenPos(after);
@@ -2349,12 +2376,12 @@ void Launcher::Impl::controls_page(LauncherModel* m, const LauncherTheme& th) {
     } else {
         controls::pad_map(th, small, strong, map_device);
         ImGui::PushTextWrapPos(0.0f);
-        text(nullptr, th.text_muted,
+        note(th, nullptr, th.text_muted,
              tr("Controller buttons are fixed in this version; only the keyboard can be changed.",
                 "En esta versión los botones del mando son fijos; solo se puede cambiar el "
                 "teclado."));
         if (map_device == controls::Device::Switch) {
-            text(nullptr, th.text_muted,
+            note(th, nullptr, th.text_muted,
                  tr("In the game A and B follow their letters. These menus confirm with B, the "
                     "bottom button.",
                     "En el juego A y B siguen sus letras. En estos menús se confirma con B, el "
@@ -2565,7 +2592,7 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         }
         // A row that is off cannot take the focus: why is written under it.
         if (plan.wide) {
-            text(small_font, th.text_muted,
+            note(th, small_font, th.text_muted,
                  tr("Smooth motion does not work in 16:9 yet.",
                     "El movimiento fluido todav\xC3\xAD""a no funciona en 16:9."));
         }
@@ -2615,7 +2642,7 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
             keep(&fsr::prefs::store_picture, plan);
         }
         if (!plan.smooth || plan.wide) {
-            text(small_font, th.text_muted,
+            note(th, small_font, th.text_muted,
                  tr("Only with smooth motion (Image).", "Solo con movimiento fluido (Imagen)."));
         }
         int counter = plan.fps ? 1 : 0;

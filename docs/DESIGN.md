@@ -2732,10 +2732,15 @@ is already opaque). Nothing else moved. **Checked by script** (captures in `loca
 dark and light, and at 800x600 in Spanish, light; the *Manage files* panel over the columns (already opaque);
 24 `fs_` tests. `fsr-reviewer` (code only, nothing run): one important finding (the title font is a null pointer when
 its file is missing, now measured with the default font) and one risk (the backing under the pause menu's hints,
-now off); both fixed and checked by rebuilding and the captures above, **not re-reviewed**. **Not checked:** the
-other pages that use `heading()` (*Game files*, *Choose a file*, *Prepare the game*) with the new backing, the foot of
-*Controls*, the pause menu in a game after the change, hints of an Xbox, Switch or PlayStation pad, a physical
-controller, 800x600 in the cases above not listed, a wrapped multi-line status line.
+now off); both fixed and checked by rebuilding and the captures above, **not re-reviewed**. A check the same day found
+loose notes on the settings pages that still stood on the picture (the *Smooth motion does not work in 16:9 yet* line,
+*Only with smooth motion*, the controller notes on *Controls*, the keyboard caption): they now go through `note()`,
+the same backing (seen in 16:9, dark and light; the keyboard caption and the controller notes were changed but not
+captured again). The pause menu in a headless session after the change shows its hints as before. **Not checked:**
+the other pages that use `heading()` (*Game files*, *Choose a file*, *Prepare the game*) and the loose lines of those
+pages with the new backing (a script did not reach them), hints of a Switch or PlayStation pad, a physical controller,
+800x600 in the cases above not listed, a wrapped multi-line status line. The main menu's own texts (*Four Swords for
+PC*, the version, *soon*) were not changed.
 
 ### Local play: game volume in the pause menu (2 Dec 2026)
 

@@ -2942,10 +2942,15 @@ guion** (capturas en `local/diseno/menus/c3/`, no se suben): *Elige jugador* a 1
 sobre las columnas (ya opaco); 24 pruebas `fs_`. `fsr-reviewer` (solo código, sin ejecutar nada): un hallazgo
 importante (la fuente del título es un puntero nulo si falta su fichero; ahora se mide con la fuente por defecto) y un
 riesgo (el fondo bajo las indicaciones del menú de pausa, ahora desactivado); ambos corregidos y comprobados
-recompilando y con las capturas anteriores, **sin nueva revisión**. **Sin comprobar:** las demás páginas que usan
-`heading()` (*Archivos del juego*, *Elige un archivo*, *Preparar el juego*) con el fondo nuevo, el pie de *Controles*,
-el menú de pausa en una partida tras el cambio, las indicaciones de un mando Xbox, Switch o PlayStation, un mando
-físico, el 800x600 en los casos no citados, una línea de estado de varias líneas con ajuste de renglón.
+recompilando y con las capturas anteriores, **sin nueva revisión**. Una comprobación el mismo día encontró líneas
+sueltas en las páginas de ajustes que aún estaban sobre la imagen (la de *El movimiento fluido todavía no funciona en
+16:9*, *Solo con movimiento fluido*, las notas del mando en *Controles*, el pie del teclado): ahora pasan por `note()`,
+con el mismo fondo (vistas en 16:9, oscuro y claro; el pie del teclado y las notas del mando se cambiaron pero no se
+volvieron a capturar). El menú de pausa en una sesión sin ventana tras el cambio muestra sus indicaciones como antes.
+**Sin comprobar:** las demás páginas que usan `heading()` (*Archivos del juego*, *Elige un archivo*, *Preparar el
+juego*) y sus líneas sueltas con el fondo nuevo (un guion no llegó a ellas), las indicaciones de un mando Switch o
+PlayStation, un mando físico, el 800x600 en los casos no citados, una línea de estado de varias líneas con ajuste de
+renglón. Los textos propios del menú principal (*Four Swords para PC*, la versión, *muy pronto*) no se tocaron.
 
 ### Juego local: volumen del juego en el menú de pausa (2 dic 2026)
 
