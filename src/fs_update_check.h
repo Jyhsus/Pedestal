@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 
+#include "fs_update.h"
+
 namespace fsr::update {
 
 constexpr const char* kPage = "https://github.com/Jyhsus/Pedestal/releases/latest";
@@ -14,8 +16,8 @@ constexpr const char* kPage = "https://github.com/Jyhsus/Pedestal/releases/lates
 // the answer and nothing is asked; a scripted run (LNG_SCRIPT) without it asks
 // nothing either.
 void start_check(const std::string& current);
-// The newer version found, or nothing (yet, or once put off).
-std::optional<std::string> found();
+// The newer release found, or nothing (yet, or once put off).
+std::optional<Release> found();
 // "Not now": nothing more is said of it until the program closes.
 void dismiss();
 

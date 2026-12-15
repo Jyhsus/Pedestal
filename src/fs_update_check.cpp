@@ -11,8 +11,6 @@
 #include <winhttp.h>
 #endif
 
-#include "fs_update.h"
-
 namespace fsr::update {
 
 namespace {
@@ -20,7 +18,7 @@ namespace {
 // Outlives the thread, which may still be waiting when the program ends.
 struct State {
     std::mutex lock;
-    std::optional<std::string> newer;
+    std::optional<Release> newer;
     bool started = false;
     bool dismissed = false;
 };
@@ -30,8 +28,8 @@ State& state() {
     return *one;
 }
 
-void answer(const std::string& json, const std::string& current) {
-    const auto newer = newer_in(json, current);
+void answer(const std::string& json, const std::string& current, bool test_feed) {
+    const auto newer = newer_release(json, current, test_feed);
     const std::lock_guard<std::mutex> hold(state().lock);
     state().newer = newer;
 }
@@ -82,16 +80,16 @@ void start_check(const std::string& current) {
     if (const char* feed = std::getenv("FSR_UPDATE_FEED")) {
         std::ifstream in(feed, std::ios::binary);
         answer(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()),
-               current);
+               current, true);
         return;
     }
     if (std::getenv("LNG_SCRIPT")) return;
 #ifdef _WIN32
-    std::thread([current] { answer(ask_github(), current); }).detach();
+    std::thread([current] { answer(ask_github(), current, false); }).detach();
 #endif
 }
 
-std::optional<std::string> found() {
+std::optional<Release> found() {
     const std::lock_guard<std::mutex> hold(state().lock);
     if (state().dismissed) return std::nullopt;
     return state().newer;

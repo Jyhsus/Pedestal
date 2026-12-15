@@ -3335,7 +3335,7 @@ without write access with the panel, four players.
 **Looking for updates (14 Dec 2026, phase 4, first delivery).** When the launcher opens it asks, on a thread of its
 own, `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nothing about the
 player, 5 s limits). If the three numbers of `tag_name` are higher than the program's, a card to the right of the menu
-says so, with Update (opens the releases page) and Not now (until the program closes); right goes to it from the menu,
+says so, with Update (see below) and Not now (until the program closes); right goes to it from the menu,
 left comes back. Anything else is silence. Settings, General, *Check for updates* turns it off (`updates = off` in
 `fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<file>` gives the answer from a file instead, and a scripted run without it
 asks nothing. Rules: `src/fs_update.*` (test `fs_update`); request: `src/fs_update_check.*`. **Checked:** captures with
@@ -3349,6 +3349,29 @@ picture each, mirrored, three wing positions, with the four player palettes at `
 14 Dec 2026 by replaying a recorded session to the forest boss and searching the ROM for the tiles on screen:
 `0x0849B2E8` (wings up, 8x16), `0x0849B368` (halfway, 8x8), `0x0849B328` (low, 8x8). The sparkles the game's fairies
 leave are not drawn. Without the ROM there are no fairies.
+
+**Installing from the program (14 Dec 2026, second delivery).** In a folder made from the package (`prebuilt/link.txt`
+is there) Update downloads the release's `Pedestal-win64.zip`, only from this repository's releases, to `update/`,
+installs it only if its SHA-256 is the one GitHub publishes, and starts the new `Pedestal.exe`; elsewhere, or when the
+release has no such file or sum, it opens the page as before. The card shows the progress and Cancel (none while the
+files are being replaced); the menu is disabled meanwhile. `tar.exe` of Windows lists and extracts the ZIP, and nothing
+outside `Pedestal/` is accepted. Never touched: `saves/`, `sessions/`, `*.sav`, `*.ini`, and whatever is not in the
+package; the saves are also copied to `update/saves-copia/` first. The list of files is written to
+`update/en-curso.txt` before the first one moves; a change that fails is undone at once, and one cut short at the next
+start, which also clears what the last update left. The new version makes the game again from the ROM, since
+`prepared.txt` names the old build. Code: `src/fs_update_apply.*` (test `fs_update_apply`), `src/fs_update_job.*` (test
+`fs_update_job`, a whole update from a local file). **Checked:** on a copy of the package with a "new version" made
+locally: the update installs, the new program starts, the save is untouched; a wrong sum installs nothing; closing
+midway installs nothing. It took about 30 s from the button to the new program on the dev machine's 5,400 rpm disk.
+The download from GitHub was checked once: the job, run by a small program of its own, took the published
+`Pedestal-win64.zip` of v0.0.2-alpha, matched its SHA-256 and installed it on a copy, the save untouched (not from the
+card's button). **Not checked:** an update applied by a prepared game (`FourSwordsRecomp.exe`
+running), the game being prepared again afterwards, a power cut, an antivirus holding a file, a full disk. A cut between
+moving a program file away and putting the new one in its place could leave a folder that does not start; the ZIP
+unpacked over it repairs it. The new files are not forced to disk before the list is removed, so a power cut just
+after installing could leave empty files. Very deep folders (paths over 260 characters) are not handled. The update and
+the preparation of the game exclude each other (`prepare.lock`). `FSR_UPDATE_FEED` is active in the shipped program
+too: whoever can set it can make Update install a local file; such a person can already change the folder.
 
 **Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
 reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly

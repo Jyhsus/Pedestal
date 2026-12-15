@@ -47,6 +47,8 @@
 #include "fs_modes.h"
 #include "fs_prefs.h"
 #include "fs_prepare.h"
+#include "fs_update_apply.h"
+#include "fs_update_job.h"
 #include "fs_gl_notice.h"
 #include "fs_sala.h"
 #include "fs_slots_ui.h"
@@ -260,6 +262,9 @@ int main(int argc, char** argv) {
     // Prepare page makes it from the player's ROM.
     const bool open_local = take_flag(args, "--open-local");
     const std::filesystem::path root = program_folder(argv[0]);
+    // An update cut short is undone before anything else, and what a finished one left is cleared.
+    // The files just put back may not be the ones this program was loaded from.
+    if (fsr::update::tidy(root) && fsr::update::start_program(root)) return 0;
     bool marker_failed = false;
     bool other_running = false;
     std::string marker_note;
@@ -446,6 +451,7 @@ int main(int argc, char** argv) {
                 setup.version = FSR_VERSION;
                 setup.rom_sha1 = kRomSha1;
                 setup.open_local = open_local;
+                setup.install_root = root;
                 setup.ignore_marker = marker_failed;
                 setup.busy = other_running;
                 setup.prepare_note = marker_note;

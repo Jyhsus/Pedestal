@@ -3570,7 +3570,7 @@ sin escritura con el panel, cuatro jugadores.
 **Buscar actualizaciones (14 dic 2026, fase 4, primera entrega).** Al abrir el launcher pregunta, en un hilo aparte, a
 `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nada del jugador,
 límites de 5 s). Si los tres números de `tag_name` son mayores que los del programa, una tarjeta a la derecha del menú
-lo dice, con Actualizar (abre la página de descargas) y Ahora no (hasta cerrar el programa); con derecha se va a ella
+lo dice, con Actualizar (ver más abajo) y Ahora no (hasta cerrar el programa); con derecha se va a ella
 desde el menú y con izquierda se vuelve. Cualquier otra cosa es silencio. Ajustes, General, *Buscar actualizaciones* lo
 apaga (`updates = off` en `fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<archivo>` da la respuesta desde un archivo, y una
 ejecución guionizada sin él no pregunta nada. Reglas: `src/fs_update.*` (prueba `fs_update`); petición:
@@ -3584,6 +3584,30 @@ cada una, reflejada, tres posiciones de alas, con las cuatro paletas de jugador 
 14 dic 2026 reproduciendo una partida grabada hasta el jefe del bosque y buscando en la ROM las piezas en pantalla:
 `0x0849B2E8` (alas arriba, 8x16), `0x0849B368` (a media altura, 8x8), `0x0849B328` (abajo, 8x8). Los destellos que dejan
 las hadas del juego no se dibujan. Sin ROM no hay hadas.
+
+**Instalar desde el programa (14 dic 2026, segunda entrega).** En una carpeta hecha con el paquete (está
+`prebuilt/link.txt`), Actualizar descarga a `update/` el `Pedestal-win64.zip` de la publicación, solo desde las
+publicaciones de este repositorio, lo instala solo si su SHA-256 es el que publica GitHub e inicia el nuevo
+`Pedestal.exe`; en otro caso, o si la publicación no trae ese archivo o su suma, abre la página como antes. La tarjeta
+muestra el progreso y Cancelar (no mientras se cambian los archivos); el menú queda desactivado. El `tar.exe` de Windows
+lista y extrae el ZIP, y no se admite nada fuera de `Pedestal/`. Nunca se tocan `saves/`, `sessions/`, `*.sav`, `*.ini`
+ni lo que no venga en el paquete; además las partidas se copian antes a `update/saves-copia/`. La lista de archivos se
+escribe en `update/en-curso.txt` antes de mover el primero; un cambio que falla se deshace al momento, y uno cortado en
+el siguiente arranque, que además limpia lo que dejó la última actualización. La versión nueva vuelve a hacer el juego
+desde la ROM, porque `prepared.txt` nombra la compilación anterior. Código: `src/fs_update_apply.*` (prueba
+`fs_update_apply`), `src/fs_update_job.*` (prueba `fs_update_job`, una actualización entera desde un archivo local).
+**Comprobado:** sobre una copia del paquete con una «versión nueva» hecha en local: se instala, se abre el programa
+nuevo y la partida queda intacta; con una suma falsa no se instala nada; al cerrar a medias tampoco. Tardó unos 30 s
+desde el botón hasta el programa nuevo en el disco de 5.400 rpm de la máquina de desarrollo. La descarga desde GitHub se comprobó una vez: el trabajo, lanzado por un programita aparte,
+tomó el `Pedestal-win64.zip` publicado de v0.0.2-alpha, coincidió su SHA-256 y se instaló en una copia, con la partida
+intacta (no desde el botón de la tarjeta). **Sin comprobar:** una actualización hecha desde un juego ya preparado (`FourSwordsRecomp.exe` abierto),
+que el juego se vuelva a preparar después, un corte de luz, un antivirus que retenga un archivo, el disco lleno. Un
+corte entre quitar un archivo del programa y poner el nuevo podría dejar una carpeta que no arranca; el ZIP
+descomprimido encima la repara. Los archivos nuevos no se fuerzan a disco antes de borrar la lista, así que un corte de
+luz justo después de instalar podría dejar archivos vacíos. Las carpetas muy hondas (rutas de más de 260 caracteres) no
+están resueltas. La actualización y la preparación del juego se excluyen (`prepare.lock`). `FSR_UPDATE_FEED` también
+está activo en el programa distribuido: quien pueda definirlo puede hacer que Actualizar instale un archivo local; esa
+persona ya puede cambiar la carpeta.
 
 **Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
 `src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose

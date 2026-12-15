@@ -217,6 +217,10 @@ rm -rf "$SMOKE"
 
 # ---- 7. the ZIP ----
 cd "$OUT"
+# tar lists other names escaped, and the installed program refuses such a package (src/fs_update_apply.cpp)
+if find Pedestal | LC_ALL=C grep -q '[^ -~]'; then
+    echo "PACKAGE FAILED: a file name is not plain ASCII:"; find Pedestal | LC_ALL=C grep '[^ -~]'; exit 1
+fi
 /c/Windows/System32/tar.exe -a -cf Pedestal-win64.zip Pedestal
 echo "package: $D ($(du -sh "$D" | cut -f1))"
 sha256sum Pedestal-win64.zip "$D/Pedestal.exe"

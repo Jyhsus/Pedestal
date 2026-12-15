@@ -63,7 +63,7 @@ El código ARM del juego se traduce de antemano a C++ y se compila como un progr
 
 No hace falta ningún archivo de BIOS de GBA (lleva una libre de sustitución; sus límites, en [DESIGN](docs/DESIGN.es.md) §8.2). `READ-ME-FIRST.txt`, en el ZIP (primero en inglés, luego en español), dice dónde están tus partidas y cómo copiarlas.
 
-En las versiones posteriores a la 0.0.2, el programa pregunta a GitHub al abrirse si hay una versión nueva (no se envía nada tuyo) y lo avisa en el menú; se apaga en Ajustes, General.
+En las versiones posteriores a la 0.0.2, el programa pregunta a GitHub al abrirse si hay una versión nueva (no se envía nada tuyo) y lo avisa en el menú; se apaga en Ajustes, General. Actualizar la descarga, la comprueba y la instala en la misma carpeta, sin tocar tus partidas, y después vuelve a hacer el juego desde tu ROM.
 El ZIP **no lleva el juego** ni BIOS de Nintendo; sí lleva herramientas libres de MSYS2, con sus licencias en `licenses/`, su código fuente en `Pedestal-sources-win64.zip` de la publicación y los detalles en `SOURCE-OFFER.txt`.
 El juego creado en tu PC sí contiene código compilado a partir de tu ROM; cómo describirlo sigue siendo una cuestión abierta ([PROGRESS](PROGRESS.es.md), «Distribuir la alfa»).
 

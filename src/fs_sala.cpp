@@ -38,6 +38,7 @@
 #include "fs_manage_page.h"
 #include "fs_select.h"
 #include "fs_update_check.h"
+#include "fs_update_job.h"
 #include "fs_fairy.h"
 #include "fs_select_page.h"
 #include "fs_ui_prefs.h"
@@ -261,6 +262,9 @@ struct Launcher::Impl {
     // "A new version is available", to the right of the menu: its rows do not move.
     // `fairies`: there is room round it for them.
     void update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies);
+    update::Job updater;   // downloads and installs the new version
+    bool update_restarting = false;
+    bool update_working = false;   // last frame, to give the focus back when it stops
     void file_page(LauncherModel* m, const LauncherTheme& th);
     void settings(LauncherModel* m, const LauncherTheme& th);
     void game_files(LauncherModel* m, const LauncherTheme& th);
@@ -706,6 +710,8 @@ void Launcher::Impl::heading(const LauncherTheme& th, const char* s) {
 bool Launcher::Impl::menu_row(const LauncherTheme& th, const char* name, const char* label,
                               const char* note, bool enabled, float width) {
     constexpr float kRow = 48.0f, kPad = 18.0f;
+    const bool installing = updater.busy() || update_restarting;
+    enabled = enabled && !installing;
     focus_before(name);
     ImGui::BeginDisabled(!enabled);
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1177,34 +1183,108 @@ void Launcher::Impl::step_across(ImGuiKey arrow, ImGuiKey dpad, const char* to) 
 void Launcher::Impl::update_card(const LauncherTheme& th, ImVec2 at, float width, bool fairies) {
     const auto newer = update::found();
     if (!newer || !prefs.check_updates) return;
+    const update::Progress progress = updater.progress();
+    // Installed: the new program takes over.
+    if (progress.step == update::Step::Done && !update_restarting) {
+        update_restarting = true;
+        if (update::start_program(setup.install_root)) {
+            SDL_Event close{};   // as the window's own close button
+            close.type = SDL_QUIT;
+            SDL_PushEvent(&close);
+        }
+    }
+    const bool working = updater.busy() || update_restarting;
+    // The buttons it had are gone: the focus goes to the card's first one.
+    if (update_working && !working) restore = "update.get";
+    update_working = working;
+    const bool failed = !working && progress.step == update::Step::Failed;
+    const bool cancellable = updater.busy() && progress.step != update::Step::Install;
+
+    std::string title = tr("A new version is available", "Hay una versi\xC3\xB3n nueva");
+    std::string line = "Pedestal " + newer->version;
+    float done = -1.0f;   // the bar, 0 to 1; none below 0
+    if (update_restarting) {
+        title = tr("Installed", "Instalada");
+        line = tr("Opening the new version. If it does not open, start Pedestal.exe.",
+                  "Abriendo la versi\xC3\xB3n nueva. Si no se abre, inicia Pedestal.exe.");
+    } else if (working && progress.step == update::Step::Download) {
+        title = tr("Downloading", "Descargando") + std::string(" Pedestal ") + newer->version;
+        char text[64];
+        if (progress.total) {
+            std::snprintf(text, sizeof(text), "%.1f / %.1f MB", progress.got / 1048576.0, progress.total / 1048576.0);
+            done = std::min(1.0f, static_cast<float>(static_cast<double>(progress.got) / progress.total));
+        } else {
+            std::snprintf(text, sizeof(text), "%.1f MB", progress.got / 1048576.0);
+        }
+        line = text;
+    } else if (working) {
+        title = tr("Installing", "Instalando") + std::string(" Pedestal ") + newer->version;
+        line = tr("Your saves and settings stay as they are.", "Tus partidas y ajustes no cambian.");
+        done = 1.0f;
+    } else if (failed) {
+        title = tr("The update could not be installed", "No se pudo instalar la actualizaci\xC3\xB3n");
+        line = tr("Detail: ", "Detalle: ") + progress.error;
+    }
+
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
     ImFont* small = small_font ? small_font : ImGui::GetFont();
-    constexpr float kPad = 18.0f, kButton = 36.0f;
+    constexpr float kPad = 18.0f, kButton = 36.0f, kBar = 8.0f, kBetween = 10.0f;
     const float inner = width - kPad * 2.0f;
-    const char* title = tr("A new version is available", "Hay una versi\xC3\xB3n nueva");
-    const std::string line = "Pedestal " + *newer;
-    const float title_h =
-        strong->CalcTextSizeA(strong->FontSize, FLT_MAX, inner, title).y;
-    const float height = kPad * 2.0f + title_h + 6.0f + small->FontSize + 14.0f + kButton;
+    const float title_h = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, inner, title.c_str()).y;
+    const float line_h = small->CalcTextSizeA(small->FontSize, FLT_MAX, inner, line.c_str()).y;
+    const bool buttons = !working || cancellable;
+    const float height = kPad * 2.0f + title_h + 6.0f + line_h + (done >= 0.0f ? 12.0f + kBar : 0.0f) +
+                         (buttons ? 14.0f + kButton : 0.0f);
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 end(at.x + width, at.y + height);
     draw->AddRectFilled(at, end, u32(th.panel), th.radius_lg);
     draw->AddRect(at, end, u32(th.accent), th.radius_lg, 0, 2.0f);
-    draw->AddText(strong, strong->FontSize, ImVec2(at.x + kPad, at.y + kPad), u32(th.text), title,
+    draw->AddText(strong, strong->FontSize, ImVec2(at.x + kPad, at.y + kPad), u32(th.text), title.c_str(),
                   nullptr, inner);
-    draw->AddText(small, small->FontSize, ImVec2(at.x + kPad, at.y + kPad + title_h + 6.0f),
-                  u32(th.text_muted), line.c_str());
-    const float y = end.y - kPad - kButton;
-    const float half = std::floor((inner - 10.0f) * 0.5f);
-    ImGui::SetCursorScreenPos(ImVec2(at.x + kPad, y));
-    if (pill(th, "update.get", tr("Update", "Actualizar"), true, half, kButton)) {
-        SDL_OpenURL(update::kPage);
+    float y = at.y + kPad + title_h + 6.0f;
+    draw->AddText(small, small->FontSize, ImVec2(at.x + kPad, y), u32(th.text_muted), line.c_str(), nullptr,
+                  inner);
+    if (done >= 0.0f) {
+        y += line_h + 12.0f;
+        LngColor empty = th.text;
+        empty.a *= 0.15f;
+        draw->AddRectFilled(ImVec2(at.x + kPad, y), ImVec2(at.x + kPad + inner, y + kBar), u32(empty), kBar * 0.5f);
+        if (done > 0.0f) {
+            draw->AddRectFilled(ImVec2(at.x + kPad, y), ImVec2(at.x + kPad + inner * done, y + kBar),
+                                u32(th.accent), kBar * 0.5f);
+        }
     }
-    step_across(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, play_focus());
-    ImGui::SetCursorScreenPos(ImVec2(at.x + kPad + half + 10.0f, y));
-    if (pill(th, "update.later", tr("Not now", "Ahora no"), false, half, kButton)) {
-        update::dismiss();
-        restore = play_focus();
+    y = end.y - kPad - kButton;
+    const float half = std::floor((inner - kBetween) * 0.5f);
+    ImGui::SetCursorScreenPos(ImVec2(at.x + kPad, y));
+    if (working) {
+        if (cancellable) {
+            if (pill(th, "update.cancel", tr("Cancel", "Cancelar"), false, inner, kButton)) {
+                updater.cancel();
+                restore = "update.get";
+            }
+        }
+    } else {
+        const char* get = failed ? tr("Try again", "Reintentar") : tr("Update", "Actualizar");
+        if (pill(th, "update.get", get, true, half, kButton)) {
+            // Only the package installs itself; elsewhere the page is opened.
+            if (update::installable(setup.install_root) && !newer->url.empty()) {
+                updater.start(*newer, setup.install_root);
+                restore = "update.cancel";
+            } else {
+                SDL_OpenURL(update::kPage);
+            }
+        }
+        step_across(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, play_focus());
+        ImGui::SetCursorScreenPos(ImVec2(at.x + kPad + half + kBetween, y));
+        if (failed) {
+            if (pill(th, "update.page", tr("Downloads", "Descargas"), false, half, kButton)) {
+                SDL_OpenURL(update::kPage);
+            }
+        } else if (pill(th, "update.later", tr("Not now", "Ahora no"), false, half, kButton)) {
+            update::dismiss();
+            restore = play_focus();
+        }
     }
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(ImVec2(width, height));

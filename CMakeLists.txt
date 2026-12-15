@@ -305,6 +305,7 @@ if(GBAGAME_RECOMP_UI)
         src/fs_maps.cpp
         src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp src/fs_update.cpp
         src/fs_update_check.cpp src/fs_fairy.cpp
+        src/fs_update_apply.cpp src/fs_update_job.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -316,7 +317,7 @@ if(GBAGAME_RECOMP_UI)
     find_package(SDL2 REQUIRED)
     target_link_libraries(game_launcher_ui PUBLIC SDL2::SDL2)
     if(WIN32)
-        target_link_libraries(game_launcher_ui PUBLIC winhttp)   # fs_update_check.cpp
+        target_link_libraries(game_launcher_ui PUBLIC winhttp bcrypt)   # fs_update_*.cpp
     endif()
     if(WIN32)
         target_link_libraries(game_launcher_ui PUBLIC opengl32)
@@ -372,6 +373,18 @@ if(BUILD_TESTING)
     add_executable(fs_update_test tests/fs_update_test.cpp src/fs_update.cpp)
     target_include_directories(fs_update_test PRIVATE src)
     add_test(NAME fs_update COMMAND fs_update_test)
+    # Replacing an installation: ctest --test-dir build -R fs_update_apply
+    add_executable(fs_update_apply_test tests/fs_update_apply_test.cpp src/fs_update_apply.cpp)
+    target_include_directories(fs_update_apply_test PRIVATE src)
+    add_test(NAME fs_update_apply COMMAND fs_update_apply_test)
+    # A whole update from a local file: ctest --test-dir build -R fs_update_job
+    if(WIN32)
+        add_executable(fs_update_job_test tests/fs_update_job_test.cpp src/fs_update_job.cpp
+            src/fs_update_apply.cpp)
+        target_include_directories(fs_update_job_test PRIVATE src)
+        target_link_libraries(fs_update_job_test PRIVATE winhttp bcrypt)
+        add_test(NAME fs_update_job COMMAND fs_update_job_test)
+    endif()
     # The fairy read from the cartridge: ctest --test-dir build -R fs_fairy
     add_executable(fs_fairy_test tests/fs_fairy_test.cpp src/fs_fairy.cpp)
     target_include_directories(fs_fairy_test PRIVATE src)

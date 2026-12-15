@@ -54,6 +54,8 @@ TWO WINDOWS, A CLOSED WINDOW, A DAMAGED GAME
 NEW VERSIONS
  When it opens, the program asks GitHub whether there is a newer release (nothing about
  you is sent) and says so in the menu. To turn that off: Settings, General.
+ Update downloads the new version, checks it and installs it in this folder; your saves and
+ settings stay. The game is then made again from your ROM.
 
 SOUND
  A new installation starts at 50% volume. During play press Esc, then Game, then "Game
@@ -159,6 +161,8 @@ DOS VENTANAS, UNA VENTANA CERRADA, UN JUEGO DANADO
 VERSIONES NUEVAS
  Al abrirse, el programa pregunta a GitHub si hay una version nueva (no se envia nada
  tuyo) y lo avisa en el menu. Para apagarlo: Ajustes, General.
+ Actualizar descarga la version nueva, la comprueba y la instala en esta carpeta; tus
+ partidas y ajustes se quedan. Despues vuelve a hacer el juego desde tu ROM.
 
 SONIDO
  Una instalacion nueva empieza al 50 % de volumen. Durante la partida pulsa Esc, luego

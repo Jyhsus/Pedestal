@@ -32,6 +32,8 @@ struct Setup {
     // this program's build; empty folder = the game is here and nothing is prepared.
     std::filesystem::path prepare_root;
     std::string build;
+    // The folder of the running program: an update is installed there.
+    std::filesystem::path install_root;
     // --open-local: go on to Local play at once with the remembered ROM.
     bool open_local = false;
     // The prepared game did not start: offer the preparation again.
