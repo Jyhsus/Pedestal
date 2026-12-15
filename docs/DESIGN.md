@@ -3464,6 +3464,25 @@ closes the dialog during a real download (the reviewer suspects ImGui closes it 
 (the width is cut to the column and a long text may overflow), the fairies drawn over the fade between pages (the reviewer
 saw it in the code).
 
+**The original's look on *Choose your player* and the save files (15 Dec 2026, maintainer's request).** The maintainer
+asked for these two screens to resemble the original Four Swords ones, without the *A Link to the Past* half; the design
+note of 14 Dec had only planned contrast, so this is new work (approach B of that note, drawn, not read from the
+cartridge). Reference: *CHOOSE A FILE* of the USA cartridge, captured headless with `--bios-skip-intro` (kept in
+`local/diseno/original/`, not committed): ice-blue crystal background, a purple ribbon title with a small crystal, three
+bars (navy when empty, an orange name tab when a game is saved), the number in a diamond, COPY and ERASE below.
+`src/fs_crystal.{h,cpp}` draws, with Dear ImGui only, a background of facets over a blue gradient (dimmed in the dark
+theme), the ribbon, the file bar and the number diamond; nothing is taken from the cartridge. Used by `local_page` and
+`file_page` (`crystal_page`, `src/fs_sala.cpp`: the stage pictures are not drawn behind these two), by the file rows
+(`slot_rows`, `src/fs_slots_ui.cpp`) and by the per-player save-files panel (`src/fs_manage_page.cpp`, navy with an
+orange lit entry). The four player cards are navy in either theme (a copy of the theme, `navy`, handed to the columns
+and the panel) and use the bright seat colours. **Checked by script:** *Choose your player* and the save-files panel in
+dark and light, Spanish and English, 1920x1080, and 800x600 for the page; 24 `fs_` tests. **Not checked:** the
+*Choose a file* page and its bars (they sit behind *Single player*, which is *coming soon*, so no script reaches them),
+the name and erase screens of the panel after the change, a physical controller, the other pages, contrast of the cards'
+small text, the original's pixel font and COPY/ERASE buttons (not copied), `fsr-reviewer` (code only): the warning and good colours were dark on navy in the light theme, long panel titles could wrap over the entries, and white on the orange was weak; all three fixed (the copy of the theme takes the dark theme's warning colours, the title falls back to a smaller ribbon or one clipped line, a darker orange), not re-reviewed; the name screen was seen again in Spanish, light theme. The continuous redraw of the page is unchanged. The two backgrounds trade places in about 0.75 s (`crystal_mix`, smootherstep, one long frame counts for at most 50 ms) when entering or leaving these pages, checked by script in captures taken a few frames apart, both ways; its feel is for the maintainer to judge. The original
+*player* screen (the lobby) could not be captured with one console, so the player cards follow the same language, not
+a reference.
+
 **Installing from the program (14 Dec 2026, second delivery).** In a folder made from the package (`prebuilt/link.txt`
 is there) Update downloads the release's `Pedestal-win64.zip`, only from this repository's releases, to `update/`,
 installs it only if its SHA-256 is the one GitHub publishes, and starts the new `Pedestal.exe`; elsewhere, or when the

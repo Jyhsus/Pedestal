@@ -3710,6 +3710,25 @@ Escape, si Escape o B cierran el diálogo durante una descarga real (el revisor 
 guarda puede no sostenerse), 800x600 (el ancho se recorta a la columna y un texto largo puede desbordar), las hadas
 dibujadas sobre el fundido entre páginas (el revisor lo vio en el código).
 
+**El aspecto del original en *Elige jugador* y las partidas guardadas (15 dic 2026, petición del mantenedor).** El
+mantenedor pidió que estas dos pantallas se parezcan a las de Four Swords original, sin la mitad de *A Link to the Past*;
+la nota de diseño del 14 dic solo preveía contraste, así que es trabajo nuevo (el enfoque B de esa nota, dibujado, no
+leído del cartucho). Referencia: *CHOOSE A FILE* del cartucho USA, capturada sin ventana con `--bios-skip-intro` (en
+`local/diseno/original/`, sin commit): fondo de cristales azul hielo, título en cinta morada con un cristal pequeño, tres
+barras (azul marino vacías, con una pestaña naranja con el nombre si hay partida), el número en un rombo, COPY y ERASE
+debajo. `src/fs_crystal.{h,cpp}` dibuja, solo con Dear ImGui, un fondo de facetas sobre un degradado azul (más oscuro en
+el tema oscuro), la cinta, la barra de archivo y el rombo con número; no se toma nada del cartucho. Lo usan `local_page` y
+`file_page` (`crystal_page`, `src/fs_sala.cpp`: tras estas dos páginas ya no se dibujan las imágenes de escenario), las
+filas de archivos (`slot_rows`, `src/fs_slots_ui.cpp`) y el panel de partidas de cada jugador
+(`src/fs_manage_page.cpp`, azul marino con la entrada elegida en naranja). Las cuatro tarjetas de jugador son azul marino
+en ambos temas (una copia del tema, `navy`, que se pasa a las columnas y al panel) y usan los colores vivos de cada
+asiento. **Comprobado con guion:** *Elige jugador* y el panel de partidas en oscuro y claro, español e inglés, 1920x1080,
+y la página en 800x600; 24 pruebas `fs_`. **Sin comprobar:** la página *Elige un archivo* y sus barras (están tras *Un
+jugador*, que es *muy pronto*, y ningún guion llega), las pantallas de nombre y de borrar del panel tras el cambio, un
+mando físico, las demás páginas, el contraste del texto pequeño de las tarjetas, la tipografía de píxeles y los botones
+COPY/ERASE del original (no copiados), `fsr-reviewer` (solo código): los colores de aviso y de bien quedaban oscuros sobre el azul marino en el tema claro, los títulos largos del panel podían partirse sobre las entradas y el blanco sobre naranja era flojo; los tres corregidos (la copia del tema toma los colores de aviso del oscuro, el título cae a una cinta menor o a una línea recortada, un naranja más oscuro), sin nueva revisión; la pantalla de nombre se vio de nuevo en español, tema claro. El redibujo continuo de la página no cambia. Los dos fondos se cambian en unos 0,75 s (`crystal_mix`, suavizado fuerte, un fotograma largo cuenta como mucho 50 ms) al entrar o salir de estas páginas, comprobado con guion en capturas a pocos fotogramas de distancia, en ambos sentidos; cómo se siente lo juzga el mantenedor. La pantalla de *jugador* del original
+(el vestíbulo) no se pudo capturar con una consola, así que las tarjetas siguen el mismo lenguaje, no una referencia.
+
 **Instalar desde el programa (14 dic 2026, segunda entrega).** En una carpeta hecha con el paquete (está
 `prebuilt/link.txt`), Actualizar descarga a `update/` el `Pedestal-win64.zip` de la publicación, solo desde las
 publicaciones de este repositorio, lo instala solo si su SHA-256 es el que publica GitHub e inicia el nuevo

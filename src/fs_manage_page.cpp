@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "fs_crystal.h"
 #include "fs_ui_prefs.h"
 
 namespace fsr::manage {
@@ -13,6 +14,9 @@ namespace {
 using ui::tr;
 
 ImU32 u32(const LngColor& c) { return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, c.a)); }
+
+// The panel is navy in either theme, so its words do not follow the theme.
+const LngColor kWhite{1.0f, 1.0f, 1.0f, 1.0f}, kPale{0.74f, 0.82f, 1.0f, 1.0f};
 
 float width_of(ImFont* font, const char* s) {
     return font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, s).x;
@@ -32,12 +36,16 @@ bool entry(const View& view, int id, ImVec2 a, ImVec2 b, const char* label, bool
     const bool hovered = ImGui::IsItemHovered();
     ImGui::PopID();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(a, b, u32(lit ? th.text : hovered ? th.control_hovered : th.control),
+    // The original's colours: navy, and the lit one an orange tab (fs_crystal.h).
+    draw->AddRectFilled(a, b, lit ? IM_COL32(214, 88, 58, 255)
+                                  : hovered ? IM_COL32(52, 80, 205, 255) : IM_COL32(36, 58, 175, 255),
                         th.radius_sm);
+    draw->AddRect(a, b, lit ? IM_COL32(255, 220, 200, 255) : IM_COL32(120, 150, 255, 255), th.radius_sm,
+                  0, 1.5f);
     ImFont* font = b.y - a.y < 26.0f ? view.small : view.strong;   // tight grid
     const ImVec2 at(a.x + std::max((b.x - a.x - width_of(font, label)) * 0.5f, 1.0f),
                     a.y + (b.y - a.y - font->FontSize) * 0.5f);
-    write(draw, font, at, lit ? th.panel : th.text, label);
+    draw->AddText(font, font->FontSize, at, IM_COL32(255, 255, 255, 255), label);
     return clicked;
 }
 
@@ -66,7 +74,7 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
     const float box_w = std::min(size.x - 16.0f, state.screen == Screen::Name ? 620.0f : 420.0f);
     const float inner = box_w - kPad * 2.0f;
     // The grid's squares fit both the width and what the height leaves.
-    const float head = view.title->FontSize + 8.0f;
+    const float head = view.title->FontSize + 26.0f;
     const float name_h = view.title->FontSize + 16.0f;
     const float foot = view.small->FontSize * 2.0f + 12.0f;
     const float cell = std::floor(std::clamp(
@@ -86,7 +94,7 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
     const ImVec2 a(std::floor(at.x + (size.x - box_w) * 0.5f),
                    std::floor(at.y + std::max((size.y - box_h) * 0.5f, 0.0f)));
     const ImVec2 b(a.x + box_w, a.y + box_h);
-    draw->AddRectFilled(a, b, u32(th.panel), th.radius_lg);
+    draw->AddRectFilled(a, b, IM_COL32(20, 36, 135, 255), th.radius_lg);
     draw->AddRect(a, b, u32(view.colour), th.radius_lg, 0, 3.0f);
     const float x = a.x + kPad;
     float y = a.y + kPad;
@@ -103,7 +111,19 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
         std::snprintf(title, sizeof(title), tr("Erase file %d, %s?", "¿Borrar la partida %d, %s?"),
                       state.file + 1, state.column_name.c_str());
     }
-    write(draw, view.title, ImVec2(x, y), th.text, title, inner);
+    // The ribbon in the title's size, else in the smaller one, else plain on one line.
+    ImFont* ribbon_font = crystal::ribbon_size(view.title, title).x <= inner ? view.title
+                          : crystal::ribbon_size(view.strong, title).x <= inner ? view.strong
+                                                                                : nullptr;
+    if (ribbon_font) {
+        const float lift = (view.title->FontSize - ribbon_font->FontSize) * 0.5f;
+        crystal::ribbon(draw, ImVec2(x - 8.0f, y + lift), ribbon_font, title);
+    } else {
+        draw->PushClipRect(ImVec2(x, y), ImVec2(x + inner, y + head), true);
+        draw->AddText(view.strong, view.strong->FontSize, ImVec2(x, y + 6.0f),
+                      IM_COL32(255, 255, 255, 255), title);
+        draw->PopClipRect();
+    }
     y += head;
 
     if (state.screen == Screen::Menu) {
@@ -121,11 +141,11 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
         for (const char c : state.name) count += (static_cast<unsigned char>(c) & 0xC0) != 0x80;
         for (; count < save::kNameMax; ++count) shown += '_';
         const ImVec2 field_a(x, y), field_b(x + inner, y + name_h - kGap);
-        draw->AddRectFilled(field_a, field_b, u32(th.background), th.radius_sm);
+        draw->AddRectFilled(field_a, field_b, IM_COL32(8, 20, 90, 255), th.radius_sm);
         write(draw, view.title,
               ImVec2(x + (inner - width_of(view.title, shown.c_str())) * 0.5f,
                      y + (name_h - kGap - view.title->FontSize) * 0.5f),
-              th.text, shown.c_str());
+              kWhite, shown.c_str());
         y += name_h;
         const float left = x + std::floor((inner - cell * kColumns) * 0.5f);
         for (int i = 0; i < n; ++i) {
@@ -149,7 +169,7 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
         }
         y += kRow;
     } else {
-        write(draw, view.small, ImVec2(x, y), th.text_muted,
+        write(draw, view.small, ImVec2(x, y), kPale,
               state.file < save::kSlotCount
                   ? tr("The cartridge shares its files with A Link to the Past: that game's "
                        "progress in this file is erased too.",
@@ -183,7 +203,7 @@ int draw_panel(const View& view, const State& state, ImVec2 at, ImVec2 size) {
                                        "A: letra. B: borrar o volver. Start: aceptar."))
                            : (view.keyboard ? tr("Enter: choose. Esc: back.", "Intro: elegir. Esc: volver.")
                                             : tr("A: choose. B: back.", "A: elegir. B: volver."));
-    write(draw, view.small, ImVec2(x, y), view.error.empty() ? th.text_muted : th.warn,
+    write(draw, view.small, ImVec2(x, y), view.error.empty() ? kPale : th.warn,
           view.error.empty() ? hint : view.error.c_str(), inner);
     return clicked;
 }

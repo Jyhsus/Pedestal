@@ -1,4 +1,5 @@
 #include "fs_slots_ui.h"
+#include "fs_crystal.h"
 
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -644,7 +645,6 @@ const char* SlotScreenImpl::slot_rows(int& result, bool can_play) {
     const char* open_popup = nullptr;
     const bool spanish = ui::language() == ui::Language::Spanish;
     const float button_w = spanish ? 130.0f : 110.0f;
-    const float name_x = spanish ? 140.0f : 90.0f;
     const ImGuiStyle& style = ImGui::GetStyle();
     ImVec2 inset = style.WindowPadding;
     // All the files and the lines under them fit the launcher's smallest window:
@@ -667,25 +667,26 @@ const char* SlotScreenImpl::slot_rows(int& result, bool can_play) {
         const float width = ImGui::GetContentRegionAvail().x;
         const ImVec2 end(at.x + width, at.y + row_h);
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        // The launcher's body clears ChildBg; its popup colour is the panel.
-        const ImGuiCol fill = style.Colors[ImGuiCol_ChildBg].w > 0.0f ? ImGuiCol_ChildBg
-                                                                     : ImGuiCol_PopupBg;
-        draw->AddRectFilled(at, end, ImGui::GetColorU32(fill), style.ChildRounding);
-        draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), style.ChildRounding);
+        // The look of the original's file screen (fs_crystal.h): a navy bar, the number in a
+        // diamond, and the name on an orange tab when a game is saved in it.
+        const int buttons = slots_[i].used ? (playable ? 3 : 2) : 1;
+        const float buttons_w = buttons * button_w + (buttons - 1) * style.ItemSpacing.x;
+        const float tab_w = std::clamp(width - 34.0f - buttons_w - inset.x - 28.0f, 100.0f, 340.0f);
+        crystal::file_bar(draw, at, end, style.ChildRounding + 6.0f, slots_[i].used, tab_w);
+        crystal::number_diamond(draw, ImVec2(at.x + 17.0f, at.y + row_h * 0.5f), 13.0f, i + 1,
+                                ImGui::GetFont());
         const float row_y = at.y + inset.y;
-        ImGui::SetCursorScreenPos(ImVec2(at.x + inset.x, row_y));
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(tr("FILE %d", "ARCHIVO %d"), i + 1);
-        ImGui::SameLine();
-        ImGui::SetCursorScreenPos(ImVec2(at.x + inset.x + name_x, row_y));
+        ImGui::SetCursorScreenPos(ImVec2(at.x + 34.0f + 14.0f, row_y));
         ImGui::AlignTextToFramePadding();
         if (slots_[i].used) {
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
             ImGui::TextUnformatted(slots_[i].name.c_str());
+            ImGui::PopStyleColor();
         } else {
-            ImGui::TextDisabled("%s", unreadable ? "-" : tr("Empty", "Vacío"));
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(170, 195, 255, 255));
+            ImGui::TextUnformatted(unreadable ? "-" : tr("Empty", "Vac\xC3\xADo"));
+            ImGui::PopStyleColor();
         }
-
-        const int buttons = slots_[i].used ? (playable ? 3 : 2) : 1;
         ImGui::SameLine();
         ImGui::SetCursorScreenPos(ImVec2(
             end.x - inset.x - buttons * button_w - (buttons - 1) * style.ItemSpacing.x, row_y));

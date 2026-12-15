@@ -40,6 +40,7 @@
 #include "fs_update_check.h"
 #include "fs_update_job.h"
 #include "fs_discord.h"
+#include "fs_crystal.h"
 #include "fs_fairy.h"
 #include "fs_select_page.h"
 #include "fs_ui_prefs.h"
@@ -231,6 +232,8 @@ struct Launcher::Impl {
     SlotPanel& files(const LauncherModel* m);
     void load_sprites(const std::string& rom);
     void backdrop_draw(const LauncherModel* m, const LauncherTheme& th);
+    bool crystal_page(const LauncherModel* m) const;
+    float crystal_mix = 0.0f;   // 0: the stage pictures, 1: the crystal; glides between them
     void start(LauncherModel* m, Pick pick, int slot);
     void need_game_files(LauncherModel* m);
     void show_local(LauncherModel* m, const char* focus);
@@ -250,7 +253,7 @@ struct Launcher::Impl {
 
     void text(ImFont* font, const LngColor& c, const char* s);
     void note(const LauncherTheme& th, ImFont* font, const LngColor& c, const char* s);
-    void heading(const LauncherTheme& th, const char* s);
+    void heading(const LauncherTheme& th, const char* s, bool ribbon = false);
     bool menu_row(const LauncherTheme& th, const char* name, const char* label, const char* note,
                   bool enabled, float width);
     int settings_tab = 1;           // Controls, Image, Sound, Advanced, General
@@ -579,6 +582,11 @@ void Launcher::Impl::load_sprites(const std::string& rom) {
 }
 
 // Behind every one of these pages: the stage areas and, over them, the four Links.
+// The pages that take the original game's look: choosing a player, and the files.
+bool Launcher::Impl::crystal_page(const LauncherModel* m) const {
+    return m->view == LNG_VIEW_DASHBOARD && (section == Section::Local || section == Section::Files);
+}
+
 void Launcher::Impl::backdrop_draw(const LauncherModel* m, const LauncherTheme& th) {
     const char* rom = launcher_model_effective_rom_path(m);
     load_sprites(rom ? rom : "");
@@ -590,7 +598,15 @@ void Launcher::Impl::backdrop_draw(const LauncherModel* m, const LauncherTheme& 
     const bool home = m->view == LNG_VIEW_DASHBOARD && section == Section::Home;
     const float area = (light ? 0.30f : 0.26f) * (home ? 1.0f : 0.55f);
     const ImVec2 size = ImGui::GetIO().DisplaySize;
-    painter.draw(draw, size, area, light ? 0.45f : 0.30f, sprites, SDL_GetTicks64());
+    // The two backgrounds trade places over about three quarters of a second, not in one frame.
+    const float step = std::min(ImGui::GetIO().DeltaTime, 0.05f) / 0.75f;
+    crystal_mix = std::clamp(crystal_mix + (crystal_page(m) ? step : -step), 0.0f, 1.0f);
+    const float t = crystal_mix;
+    const float eased = t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);   // smootherstep: gentle at both ends
+    if (eased < 1.0f) {
+        painter.draw(draw, size, area, light ? 0.45f : 0.30f, sprites, SDL_GetTicks64());
+    }
+    if (eased > 0.0f) crystal::backdrop(draw, size, light ? 0.0f : 0.6f, eased);
     if (home) {   // the menu's column, shaded so that its words stand out
         const ImU32 solid = u32(th.background) & IM_COL32(255, 255, 255, 204);
         const ImU32 none = u32(th.background) & IM_COL32(255, 255, 255, 0);
@@ -728,7 +744,16 @@ void Launcher::Impl::note(const LauncherTheme& th, ImFont* font, const LngColor&
     text(font, c, s);
 }
 
-void Launcher::Impl::heading(const LauncherTheme& th, const char* s) {
+void Launcher::Impl::heading(const LauncherTheme& th, const char* s, bool ribbon) {
+    if (ribbon) {
+        ImFont* face = title_font ? title_font : ImGui::GetFont();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        crystal::ribbon(ImGui::GetWindowDrawList(), at, face, s);
+        ImGui::Dummy(crystal::ribbon_size(face, s));
+        if (!notice.empty()) text(nullptr, th.warn, notice.c_str());
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        return;
+    }
     // Over the picture behind the page: a near-opaque backing hugs the title.
     {
         ImFont* face = title_font ? title_font : ImGui::GetFont();
@@ -1511,7 +1536,9 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
 
     // The columns take the height the rest leaves, up to a size; on a tall
     // window the whole page stands in the middle.
-    constexpr float kHead = 40.0f, kBar = 36.0f;
+    constexpr float kBar = 36.0f;
+    const float kHead =
+        crystal::ribbon_size(title_font ? title_font : ImGui::GetFont(), "Elige jugador").y + 8.0f;
     const ImVec2 page = ImGui::GetCursorScreenPos();   // the file panel's room
     const float around = kHead + kBar + 20.0f;
     const float card_h = std::clamp(page_h - around, 270.0f, 560.0f);
@@ -1523,14 +1550,9 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     LngColor backing = th.background;
     backing.a = 0.9f;
     {
-        const char* title = tr("Choose your player", "Elige jugador");
-        ImFont* face = title_font ? title_font : ImGui::GetFont();   // text() copes with none
-        const ImVec2 size = face->CalcTextSizeA(face->FontSize, FLT_MAX, 0.0f, title);
-        draw->AddRectFilled(ImVec2(head.x - 8.0f, head.y - 2.0f),
-                            ImVec2(head.x + size.x + 12.0f, head.y + size.y + 4.0f), u32(backing),
-                            th.radius_sm);
+        ImFont* face = title_font ? title_font : ImGui::GetFont();
+        crystal::ribbon(draw, head, face, tr("Choose your player", "Elige jugador"));
     }
-    text(title_font, th.text, tr("Choose your player", "Elige jugador"));
     ImGui::SetCursorScreenPos(head);
     ImGui::Dummy(ImVec2(width, kHead));
 
@@ -1565,7 +1587,7 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     std::array<select::Column, kPadPlayers> columns;
     for (int p = 0; p < kPadPlayers; ++p) {
         select::Column& c = columns[p];
-        c.colour = seat_colour(p, light);
+        c.colour = seat_colour(p, false);   // on navy, the bright set
         const Device device = plan.joined[p].device;
         c.joined = device != Device::None;
         if (!c.joined) continue;
@@ -1590,8 +1612,21 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         }
     }
 
+    // The cards are navy in either theme, like the original's file bars (fs_crystal.h).
+    LauncherTheme navy = th;
+    navy.panel = rgb(24, 40, 150);
+    navy.background = rgb(10, 22, 95);
+    navy.text = rgb(255, 255, 255);
+    navy.text_muted = rgb(184, 204, 255);
+    navy.control = rgb(40, 62, 180);
+    navy.control_hovered = rgb(56, 84, 205);
+    navy.border = rgb(130, 160, 255);
+    navy.accent = rgb(214, 88, 58);
+    navy.accent_text = rgb(255, 255, 255);
+    navy.good = rgb(127, 224, 176);   // the dark theme's, for the light theme too
+    navy.warn = rgb(242, 192, 96);
     const ImVec2 cards = ImGui::GetCursorScreenPos();
-    const select::Look look{th, card_font ? card_font : ImGui::GetFont(), strong, small,
+    const select::Look look{navy, card_font ? card_font : ImGui::GetFont(), strong, small,
                             plan.keyboard < 0, panel_open};
     const select::Click click = select::draw_columns(look, columns, sprites, cards,
                                                      ImVec2(width, card_h), now, left);
@@ -1601,8 +1636,8 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         veil.a = 0.55f;
         draw->AddRectFilled(cards, ImVec2(cards.x + width, cards.y + card_h), u32(veil), th.radius_lg);
         const manage::Flags made = used_flags(), open_to = writable_flags();
-        const manage::View view{th, card_font ? card_font : ImGui::GetFont(), strong, small,
-                                seat_colour(managing.seat, light), made, open_to, panel.error(),
+        const manage::View view{navy, card_font ? card_font : ImGui::GetFont(), strong, small,
+                                seat_colour(managing.seat, false), made, open_to, panel.error(),
                                 managing.seat == plan.keyboard};
         const int picked =
             manage::draw_panel(view, managing, page, ImVec2(width, page_h));
@@ -1893,9 +1928,9 @@ void Launcher::Impl::release_nav() {
 void Launcher::Impl::file_page(LauncherModel* m, const LauncherTheme& th) {
     const bool play = single_offered();
     heading(th, play ? tr("Choose a file", "Elige un archivo")
-                     : tr("Save files", "Partidas guardadas"));
+                     : tr("Save files", "Partidas guardadas"), true);
     if (!play) {
-        text(nullptr, th.text_muted,
+        note(th, nullptr, th.text_muted,
              tr("Create, rename and erase the files local play uses.",
                 "Crea, renombra y borra las partidas del multijugador local."));
     }

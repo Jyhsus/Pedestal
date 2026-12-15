@@ -304,7 +304,7 @@ if(GBAGAME_RECOMP_UI)
         src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
         src/fs_maps.cpp
         src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp src/fs_update.cpp
-        src/fs_update_check.cpp src/fs_fairy.cpp
+        src/fs_update_check.cpp src/fs_fairy.cpp src/fs_crystal.cpp
         src/fs_update_apply.cpp src/fs_update_job.cpp src/fs_discord.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
