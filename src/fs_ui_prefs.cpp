@@ -39,6 +39,8 @@ void load(const std::filesystem::path& file, Prefs& prefs) {
             if (value == "fullscreen" || value == "window") prefs.fullscreen = value == "fullscreen";
         } else if (key == "updates") {
             if (value == "on" || value == "off") prefs.check_updates = value == "on";
+        } else if (key == "sounds") {
+            if (value == "on" || value == "off") prefs.sounds = value == "on";
         } else if (key == "discord") {
             if (value == "on" || value == "off") prefs.discord = value == "on";
         } else if (key == "window") {
@@ -81,7 +83,8 @@ bool save(const std::filesystem::path& file, const Prefs& prefs, std::string* er
             << "window = " << prefs.window_x << ',' << prefs.window_y << ',' << prefs.window_w << ','
             << prefs.window_h << '\n'
             << "updates = " << (prefs.check_updates ? "on" : "off") << '\n'
-            << "discord = " << (prefs.discord ? "on" : "off") << '\n';
+            << "discord = " << (prefs.discord ? "on" : "off") << '\n'
+            << "sounds = " << (prefs.sounds ? "on" : "off") << '\n';
         out.close();
         if (!out) {
             if (error) *error = "cannot write " + temporary.string();

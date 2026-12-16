@@ -305,7 +305,7 @@ if(GBAGAME_RECOMP_UI)
     # The file screen (section 8.1) and the launcher's Sala pages (section 12)
     # use the launcher's SDL2 + ImGui build.
     add_library(game_launcher_ui STATIC src/game_launcher_boot.cpp src/fs_slots_ui.cpp
-        src/fs_sala.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
+        src/fs_sala.cpp src/fs_sounds.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
         src/fs_window.cpp src/fs_window_lend.cpp
         src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
         src/fs_maps.cpp
@@ -330,7 +330,7 @@ if(GBAGAME_RECOMP_UI)
     endif()
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
-    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp
+    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp src/fs_rip.cpp
         src/fs_pause.cpp
         src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY

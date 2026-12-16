@@ -37,6 +37,9 @@
 #include "fs_bios.h"
 #include "fs_boot.h"
 #include "fs_save.h"
+#if defined(GBAGAME_RECOMP_UI)
+#include "fs_sounds.h"
+#endif
 #if defined(GBAGAME_NETPLAY)
 #include "multiplayer_launch.h"
 #include "gba_netplay_build_identity.h"
@@ -258,6 +261,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
 
 #if defined(GBAGAME_RECOMP_UI)
+    fsr::sounds::take_rip_argument(args);
     // Option B (docs/DESIGN.md section 12): "Pedestal.exe" holds the launcher only. A
     // game already prepared for this build starts at once; otherwise the launcher's
     // Prepare page makes it from the player's ROM.

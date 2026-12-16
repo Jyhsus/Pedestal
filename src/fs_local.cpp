@@ -35,6 +35,7 @@
 #include "fs_pause.h"
 #include "fs_interp.h"
 #include "fs_prefs.h"
+#include "fs_rip.h"
 #include "fs_save.h"
 #include "fs_sysinfo.h"
 #include "fs_ui_prefs.h"
@@ -57,6 +58,11 @@ constexpr int kWidth = 240, kHeight = 160;
 constexpr unsigned kSaveQuietFrames = 60;
 
 LocalPlan g_plan;
+
+bool recording_run() {
+    const char* rip = std::getenv("FSR_RIP");
+    return rip && *rip;
+}
 
 // What a session did, kept next to the executable so an unexpected exit can
 // be reported and replayed (docs/DESIGN.md section 10):
@@ -654,6 +660,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     ViewScaler scaler;
     std::array<std::uint16_t, kLocalMaxPlayers> buttons{};
     std::vector<std::int16_t> audio(4096);
+    rip::Recorder recorder;
     std::array<bool, kLocalMaxPlayers> pending{};
     std::array<unsigned, kLocalMaxPlayers> quiet{};
     const SaveTest save_test = SaveTest::from_environment();
@@ -1135,7 +1142,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             emu_ms = since(emu_start);
             ++tick;
             // Where player 1 is, for Discord (every half second is plenty).
-            if (tick % 30 == 0) discord::game(session.machine(0).bus.iwram_ptr());
+            if (tick % 30 == 0 && !recording_run()) discord::game(session.machine(0).bus.iwram_ptr());
             if (tick % 600 == 0) {
                 // Mode, stage state, stage, floor and camera of every GBA:
                 // where each player was if something goes wrong later.
@@ -1156,6 +1163,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 
             const auto audio_start = Clock::now();
             auto& sound = session.machine(0).bus.audio();
+            if (recorder.active()) recorder.frame(session.machine(0).bus, tick);
             while (const std::size_t n = sound.drain_samples(audio.data(), audio.size())) {
                 window.push_audio_samples(audio.data(), n);
             }
@@ -1300,14 +1308,22 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 // runtime only prints it). It is now logged, and shown unless the run is
 // scripted.
 int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNetplayBoot& boot) {
-    SessionLog log(boot.config_directory);
+    // A run that only records sounds (fs_sounds.h) leaves the player's last
+    // session's evidence alone: it keeps its own beside what it records.
+    const char* rip = std::getenv("FSR_RIP");
+    const std::string folder = rip ? std::string(rip).substr(0, std::string(rip).find('|')) : "";
+    SessionLog log(recording_run() ? std::filesystem::path(folder) : boot.config_directory);
     // Other busy programs slow the game much less above normal priority.
     const SessionPriority priority;
     log.line("process priority: %s", priority.raised() ? "above normal for this session" : "left as it was");
     // Discord says "playing" for as long as the session lasts.
     struct Playing {
-        explicit Playing(int players) { discord::show(true, players); }
-        ~Playing() { discord::show(false, 0); }
+        explicit Playing(int players) {
+            if (!recording_run()) discord::show(true, players);
+        }
+        ~Playing() {
+            if (!recording_run()) discord::show(false, 0);
+        }
     } const playing(static_cast<int>(launch.player_count));
     try {
         return run_session(launch, boot, log);

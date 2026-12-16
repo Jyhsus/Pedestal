@@ -9,6 +9,7 @@
 //   screen = fullscreen  fullscreen or window
 //   window = X,Y,W,H     the window's place when not fullscreen
 //   updates = on         on or off
+//   sounds = on          on or off
 //
 // Game settings stay where they were (config.ini, fsr_local_settings.ini).
 
@@ -33,6 +34,8 @@ struct Prefs {
     bool check_updates = true;
     // Say on the player's Discord profile that they are playing (fs_discord.h).
     bool discord = true;
+    // The menus' own sounds (fs_sounds.h).
+    bool sounds = true;
 };
 
 // Reads the file into prefs. A missing or unreadable file, an absent key or a

@@ -2336,6 +2336,29 @@ carries the "Back" chip: holding that button now puts the icon on a badge of the
 player's colour. Checked by script with a virtual pad at 1600x900 (the icon); the
 badge while holding was not captured or tried.
 
+### Menu sounds from the player's ROM (15 Dec 2026)
+
+Asked by the maintainer: sound in the launcher (first music and effects from
+Zelda covers, then effects only). Covers were left out: crediting an artist does
+not license Nintendo's melodies for a release. Instead **nothing is shipped**: the
+launcher runs its own program once with no window (`--rip-sounds`,
+`src/fs_sounds.*`), which starts three entries of the ROM's m4a song table on a
+running GBA between two frames and records them (`src/fs_rip.*`; players at
+`0x083C3A3C`, songs at `0x083C3BBC`, 545 entries) into `sounds/rom/` beside the
+program. Move 61, accept 62, back 68: the ones logged while the game's stage
+cursor moved, was confirmed, and its in-stage menu closed. A `move.wav`,
+`accept.wav` or `back.wav` in `sounds/` replaces them. They play on D-pad, stick,
+arrows, shoulders, A or Enter, B or Esc and mouse clicks on a control, at the
+game's volume; *Settings, Sound, Menu sounds* turns them off (`sounds` in
+`fsr_launcher_ui.ini`). The recording run keeps its logs beside its output and
+does not touch Discord. Windows only.
+
+**Checked.** In a clean folder the launcher recorded the three files (about 15 s
+in the background) and the leftovers are removed on the next start; `ctest -R
+"^fs_"` (25). **Not checked:** how it sounds (nobody has heard it in the
+launcher), a physical controller, the packaged program after a preparation, a
+press that changes nothing (it sounds anyway).
+
 ### Controls, visual revision (28 Nov 2026)
 
 **Maintainer's design assessment** of the page above: keep the Sala style and the

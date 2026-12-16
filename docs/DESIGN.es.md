@@ -2508,6 +2508,29 @@ mantener ese botón pone ahora el icono sobre una placa del color del jugador.
 Comprobado con guion y un mando virtual a 1600x900 (el icono); la placa al
 mantener el botón no se capturó ni se probó.
 
+### Sonidos del menú desde la ROM del jugador (15 dic 2026)
+
+Pedido por el responsable: sonido en el launcher (primero música y efectos de
+covers de Zelda, después solo efectos). Los covers se descartaron: dar crédito a
+un artista no autoriza las melodías de Nintendo en un release. En su lugar **no
+se distribuye nada**: el launcher ejecuta una vez su propio programa sin ventana
+(`--rip-sounds`, `src/fs_sounds.*`), que arranca tres entradas de la tabla de
+canciones m4a de la ROM en una GBA en marcha, entre dos frames, y las graba
+(`src/fs_rip.*`; reproductores en `0x083C3A3C`, canciones en `0x083C3BBC`, 545
+entradas) en `sounds/rom/` junto al programa. Mover 61, aceptar 62, volver 68:
+las registradas al mover el cursor de fases del juego, al confirmarlo y al cerrar
+su menú dentro de una fase. Un `move.wav`, `accept.wav` o `back.wav` en `sounds/`
+las sustituye. Suenan con cruceta, stick, flechas, botones superiores, A o Intro,
+B o Esc y clics sobre un control, al volumen del juego; *Ajustes, Sonido, Sonidos
+del menú* las apaga (`sounds` en `fsr_launcher_ui.ini`). La ejecución que graba
+deja sus registros junto a lo grabado y no toca Discord. Solo Windows.
+
+**Comprobado.** En una carpeta limpia el launcher grabó los tres archivos (unos
+15 s en segundo plano) y los restos se borran al siguiente arranque; `ctest -R
+"^fs_"` (25). **Sin comprobar:** cómo suena (nadie lo ha oído en el launcher), un
+mando físico, el programa empaquetado tras una preparación, una pulsación que no
+cambia nada (suena igual).
+
 ### Controles, revisión visual (28 nov 2026)
 
 **Valoración de diseño del responsable** sobre la página anterior: conservar el

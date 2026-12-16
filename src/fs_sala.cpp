@@ -23,6 +23,7 @@
 
 #include "fs_activity.h"
 #include "fs_controls.h"
+#include "fs_sounds.h"
 #include "fs_gl_notice.h"
 #include "fs_backdrop.h"
 #include "fs_logo_data.h"
@@ -198,6 +199,7 @@ struct Launcher::Impl {
     int bind_in_view = -1;      // the keyboard assignment last scrolled into view
     int pad_capture = -1;       // the input waiting for a controller button, or -1
     bool pad_armed = false;     // what started it was let go: the next press is the answer
+    sounds::MenuSounds menu_sounds;
     bool controls_seen = false; // the Controls page was drawn this frame
     std::string notice;         // shown on the page it was raised for
     float column_x = 0.0f;
@@ -964,6 +966,14 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     backdrop_draw(m, th);   // first, so that it lies behind the rest
     moves.begin();
     nav_device = controls::navigating(nav_device);
+    {
+        const char* rom = launcher_model_effective_rom_path(m);
+        menu_sounds.source(setup.install_root.empty() ? std::filesystem::path()
+                                                      : setup.install_root / "sounds",
+                           rom ? rom : "", !prepare::launcher_only());
+        const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsAnyItemHovered();
+        menu_sounds.frame(prefs.sounds, clicked, m->s.volume);
+    }
 
     ImGuiIO& io = ImGui::GetIO();
     if (window::handle()) {
@@ -2950,6 +2960,14 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
         if (choice(th, "set.volume", tr("Game volume", "Volumen del juego"), at_start, levels, 21, level,
                    true, false)) {
             m->s.volume = level * 5;
+        }
+        const char* const heard[] = {tr("Off", "No"), tr("On", "S\xC3\xAD")};
+        int sounds_on = prefs.sounds ? 1 : 0;
+        if (choice(th, "set.sounds", tr("Menu sounds", "Sonidos del men\xC3\xBA"),
+                   tr("Taken from your own ROM. They follow the game volume.",
+                      "Salen de tu propia ROM. Siguen el volumen del juego."), heard, 2, sounds_on)) {
+            prefs.sounds = sounds_on == 1;
+            save_prefs();
         }
     } else if (current == 3) {
         LocalPlan& plan = files(m).local();
