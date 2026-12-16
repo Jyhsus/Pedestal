@@ -1,4 +1,4 @@
-# Pedestal 0.0.2 alpha - Windows 64-bit
+# Pedestal 0.0.3 alpha - Windows 64-bit
 
 **English** · [Español más abajo](#español)
 
@@ -6,13 +6,24 @@
 
 **Noncommercial use only** (PolyForm Noncommercial 1.0.0). This is an unofficial fan project; it is not made, endorsed or supported by Nintendo or Capcom.
 
+### New since 0.0.2
+- **New main menu** over the game's own areas; menus and game share one window.
+- **Character select**: press a button to join, pick a save file, ready and countdown. Save files are managed there.
+- **Game menu** (Esc) with players, controls, picture options and an FPS counter.
+- **Controls**: a default layout for each controller family, buttons you can change, new controller pictures.
+- **Menu sounds**, recorded on your PC from your own ROM, and a fade in when the program opens.
+- **Updates**: from this version on, the program says when there is a newer one and installs it.
+- Discord shows where you are (can be turned off).
+
+Coming from 0.0.2: extract into a new, empty folder and copy your `saves` folder into it.
+
 ### What you are downloading
 
 This release has two files. Download both if you want the whole thing; only the first is needed to play.
 
 | File | What it is | SHA-256 |
 |---|---|---|
-| `Pedestal-win64.zip` | The launcher and the tools that make the game on your PC. **It contains no game**: no ROM, no Nintendo BIOS, no code generated from the game, no game pictures or sound. | `70e8d550e1eecfcfb8094c89333898b2340155adbc259389952a9e0e3bf4f87e` |
+| `Pedestal-win64.zip` | The launcher and the tools that make the game on your PC. **It contains no game**: no ROM, no Nintendo BIOS, no code generated from the game, no game pictures or sound. | `@SHA256@` |
 | `Pedestal-sources-win64.zip` | The corresponding source (build recipes, patches and upstream code) of the free tools inside the first ZIP: 16 signed MSYS2 source packages, with `SHA256SUMS.txt`, `SIGNATURES.txt` and `SOURCES-README.txt`. About 328 MB; you do not need it to play. | `da6bf201aa581f8403dc700f7c8dfb9868f06072f984ff984657c44655775bff` |
 
 ### What you need
@@ -22,11 +33,11 @@ This release has two files. Download both if you want the whole thing; only the 
 
 ### How to use it
 
-1. Extract the whole ZIP to an empty folder you can write to (not "Program Files"). Coming from 0.0.1, copy your old `saves` folder into it.
+1. Extract the whole ZIP to an empty folder you can write to (not "Program Files"). Coming from an older version, copy your old `saves` folder into it.
 2. Double-click `Pedestal.exe`. Windows may warn that the program is unsigned: this alpha is not code-signed.
-3. Home -> Local play -> "Game files" -> "Choose ROM..." -> "Prepare the game". The first time takes a few minutes (about 2 to 6). Afterwards the game opens at once.
+3. Menu -> "Play" -> "Game files" -> "Choose ROM..." -> "Prepare the game". The first time takes a few minutes (about 2 to 6). Afterwards the game opens at once.
 
-Read `READ-ME-FIRST.txt` in the ZIP (English first, then Spanish): it explains where your saves are and how to back them up.
+Read `Read Me.txt` in the ZIP (English first, then Spanish): it explains where your saves are and how to back them up.
 
 ### Licences and source code
 
@@ -42,13 +53,24 @@ Local play only (2 to 4 players on one PC); online play is not offered. Not yet 
 
 **Solo uso no comercial** (PolyForm Noncommercial 1.0.0). Proyecto no oficial de aficionados; no lo hace, avala ni da soporte Nintendo ni Capcom.
 
+### Novedades desde la 0.0.2
+- **Menú principal nuevo** sobre las zonas del propio juego; menús y partida comparten una ventana.
+- **Selección de personaje**: pulsa un botón para unirte, elige partida, listo y cuenta atrás. Las partidas se gestionan allí.
+- **Menú de juego** (Esc) con jugadores, controles, opciones de imagen y contador de FPS.
+- **Controles**: una disposición por defecto para cada familia de mandos, botones que puedes cambiar y dibujos nuevos.
+- **Sonidos de menú**, grabados en tu PC desde tu propia ROM, y una transición al abrir el programa.
+- **Actualizaciones**: desde esta versión el programa avisa de las nuevas y las instala.
+- Discord muestra dónde estás (se puede apagar).
+
+Si vienes de la 0.0.2: extrae en una carpeta nueva y vacía y copia en ella tu carpeta `saves`.
+
 ### Qué descargas
 
 Esta publicación tiene dos archivos. Descarga los dos si quieres todo; para jugar solo hace falta el primero.
 
 | Archivo | Qué es | SHA-256 |
 |---|---|---|
-| `Pedestal-win64.zip` | El launcher y las herramientas que crean el juego en tu PC. **No lleva el juego**: ni ROM, ni BIOS de Nintendo, ni código generado a partir del juego, ni imágenes ni sonido del juego. | `70e8d550e1eecfcfb8094c89333898b2340155adbc259389952a9e0e3bf4f87e` |
+| `Pedestal-win64.zip` | El launcher y las herramientas que crean el juego en tu PC. **No lleva el juego**: ni ROM, ni BIOS de Nintendo, ni código generado a partir del juego, ni imágenes ni sonido del juego. | `@SHA256@` |
 | `Pedestal-sources-win64.zip` | El código fuente correspondiente (recetas de compilación, parches y código original) de las herramientas libres del primer ZIP: 16 paquetes fuente de MSYS2 firmados, con `SHA256SUMS.txt`, `SIGNATURES.txt` y `SOURCES-README.txt`. Unos 328 MB; no lo necesitas para jugar. | `da6bf201aa581f8403dc700f7c8dfb9868f06072f984ff984657c44655775bff` |
 
 ### Qué necesitas
@@ -58,11 +80,11 @@ Esta publicación tiene dos archivos. Descarga los dos si quieres todo; para jug
 
 ### Cómo usarlo
 
-1. Extrae todo el ZIP en una carpeta vacía donde puedas escribir (no «Archivos de programa»). Si vienes de la 0.0.1, copia en ella tu carpeta `saves`.
+1. Extrae todo el ZIP en una carpeta vacía donde puedas escribir (no «Archivos de programa»). Si vienes de una versión anterior, copia en ella tu carpeta `saves`.
 2. Haz doble clic en `Pedestal.exe`. Windows puede avisar de que el programa no está firmado: esta alfa no lleva firma de código.
-3. Inicio -> Multijugador local -> «Archivos del juego» -> «Elegir ROM...» -> «Preparar el juego». La primera vez tarda unos minutos (de 2 a 6). Después el juego abre al instante.
+3. Menú -> «Jugar» -> «Archivos del juego» -> «Elegir ROM...» -> «Preparar el juego». La primera vez tarda unos minutos (de 2 a 6). Después el juego abre al instante.
 
-Lee `READ-ME-FIRST.txt` dentro del ZIP (primero en inglés y después en español): explica dónde están tus partidas y cómo copiarlas.
+Lee `Read Me.txt` dentro del ZIP (primero en inglés y después en español): explica dónde están tus partidas y cómo copiarlas.
 
 ### Licencias y código fuente
 

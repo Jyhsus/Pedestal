@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FourSwordsRecomp VERSION 0.0.2 LANGUAGES C CXX)
+project(FourSwordsRecomp VERSION 0.0.3 LANGUAGES C CXX)
 
 # FourSwordsRecomp — native recompilation of The Legend of Zelda: Four Swords
 # (from the USA "A Link to the Past & Four Swords" cartridge, AZLE), built on

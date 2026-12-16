@@ -2,8 +2,8 @@
 // fs_pad_art.h — the outlines of the controllers the launcher draws, in
 // the units of their icons (Noun Project: "Pro controller" by Eliran Bensadoun,
 // "Controller" by Umar Irshad (the small one of the Local page),
-// "Xbox controller" by David Swanson, "DualShock 4" by Simone Sciacovelli; licence
-// noted in docs/DESIGN.md). Generated from the SVG files, which are not in the
+// "Xbox controller" by David Swanson, "DualShock 4" by Simone Sciacovelli; CC BY 3.0,
+// credited in README and packaging/pedestal/ASSETS-ATTRIBUTION.txt). Generated from the SVG files, which are not in the
 // repository. Ink is filled with the line colour, Hole with the card under it,
 // Line is only stroked. Contours run clockwise on screen.
 

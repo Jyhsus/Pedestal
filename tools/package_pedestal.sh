@@ -195,7 +195,7 @@ for f in README.md README.es.md baserom.md; do cp "$HERE/$f" "$D/docs/"; done
 # the logo the two README files show
 mkdir -p "$D/docs/assets/brand"; cp "$HERE/assets/brand/pedestal-inciso.svg" "$D/docs/assets/brand/"
 cp "$HERE/docs/PLAYTEST.md" "$HERE/docs/PLAYTEST.es.md" "$D/docs/"
-cp "$P/READ-ME-FIRST.txt" "$D/"
+cp "$P/Read Me.txt" "$D/"
 
 # ---- 6. smoke test: the trimmed compiler, alone, compiles generated code (a few seconds) ----
 SMOKE=$OUT/smoke

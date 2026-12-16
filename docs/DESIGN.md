@@ -2317,7 +2317,7 @@ and none has triggers. The names stand in two columns beside the picture (no
 leader lines), each row with its controls as keycaps; in the launcher a row is
 also the way to change that input, so the separate list below the picture is gone.
 The pause menu shows the same without rebinding, stacking name over keycaps when
-the panel is narrow. **Licence: not settled.** Noun Project icons are free under
+the panel is narrow. **Licence (settled 15 Dec 2026 by crediting):** the icons are credited under CC BY 3.0 in README and `ASSETS-ATTRIBUTION.txt`; no About page was added. Earlier: Noun Project icons are free under
 CC BY 3.0 (attribution required, which this paragraph and the credits in the
 launcher's About, still to add, would give) or paid for royalty-free; which one
 the maintainer holds is not known. Settle it before a public release.
