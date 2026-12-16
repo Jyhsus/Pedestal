@@ -1039,7 +1039,8 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         // A player whose controller dropped out waits with the game paused
         // until it is back; the pause key overrides that either way.
         bool retitle = false;
-        if (seats.poll()) {
+        // A recording run has no players to wait for.
+        if (!recording_run() && seats.poll()) {
             const int missing = seats.missing();
             if (missing >= 0) {
                 if (!paused) waiting_for_pad = paused = true;

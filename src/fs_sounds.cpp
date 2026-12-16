@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <system_error>
+#include <thread>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -33,12 +34,36 @@ void set_env(const char* name, const std::string& value) {
 
 }  // namespace
 
-bool take_rip_argument(std::vector<std::string>& args) {
+namespace {
+
+// One recording at a time in a folder; the file goes with the process. A run
+// that never ends by itself is ended after two minutes.
+bool claim(const std::string& folder) {
+#if defined(_WIN32)
+    const std::filesystem::path lock = std::filesystem::u8path(folder) / "rip.lock";
+    if (CreateFileW(lock.wstring().c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                    FILE_FLAG_DELETE_ON_CLOSE, nullptr) == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    std::thread([] {
+        Sleep(120000);
+        ExitProcess(1);
+    }).detach();
+#else
+    (void)folder;
+#endif
+    return true;
+}
+
+}  // namespace
+
+Rip take_rip_argument(std::vector<std::string>& args) {
     for (std::size_t i = 1; i + 1 < args.size(); ++i) {
         if (args[i] != "--rip-sounds") continue;
         const std::string folder = args[i + 1];
         args.erase(args.begin() + static_cast<std::ptrdiff_t>(i),
                    args.begin() + static_cast<std::ptrdiff_t>(i) + 2);
+        if (!claim(folder)) return Rip::Busy;
         set_env("FSR_RIP", folder + "|" + kJobs);
         set_env("SDL_VIDEODRIVER", "dummy");
         set_env("SDL_AUDIODRIVER", "dummy");
@@ -47,9 +72,9 @@ bool take_rip_argument(std::vector<std::string>& args) {
             args.push_back(word);
         }
         args.push_back(folder + "/scratch.sav");
-        return true;
+        return Rip::Recording;
     }
-    return false;
+    return Rip::No;
 }
 
 MenuSounds::MenuSounds() { SDL_AddEventWatch(&MenuSounds::watch, this); }
@@ -107,20 +132,26 @@ void MenuSounds::source(const std::filesystem::path& folder, const std::string& 
     bool missing = false;
     for (const char* name : kFromRom) missing |= !std::filesystem::exists(folder_ / "rom" / name, ec);
     if (!missing) {
-        have_ = true;
         // What the recording run needed and left behind.
         for (const char* name : {"scratch.sav", "scratch.sav.4", "fsr_local_last.log",
                                  "fsr_local_last.inputs", "fsr_local_last.sav", "sessions"}) {
-            std::filesystem::remove_all(folder_ / "rom" / name, ec);
+            std::error_code failed;   // still open: tried again
+            std::filesystem::remove_all(folder_ / "rom" / name, failed);
+            if (failed) ec = failed;
         }
-    } else if (can_rip && !rom.empty() && !recording_) {
+        have_ = !ec;
+    } else if (can_rip && !rom.empty()) {
         record(rom);
     }
 }
 
 // A run of this same program with no window, at below normal priority.
 void MenuSounds::record(const std::string& rom) {
-    recording_ = true;
+    // Once for each run of the program: a failing one is not started again at
+    // every return to the menus.
+    static bool tried = false;
+    if (tried) return;
+    tried = true;
 #if defined(_WIN32)
     std::error_code ec;
     const std::filesystem::path into = folder_ / "rom";

@@ -261,7 +261,8 @@ int main(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
 
 #if defined(GBAGAME_RECOMP_UI)
-    fsr::sounds::take_rip_argument(args);
+    const fsr::sounds::Rip rip = fsr::sounds::take_rip_argument(args);
+    if (rip == fsr::sounds::Rip::Busy) return 0;
     // Option B (docs/DESIGN.md section 12): "Pedestal.exe" holds the launcher only. A
     // game already prepared for this build starts at once; otherwise the launcher's
     // Prepare page makes it from the player's ROM.
@@ -269,7 +270,8 @@ int main(int argc, char** argv) {
     const std::filesystem::path root = program_folder(argv[0]);
     // An update cut short is undone before anything else, and what a finished one left is cleared.
     // The files just put back may not be the ones this program was loaded from.
-    if (fsr::update::tidy(root) && fsr::update::start_program(root)) return 0;
+    // Not in a recording run: it would open the program where nothing was asked for.
+    if (rip == fsr::sounds::Rip::No && fsr::update::tidy(root) && fsr::update::start_program(root)) return 0;
     bool marker_failed = false;
     bool other_running = false;
     std::string marker_note;

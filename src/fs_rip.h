@@ -32,6 +32,7 @@ private:
     std::vector<Job> jobs_;
     std::size_t next_ = 0;
     int at_ = 0;
+    bool started_ = false;
     std::vector<std::int16_t> samples_;
 };
 

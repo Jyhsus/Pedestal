@@ -136,7 +136,8 @@ void Recorder::frame(gba::GbaBus& bus, unsigned tick) {
     } else if (at_ == kSettle) {
         bus.audio().discard_output();
         samples_.clear();
-        if (!start_song(bus, job.id)) std::fprintf(stderr, "[fsr] rip: song %d not started\n", job.id);
+        started_ = start_song(bus, job.id);
+        if (!started_) std::fprintf(stderr, "[fsr] rip: song %d not started\n", job.id);
     }
     quiet_others(bus, job.id, false);
     std::int16_t chunk[4096];
@@ -150,10 +151,13 @@ void Recorder::frame(gba::GbaBus& bus, unsigned tick) {
     std::snprintf(name, sizeof(name), "/song%03d.wav", job.id);
     // Under another name until it is whole: the launcher reads these as they appear.
     const std::string done = folder_ + name, part = done + ".part";
+    // A silent one is not kept: it would never be recorded again.
     std::error_code ec;
-    if (write_wav(part, samples_, bus.audio().sample_rate())) std::filesystem::rename(part, done, ec);
-    else ec = std::make_error_code(std::errc::io_error);
-    if (ec) std::fprintf(stderr, "[fsr] rip: cannot write %s\n", done.c_str());
+    if (started_ && peak > 0) {
+        if (write_wav(part, samples_, bus.audio().sample_rate())) std::filesystem::rename(part, done, ec);
+        else ec = std::make_error_code(std::errc::io_error);
+        if (ec) std::fprintf(stderr, "[fsr] rip: cannot write %s\n", done.c_str());
+    }
     std::fprintf(stderr, "[fsr] rip: song %d, %zu samples at %u Hz, peak %d\n", job.id,
                  samples_.size(), bus.audio().sample_rate(), peak);
     at_ = 0;

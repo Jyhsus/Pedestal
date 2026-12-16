@@ -2531,6 +2531,15 @@ deja sus registros junto a lo grabado y no toca Discord. Solo Windows.
 mando físico, el programa empaquetado tras una preparación, una pulsación que no
 cambia nada (suena igual).
 
+**Tras la revisión (15 dic 2026).** Las listas fijas de objetos del script de
+empaquetado no incluían `fs_rip` ni `fs_pad_bind`, así que no habrían enlazado ni
+`Pedestal.exe` ni el juego preparado desde él: añadidos. La grabación exige ahora
+una ROM verificada y los sonidos activados, se intenta una vez por ejecución del
+programa, mantiene `rip.lock` (una por carpeta), termina sola a los dos minutos,
+no espera mandos ni repara actualizaciones, y no guarda un archivo mudo.
+Comprobado: el paquete se construye, el juego preparado desde él enlaza (100 s) y
+graba los tres sonidos. Siguen sin oírse.
+
 ### Apertura y salida (15 dic 2026)
 
 Pedido por el responsable. Los diálogos de salida del launcher y del menú de pausa

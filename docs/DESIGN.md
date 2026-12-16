@@ -2359,6 +2359,14 @@ in the background) and the leftovers are removed on the next start; `ctest -R
 launcher), a physical controller, the packaged program after a preparation, a
 press that changes nothing (it sounds anyway).
 
+**After review (15 Dec 2026).** The package script's fixed object lists lacked
+`fs_rip` and `fs_pad_bind`, so neither `Pedestal.exe` nor the game prepared from
+it would have linked: added. The recording run now needs a verified ROM and the
+sounds turned on, is tried once per run of the program, holds `rip.lock` (one per
+folder), ends itself after two minutes, does not wait for controllers or repair
+updates, and keeps no silent file. Checked: the package builds, the game prepared
+from it links (100 s) and records the three sounds. Still not heard by ear.
+
 ### Opening and quitting (15 Dec 2026)
 
 Asked by the maintainer. The quit dialogs of the launcher and the pause menu now

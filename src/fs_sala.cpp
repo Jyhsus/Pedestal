@@ -974,7 +974,8 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
         const char* rom = launcher_model_effective_rom_path(m);
         menu_sounds.source(setup.install_root.empty() ? std::filesystem::path()
                                                       : setup.install_root / "sounds",
-                           rom ? rom : "", !prepare::launcher_only());
+                           rom && launcher_model_rom_verified(m) ? rom : "",
+                           prefs.sounds && !prepare::launcher_only());
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsAnyItemHovered();
         menu_sounds.frame(prefs.sounds, clicked, m->s.volume);
     }

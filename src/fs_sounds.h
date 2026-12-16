@@ -18,9 +18,11 @@ namespace fsr::sounds {
 
 enum class Cue { Move, Accept, Back, None };
 
-// The program's arguments for the recording run, when `args` asks for one
-// (--rip-sounds FOLDER); sets the environment it needs. False otherwise.
-bool take_rip_argument(std::vector<std::string>& args);
+// Whether `args` asks for the recording run (--rip-sounds FOLDER). Recording:
+// the arguments and environment are set for it. Busy: another run is already
+// recording into that folder, and this one should end at once.
+enum class Rip { No, Recording, Busy };
+Rip take_rip_argument(std::vector<std::string>& args);
 
 class MenuSounds {
 public:
@@ -49,7 +51,6 @@ private:
     std::uint32_t device_ = 0;   // SDL_AudioDeviceID
     std::atomic<int> asked_{static_cast<int>(Cue::None)};
     bool stick_out_[2] = {};
-    bool recording_ = false;
     bool have_ = false;   // every recording is there
     std::uint64_t next_check_ = 0;
     std::uint64_t next_look_ = 0;
