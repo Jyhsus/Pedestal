@@ -1,0 +1,130 @@
+﻿Pedestal 0.0.3 (alpha) - Windows
+English first. Español más abajo.
+
+
+============================================================
+ENGLISH
+============================================================
+
+Play The Legend of Zelda: Four Swords on your PC, 2 to 4 players
+on the same computer. A free fan project, not made or endorsed
+by Nintendo or Capcom.
+
+WHAT YOU NEED
+- Your own copy of the game: the US ROM of "A Link to the Past
+  & Four Swords" (a .gba file). It is not included.
+- About 1 GB of free space.
+
+HOW TO START
+1. Extract the whole ZIP into a new folder, for example on your
+   Desktop. Do not use "Program Files".
+2. Open Pedestal.exe. If Windows warns you, it is because the
+   program is not signed.
+3. Press "Play", then "Choose ROM" and pick your .gba file.
+4. Press "Prepare the game" and wait. It takes about 2 to 6
+   minutes, only the first time.
+5. Each player presses A (Enter on the keyboard), picks a save
+   file and presses A again. When everyone is ready, the game
+   begins.
+
+The keyboard works for one player. Every other player needs a
+controller.
+
+WHILE YOU PLAY
+Press Esc on the keyboard to open the menu: volume, controls,
+picture and movement.
+
+SETTINGS
+- Buttons: Settings > Controls.
+- Menu sounds: Settings > Sound. They are taken from your own
+  game and appear a few seconds after the first start.
+
+YOUR SAVE FILES
+They are in the "saves" folder, next to the program.
+To keep a backup, close the program and copy that folder.
+Do not delete it.
+
+NEW VERSIONS
+The program tells you when there is one and can install it for
+you. Your save files are kept.
+Coming from 0.0.1 or 0.0.2: extract this version into a new
+folder and copy your old "saves" folder into it.
+
+IF SOMETHING GOES WRONG
+- Preparing failed: press "Try again".
+- It does not find your game: choose the .gba file again.
+- To report a problem: https://github.com/Jyhsus/Pedestal
+  The .log files may show folder names from your PC. Check
+  them before sending them.
+
+GOOD TO KNOW
+- The program asks GitHub if there is a new version, and shows
+  on Discord that you are playing. You can turn both off in
+  Settings > General.
+- For personal use only, not for sale. Please do not share your
+  game file or your save files.
+- Licences and credits are in the "licenses" folder. The source
+  of the included tools: SOURCE-OFFER.txt.
+
+
+============================================================
+ESPAÑOL
+============================================================
+
+Juega a The Legend of Zelda: Four Swords en tu PC, de 2 a 4
+jugadores en el mismo equipo. Proyecto gratuito de aficionados,
+no lo hace ni lo apoya Nintendo ni Capcom.
+
+QUÉ NECESITAS
+- Tu propia copia del juego: la ROM estadounidense de "A Link to
+  the Past & Four Swords" (un archivo .gba). No viene incluida.
+- Cerca de 1 GB de espacio libre.
+
+CÓMO EMPEZAR
+1. Extrae todo el ZIP en una carpeta nueva, por ejemplo en el
+   Escritorio. No uses "Archivos de programa".
+2. Abre Pedestal.exe. Si Windows te avisa, es porque el programa
+   no está firmado.
+3. Pulsa "Jugar", luego "Elegir ROM" y escoge tu archivo .gba.
+4. Pulsa "Preparar el juego" y espera. Tarda de 2 a 6 minutos,
+   solo la primera vez.
+5. Cada jugador pulsa A (Intro en el teclado), elige una partida
+   y vuelve a pulsar A. Cuando todos estén listos, empieza.
+
+El teclado sirve para un jugador. Los demás necesitan un mando.
+
+MIENTRAS JUEGAS
+Pulsa Esc en el teclado para abrir el menú: volumen, controles,
+imagen y movimiento.
+
+AJUSTES
+- Botones: Ajustes > Controles.
+- Sonidos del menú: Ajustes > Sonido. Salen de tu propio juego y
+  aparecen unos segundos después del primer arranque.
+
+TUS PARTIDAS
+Están en la carpeta "saves", junto al programa.
+Para tener una copia de seguridad, cierra el programa y copia
+esa carpeta. No la borres.
+
+VERSIONES NUEVAS
+El programa te avisa cuando hay una y puede instalarla por ti.
+Tus partidas se conservan.
+Si vienes de la 0.0.1 o la 0.0.2: extrae esta versión en una
+carpeta nueva y copia en ella tu carpeta "saves".
+
+SI ALGO FALLA
+- Falló la preparación: pulsa "Reintentar".
+- No encuentra tu juego: vuelve a elegir el archivo .gba.
+- Para informar de un problema: https://github.com/Jyhsus/Pedestal
+  Los archivos .log pueden mostrar nombres de carpetas de tu PC.
+  Revísalos antes de enviarlos.
+
+BUENO SABERLO
+- El programa pregunta a GitHub si hay una versión nueva y
+  muestra en Discord que estás jugando. Ambas cosas se apagan en
+  Ajustes > General.
+- Solo para uso personal, no para vender. No compartas tu archivo
+  del juego ni tus partidas.
+- Las licencias y los créditos están en la carpeta "licenses". El
+  código de las herramientas incluidas: SOURCE-OFFER.txt.

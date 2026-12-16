@@ -24,7 +24,7 @@ Windows 64-bit · alpha · you bring your own ROM
 | **Single player** (Anniversary style) | 📋 Planned | Two virtual GBAs, you control one Link and the other follows |
 | **Online play** (2–4 players) | 🔧 Not available | The engine's netcode exists, the game has not been tested online, and online progress would not be saved yet ([DESIGN](docs/DESIGN.md) §10) |
 | **16:9 view** | 🔬 Experimental | Optional wide view with known limits ([DESIGN](docs/DESIGN.md) §11) |
-| **Mods** | 🚧 In development | Not on the menu yet (the 0.0.2 download shows a notice page) |
+| **Mods** | 🚧 In development | Not on the menu yet (a notice page only) |
 
 ## Roadmap
 
@@ -57,13 +57,13 @@ The game's ARM code is translated ahead of time into C++ and compiled into a nor
 
 1. Download `Pedestal-win64.zip` from the [releases page](https://github.com/Jyhsus/Pedestal/releases) (SHA-256 sums are listed there) and extract **all of it** into an empty folder you can write to (not "Program Files").
 2. Open **`Pedestal.exe`**.
-3. Press **Play** (**Local play** in the 0.0.2 download), then "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
+3. Press **Play**, then "Choose ROM…" and pick your US ROM of *A Link to the Past & Four Swords* (code `AZLE`, unzipped `.gba`; SHA-1 in [baserom.md](baserom.md)). It is read where it is, never copied or changed.
 4. Press "Prepare the game". **Only once:** it takes a few minutes and 1 GB of free space (about 200 MB stay).
-5. Each player presses A (or Enter), picks a save file with up and down (X creates, renames or erases one) and presses A again: with 2 to 4 players all ready, the game starts (in the 0.0.2 download: choose players, files and controllers, then "Start").
+5. Each player presses A (or Enter), picks a save file with up and down (X creates, renames or erases one) and presses A again: with 2 to 4 players all ready, the game starts.
 
-No GBA BIOS file is needed (a free replacement is built in; its limits are in [DESIGN](docs/DESIGN.md) §8.2). `READ-ME-FIRST.txt` in the ZIP (English, then Spanish) says where your saves are and how to back them up.
+No GBA BIOS file is needed (a free replacement is built in; its limits are in [DESIGN](docs/DESIGN.md) §8.2). `Read Me.txt` in the ZIP (English, then Spanish) says where your saves are and how to back them up.
 
-In versions after 0.0.2, the program asks GitHub for a newer release when it opens (nothing about you is sent) and says so in the menu; turn it off in Settings, General. Update downloads it, checks it and installs it in the same folder, without touching your saves, then makes the game again from your ROM. If Discord is open, your profile shows where you are (menu, or zone, floor and rupees) and with how many players; turn it off in Settings, General.
+From 0.0.3 on, the program asks GitHub for a newer release when it opens (nothing about you is sent) and says so in the menu; turn it off in Settings, General. Update downloads it, checks it and installs it in the same folder, without touching your saves, then makes the game again from your ROM. If Discord is open, your profile shows where you are (menu, or zone, floor and rupees) and with how many players; turn it off in Settings, General.
 The ZIP holds **no game** and no Nintendo BIOS; it does carry free MSYS2 tools, with licences in `licenses/`, their source in the release's `Pedestal-sources-win64.zip` and the details in `SOURCE-OFFER.txt`.
 The game made on your PC does contain code compiled from your ROM; how that should be described is still an open question ([PROGRESS](PROGRESS.md), "Distributing the alpha").
 
@@ -191,6 +191,7 @@ Four Swords–specific problems belong here.
 * **[zeldaret/tmc](https://github.com/zeldaret/tmc)** — *The Minish Cap* decompilation, a reference for the shared Capcom/Flagship engine.
 * **[recomp-net](https://github.com/RetroPortingToolKit/recomp-net)** and **[rbengine](https://github.com/RetroPortingToolKit/rbengine)** — networking and rollback used by GBARecomp.
 * **[Cult-of-GBA/BIOS](https://github.com/Cult-of-GBA/BIOS)** — the freely licensed replacement BIOS built into the program.
+* **[Noun Project](https://thenounproject.com)** icons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted for the controller pictures: *Xbox controller* by David Swanson, *Pro controller* by Eliran Bensadoun, *DualShock 4* by Simone Sciacovelli, *Controller* by Umar Irshad.
 
 ## License
 

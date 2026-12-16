@@ -30,5 +30,17 @@ assets\img\flags.png
     Licence: SIL Open Font License 1.1 -> flags.png-NotoColorEmoji-OFL-1.1.txt
     (upstream-images-NOTICE.md records how the sheet was made).
 
+Controller pictures (drawn by the program itself)
+    Outlines adapted (converted to polygons and recoloured) from four icons of the Noun Project
+    (https://thenounproject.com), Creative Commons Attribution 3.0
+    (https://creativecommons.org/licenses/by/3.0/):
+      "Xbox controller" by David Swanson
+      "Pro controller" by Eliran Bensadoun
+      "DualShock 4" by Simone Sciacovelli
+      "Controller" by Umar Irshad
+    The product names belong to their owners, who do not endorse this program.
+
+Menu sounds: none are included. The program records them on your PC from your own ROM.
+
 Not included: brand_mark, pad_gba and verdict_ok/warn/bad/none (.tga). No page of this launcher uses them
 (tested), so they are left out of this package until their origin is confirmed.

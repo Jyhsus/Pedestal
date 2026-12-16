@@ -2486,8 +2486,7 @@ que encender y ninguno tiene gatillos. Los nombres van en dos columnas junto al
 dibujo (sin líneas de llamada), cada fila con sus controles como teclas; en el
 launcher la fila es además la forma de cambiar esa entrada, así que desaparece la
 lista aparte bajo el dibujo. El menú de pausa muestra lo mismo sin reasignar, con
-el nombre sobre las teclas cuando el panel es estrecho. **Licencia: sin
-resolver.** Los iconos de Noun Project son gratis bajo CC BY 3.0 (exige
+el nombre sobre las teclas cuando el panel es estrecho. **Licencia (resuelta el 15 dic 2026 dando crédito):** los iconos se acreditan bajo CC BY 3.0 en el README y en `ASSETS-ATTRIBUTION.txt`; no se añadió una página «Acerca de». Antes: Los iconos de Noun Project son gratis bajo CC BY 3.0 (exige
 atribución, que daría este párrafo y los créditos del Acerca de del launcher, aún
 por añadir) o de pago libres de regalías; no se sabe cuál tiene el responsable.
 Resolverlo antes de una publicación.
