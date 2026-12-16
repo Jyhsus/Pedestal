@@ -9,6 +9,8 @@
 //   keyboard = 1         a player, 1 to `players`, or none
 //   scale = fit          fit or integer
 //   view = 3:2           3:2 or 16:9
+//   pixels = sharp       sharp or smooth
+//   fps = off            off or on: the FPS counter
 //   smooth = off         off or on: interpolated pictures
 //   smooth_hz = auto     auto or 61-999
 //   speed = original     original (59.73 Hz) or 60
@@ -53,6 +55,10 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
 // as it is: what the pause menu changes during a session.
 bool store_picture(const std::filesystem::path& file, const LocalPlan& plan,
                    std::string* error = nullptr);
+
+// The same for integer_scale, wide, soft_pixels and fps: what the launcher's Settings changes.
+bool store_view(const std::filesystem::path& file, const LocalPlan& plan,
+                std::string* error = nullptr);
 
 // Sets only the fields whose flag was given, so they win over the file.
 void apply_flags(const LocalFlags& flags, LocalPlan& plan);

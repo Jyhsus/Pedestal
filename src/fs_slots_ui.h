@@ -68,6 +68,13 @@ public:
     // The folder of the files and why nothing can be written there (from
     // save::can_write_beside), or "": local play cannot start either.
     const std::string& folder_problem() const;
+    // Writes of the character-select page's file panel, through the same code as
+    // the files page. False leaves the .sav as it was and sets error().
+    bool create_file(int file, const std::string& name);
+    bool rename_file(int file, const std::string& name);
+    bool erase_file(int file);
+    const std::string& error() const;   // of the last write, or ""
+    bool writable(int file) const;      // its .sav can be read and replaced
     // True while that SDL_GameControllerButton of the controller is held.
     bool pad_held(const LocalPad& pad, int button);
 

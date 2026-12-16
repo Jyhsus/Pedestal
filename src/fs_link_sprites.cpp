@@ -32,6 +32,7 @@ void draw_label(ImDrawList* draw, int seat, ImVec2 at, ImVec2 box, ImU32 colour)
 
 void LinkSprites::load(const std::filesystem::path& rom, std::string_view sha1) {
     walk_.reset();
+    image_.reset();
     std::ifstream file(rom, std::ios::binary | std::ios::ate);
     if (!file) return;
     const std::streamoff size = file.tellg();
@@ -44,6 +45,7 @@ void LinkSprites::load(const std::filesystem::path& rom, std::string_view sha1) 
     std::string why;
     walk_ = portraits::decode(bytes.data(), bytes.size(), &why);
     if (!walk_) std::fprintf(stderr, "[fsr] player pictures not read: %s\n", why.c_str());
+    image_ = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
 }
 
 void LinkSprites::draw(ImDrawList* draw, int seat, ImVec2 at, ImVec2 box, ImU32 colour,

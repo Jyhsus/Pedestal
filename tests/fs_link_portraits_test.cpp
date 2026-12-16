@@ -124,6 +124,21 @@ int main() {
     CHECK(walk->standing[2 * 8 + 2] == 6);
     CHECK(walk->standing[0] == 0);
 
+    // The standing picture as an image: three times as large, one clear pixel
+    // around it, bytes in R, G, B, A order.
+    int w = 0, h = 0;
+    const std::vector<std::uint32_t> big = picture(*walk, 1, 3, w, h);
+    CHECK(w == 8 * 3 + 2 && h == 8 * 3 + 2 && big.size() == std::size_t(w) * h);
+    if (!big.empty() && big.size() == std::size_t(w) * h) {
+        const std::uint32_t rgb = walk->palettes[1][6];
+        const std::uint32_t want = 0xFF000000u | (rgb & 0x00FF00u) | ((rgb & 0xFFu) << 16) |
+                                   (rgb >> 16);
+        CHECK(big[0] == 0 && big[w * h - 1] == 0);
+        CHECK(big[(1 + 2 * 3) * w + 1 + 2 * 3] == want);
+        CHECK(big[(1 + 2 * 3 + 2) * w + 1 + 2 * 3 + 2] == want);   // the whole block
+        CHECK(big[1 * w + 1] == 0);                                // colour 0 is clear
+    }
+
     unsigned left = 0;
     CHECK(walk->step_at(0, &left) == 0 && left == 3);
     CHECK(walk->step_at(2, &left) == 0 && left == 1);

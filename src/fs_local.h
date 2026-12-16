@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "fs_join.h"
 #include "fs_pads.h"
 #include "fs_save.h"
 
@@ -38,8 +39,14 @@ struct LocalPlan {
     // Each player's controller: a position in local_pads(), or kNoPad.
     std::array<int, kLocalMaxPlayers> pad{0, 1, 2, 3};
     int keyboard = 0;                                  // the player who also has the keyboard, or -1
+    // Sala: who joined by pressing a button (fs_join.h). With by_join, the
+    // controllers come from here and `pad` is not read. Not kept on disk.
+    Board joined{};
+    bool by_join = false;
     bool integer_scale = false;                        // whole-number scale, larger bars
     bool wide = false;                                 // 16:9 views (fs_wide.h); needs the netplay build
+    bool soft_pixels = false;                          // neighbouring pixels mixed (fs_layout.h)
+    bool fps = false;                                  // the FPS counter on screen and in the title
     // Picture and pace, also changed from the pause menu (DESIGN section 10).
     bool smooth = false;   // interpolated pictures between ticks, 3:2 only (fs_interp.h)
     int smooth_hz = 0;     // pictures per second, or 0: the first display's refresh rate

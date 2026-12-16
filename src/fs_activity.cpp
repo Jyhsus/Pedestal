@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "fs_pad_map.h"
+#include "fs_pad_bind.h"
 #include "fs_pads.h"
 
 namespace fsr {
@@ -59,11 +59,11 @@ void InputActivity::seen(const SDL_Event& event) {
             keyboard_.until = SDL_GetTicks64() + kShowMs;
         }
     } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-        for (const SDL_GameControllerButton button : kPadMap) {
-            if (event.cbutton.button != button) continue;
+        SDL_GameController* pad = SDL_GameControllerFromInstanceID(event.cbutton.which);
+        const SDL_GameControllerType type = pad ? SDL_GameControllerGetType(pad) : SDL_CONTROLLER_TYPE_UNKNOWN;
+        if (padbind::reads(static_cast<SDL_GameControllerButton>(event.cbutton.button), type)) {
             const std::lock_guard<std::mutex> hold(lock_);
             pads_[event.cbutton.which].until = SDL_GetTicks64() + kShowMs;
-            break;
         }
     }
 }

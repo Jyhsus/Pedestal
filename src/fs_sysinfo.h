@@ -17,4 +17,21 @@ std::uint64_t process_page_faults();
 // of play. Returns the bytes requested, 0 if the request was not made.
 std::uint64_t prefetch_own_image();
 
+// While it lives, a process at normal priority runs above normal (Windows only;
+// does nothing elsewhere), so other busy programs slow the game less. Any other
+// priority was somebody's choice and is left as it is, also one chosen while the
+// object lives. Otherwise restored on destruction.
+class SessionPriority {
+public:
+    SessionPriority();
+    ~SessionPriority();
+    SessionPriority(const SessionPriority&) = delete;
+    SessionPriority& operator=(const SessionPriority&) = delete;
+
+    bool raised() const { return raised_; }
+
+private:
+    bool raised_ = false;
+};
+
 }  // namespace fsr

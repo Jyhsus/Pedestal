@@ -24,7 +24,7 @@ Windows de 64 bits · alfa · la ROM la pones tú
 | **Un jugador** (estilo Anniversary) | 📋 Planeado | Dos GBAs virtuales: controlas un Link y el otro te sigue |
 | **Juego en línea** (2–4 jugadores) | 🔧 No disponible | El netcode del motor existe, el juego no se ha probado en línea y el progreso en línea aún no se guardaría ([DESIGN](docs/DESIGN.es.md) §10) |
 | **Vista 16:9** | 🔬 Experimental | Vista ancha opcional con límites conocidos ([DESIGN](docs/DESIGN.es.md) §11) |
-| **Mods** | 🚧 En desarrollo | La página solo muestra un aviso |
+| **Mods** | 🚧 En desarrollo | Aún no está en el menú (la descarga 0.0.2 muestra una página de aviso) |
 
 ## Hoja de ruta
 
@@ -57,11 +57,13 @@ El código ARM del juego se traduce de antemano a C++ y se compila como un progr
 
 1. Descarga `Pedestal-win64.zip` de la [página de publicaciones](https://github.com/Jyhsus/Pedestal/releases) (allí están los SHA-256) y extrae **todo** en una carpeta vacía donde puedas escribir (no «Archivos de programa»).
 2. Abre **`Pedestal.exe`**.
-3. Entra en **Multijugador local**, pulsa «Elegir ROM...» y elige tu ROM USA de *A Link to the Past & Four Swords* (código `AZLE`, `.gba` sin comprimir; SHA-1 en [baserom.md](baserom.md)). Se lee donde está: no se copia ni se modifica.
+3. Pulsa **Jugar** (**Multijugador local** en la descarga 0.0.2), después «Elegir ROM...» y elige tu ROM USA de *A Link to the Past & Four Swords* (código `AZLE`, `.gba` sin comprimir; SHA-1 en [baserom.md](baserom.md)). Se lee donde está: no se copia ni se modifica.
 4. Pulsa «Preparar el juego». **Solo una vez:** tarda unos minutos y pide 1 GB libre (quedan unos 200 MB).
-5. Elige de 2 a 4 jugadores, la partida y el mando de cada uno, y pulsa «Empezar».
+5. Cada jugador pulsa A (o Intro), elige partida con arriba y abajo (X crea, renombra o borra) y pulsa A otra vez: con 2 a 4 jugadores listos, la partida empieza (en la descarga 0.0.2: elige jugadores, partidas y mandos, y pulsa «Empezar»).
 
 No hace falta ningún archivo de BIOS de GBA (lleva una libre de sustitución; sus límites, en [DESIGN](docs/DESIGN.es.md) §8.2). `READ-ME-FIRST.txt`, en el ZIP (primero en inglés, luego en español), dice dónde están tus partidas y cómo copiarlas.
+
+En las versiones posteriores a la 0.0.2, el programa pregunta a GitHub al abrirse si hay una versión nueva (no se envía nada tuyo) y lo avisa en el menú; se apaga en Ajustes, General. Actualizar la descarga, la comprueba y la instala en la misma carpeta, sin tocar tus partidas, y después vuelve a hacer el juego desde tu ROM. Con Discord abierto, tu perfil muestra dónde estás (menú, o zona, piso y rupias) y con cuántos jugadores; se apaga en Ajustes, General.
 El ZIP **no lleva el juego** ni BIOS de Nintendo; sí lleva herramientas libres de MSYS2, con sus licencias en `licenses/`, su código fuente en `Pedestal-sources-win64.zip` de la publicación y los detalles en `SOURCE-OFFER.txt`.
 El juego creado en tu PC sí contiene código compilado a partir de tu ROM; cómo describirlo sigue siendo una cuestión abierta ([PROGRESS](PROGRESS.es.md), «Distribuir la alfa»).
 
@@ -116,9 +118,12 @@ git -C gbarecomp apply ../patches/gbarecomp/0008-runtime-builtin-bios.patch
 git -C gbarecomp apply ../patches/gbarecomp/0009-session-lazy-local-devices.patch
 git -C gbarecomp apply ../patches/gbarecomp/0010-session-light-device-catch-up.patch
 git -C gbarecomp apply ../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch
+git -C gbarecomp apply ../patches/gbarecomp/0012-host-window-external-window.patch
 # Parches locales del launcher
 git -C recomp-ui apply ../patches/recomp-ui/0001-launcher-host-ui.patch
 git -C recomp-ui apply ../patches/recomp-ui/0002-launcher-gl-init-check.patch
+git -C recomp-ui apply ../patches/recomp-ui/0003-launcher-external-window.patch
+git -C recomp-ui apply ../patches/recomp-ui/0004-launcher-ui-zoom.patch
 
 # 1. Compilar el recompilador (MSVC; usa "Visual Studio 17 2022" con VS 2022)
 cmake -S gbarecomp -B gbarecomp\build -G "Visual Studio 18 2026" -A x64

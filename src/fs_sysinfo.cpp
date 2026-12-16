@@ -52,4 +52,21 @@ std::uint64_t prefetch_own_image() {
 #endif
 }
 
+SessionPriority::SessionPriority() {
+#if defined(_WIN32)
+    if (GetPriorityClass(GetCurrentProcess()) == NORMAL_PRIORITY_CLASS) {
+        raised_ = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) != 0;
+    }
+#endif
+}
+
+SessionPriority::~SessionPriority() {
+#if defined(_WIN32)
+    // Changed by hand during the session: that choice stays.
+    if (raised_ && GetPriorityClass(GetCurrentProcess()) == ABOVE_NORMAL_PRIORITY_CLASS) {
+        SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    }
+#endif
+}
+
 }  // namespace fsr

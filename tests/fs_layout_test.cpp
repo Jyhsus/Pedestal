@@ -177,6 +177,30 @@ void scaler() {
     }
 }
 
+// Smoothed pixels: neighbours are mixed across the whole pixel, not only at the
+// edge a fraction leaves; off again, the sharp picture comes back.
+void smoothed() {
+    const std::vector<std::uint8_t> two = {0, 0, 0, 240, 240, 240};
+    std::vector<std::uint8_t> dst(8 * 3, 0);
+    const auto mixed = [&] {
+        int n = 0;
+        for (int x = 0; x < 8; ++x) n += dst[x * 3] != 0 && dst[x * 3] != 240;
+        return n;
+    };
+    fsr::ViewScaler s;
+    s.resize(2, 1, 8, 1);
+    s.blit(two.data(), dst.data(), dst.size());
+    CHECK(mixed() == 0);   // a whole scale, sharp: pixel repetition
+    s.resize(2, 1, 8, 1, true);
+    s.blit(two.data(), dst.data(), dst.size());
+    CHECK(mixed() == 4);
+    CHECK(dst[0] == 0 && dst[7 * 3] == 240);
+    for (int x = 1; x < 8; ++x) CHECK(dst[x * 3] >= dst[(x - 1) * 3]);
+    s.resize(2, 1, 8, 1);
+    s.blit(two.data(), dst.data(), dst.size());
+    CHECK(mixed() == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -184,6 +208,7 @@ int main() {
     layouts(284, 160);
     known_sizes();
     scaler();
+    smoothed();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

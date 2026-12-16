@@ -1479,7 +1479,15 @@ hitch with four players is expected to need the GBAs emulated in parallel
 * The Local page's choices are kept between runs (above), controllers by
   position only; with real controllers it has been tried with one at most.
 * Controller buttons are fixed (SDL's standard layout); only the keyboard
-  follows `keybinds.ini`.
+  follows `keybinds.ini`. (Superseded 15 Dec 2026: see *Controls: the GBA's
+  layouts* in §12.)
+
+**Priority of a local session (14 Dec 2026).** While a local session lasts the
+process runs above normal (`fsr::SessionPriority`; only raised from normal, so
+a priority set by hand, before or during the session, is kept) and goes back on
+return to the launcher.
+Measured without a window with generated load: see `PROGRESS.md` (same date),
+which also lists what is not covered.
 
 **Motion settings (13 Dec 2026, maintainer's choice: the 60 Hz tick optional,
 not forced).** The pause menu has a third category, *Motion*: smooth motion
@@ -1514,6 +1522,51 @@ motion at 144 Hz turned on from the menu, then back to the launcher;
 The session lasted about 19 seconds, so sound at 60.00 Hz over a long game is
 still not checked; the log does not show a later session reading the settings
 back.
+
+### Joining by pressing a button (14 Dec 2026)
+
+Testers kept starting with players 1 and 2 swapped: the Local page gave each
+place a position in a list ordered by player light, so the first controller was
+player 1 whoever held it (session logs of 6-8 Dec 2026; not checked against the
+physical lights). On Sala's Local page each person now presses **A or Start** on
+their own controller, or **Enter** on the keyboard, and takes the first free
+place; the controller rumbles. **B** (Escape) leaves. Who plays is who joined:
+the players selector is gone, the keyboard takes a place of its own, and a game
+starts with P1..PN taken, N of at least 2.
+
+* A place keeps the controller's identity (`src/fs_join.{h,cpp}`): SDL's device
+  path, else its model and light. It is turned into list positions when the
+  session starts, because the controllers are reopened after the launcher.
+* Only joined controllers move through the page, once they let go of the press
+  that joined them; until the keyboard joins, its Enter and arrows press nothing there (Q and E
+  still change tabs).
+* Joins last until the program closes: which controller joined is not written
+  to disk (the player count and the keyboard's place still go to
+  `fsr_local_settings.ini`). The standalone file screen and `--local` still
+  choose by position; started through the launcher, the page overrides
+  `--local-keyboard`.
+* A device path is per device with RawInput/HIDAPI (seen with one pad); SDL's
+  XInput backend gives only the slot number, so two controllers of one model
+  that come back in the other order can change places. The session log lists
+  each path.
+* Start stays off while a joined controller is not connected.
+* This replaces, on Sala's Local page only, what the text above says about the
+  shared keyboard, the controller lists and places kept by position.
+
+**Checked (14 Dec 2026, Windows):** `fs_join` (seen failing against empty stubs
+first) and the `fs_` tests, 13 of 13. In the launcher with script-made virtual
+controllers: joining, the keyboard, B and Escape, both languages at 800×600, and
+a game started from the page, whose log had the joined (virtual) controller's
+place waiting and left the real pad, which had not joined, alone. With one real
+controller, its device path was the same after SDL was restarted and its
+instance number was not. **Maintainer, one real controller and the keyboard (14 Dec 2026):** joining
+(with the rumble), leaving, and unplugging and replugging on the page worked, as
+reported. In a game started with the keyboard joined first, the session log
+(`build/sessions/2026-12-14_12-53-05`) has the keyboard as player 1 and the
+controller as player 2; the game reached a stage and returned to the launcher
+from the pause menu. **Not checked:** several people with their own controllers,
+two identical controllers (that their paths differ is expected, not seen),
+whether the joins are still there after that return, the mouse's *leave* button.
 
 ## 11. Real widescreen 🔬 (findings, 16 Nov 2026)
 
@@ -2142,11 +2195,11 @@ device, hints that follow the device in use, and tab buttons. The pictures and
 the keyboard list described here were replaced the same day: see the visual
 revision below.
 
-**What can be bound.** Only the keyboard: `keybinds.ini` `[player1]`, read by
-single player and by the local player who has the keyboard. Controller buttons
-are fixed in the game (`src/fs_pad_map.h`, the table `src/fs_pads.cpp` reads);
-local play also moves with the left stick. The page says so and offers no
-controller rebinding.
+**What can be bound.** The keyboard: `keybinds.ini` `[player1]`, read by single
+player and by the local player who has the keyboard. Controller buttons, since
+15 Dec 2026, for each family of pad (Xbox, PlayStation, Nintendo) in
+`fsr_pad_buttons.ini` (`src/fs_pad_bind.*`, which `src/fs_pads.cpp` reads); the
+D-pad and the left stick always move. Before that date the buttons were fixed.
 
 **The page** (`src/fs_controls.*`, `src/fs_sala.cpp`). A choice of Keyboard,
 Xbox, Switch Pro or PlayStation, kept while the launcher is open and changed only
@@ -2157,7 +2210,8 @@ by the player, whatever device navigates. Drawn, no image assets.
   Below, one button per input captures a new key with the stock capture (Esc
   cancels, Backspace unbinds). **More keyboard options** opens the stock page
   (assign all in turn, restore defaults).
-* Controllers: the pad with each used button, its printed name and the GBA input.
+* Controllers: the pad with each used button, its printed name and the GBA input
+  (redrawn on 15 Dec 2026, see below).
   In the game SDL names Nintendo's face buttons by their letters (the launcher's
   by-position hint is cleared when it closes: checked with a probe), so on a
   Switch Pro A is the right button; the launcher's menus confirm with B, the
@@ -2195,6 +2249,131 @@ Switch Pro hardware, including which button the game receives on each; a pad of
 an unknown model; keyboard layouts other than the development machine's; holding
 a tab button across the end of a capture; a rebound key used in a game. No
 independent review.
+
+### Controls: the GBA's layouts and truer pictures (15 Dec 2026)
+
+Asked by the maintainer: defaults that suit each device, and pictures closer to
+the real pads and smaller. Built and checked by script; **not tried by the
+maintainer yet, and never with a physical controller**.
+
+**The layouts.** The game's A is the right-hand face button and B the lower one
+(on the GBA A is to the right of B), whatever the maker's lettering:
+
+| | A | B | L | R | Start | Select | Move |
+|---|---|---|---|---|---|---|---|
+| Keyboard | Z | X | A | S | Enter | Backspace | arrows |
+| Xbox | B | A | LB or LT | RB or RT | Menu | View | left stick or D-pad |
+| PlayStation | Circle | Cross | L1 or L2 | R1 or R2 | OPTIONS | SHARE | left stick or D-pad |
+| Nintendo | A | B | L or ZL | R or ZR | + | – | left stick or D-pad |
+
+* Controllers (`src/fs_pad_bind.*`, `pad_buttons` in `src/fs_pads.cpp`): before,
+  A and B were SDL's own A and B, so on an Xbox or PlayStation pad the game's A
+  was the lower button. Now each family of pad has a layout of parts named by
+  position (south, east, lshoulder, ltrigger...), up to two for an input, and
+  `part_down()` turns a part into SDL's button by lettering: SDL names a
+  Nintendo pad's face buttons by their letters in the game (see above), the
+  others by position. The triggers press past 12000 of 32767. **Rebinding (same
+  day, maintainer's request):** the rows for A, B, L, R,
+  Start and Select beside the picture; a click waits for a press on any controller the launcher
+  has (Dear ImGui's pad navigation is off meanwhile, as on the Local page; Esc
+  cancels; what started it must be let go first) and `assign()` gives the part
+  to that input, swapping with the one that had it. Pressing what the input already has
+  changes nothing; another button replaces both of its, so L or R lose the
+  trigger until the defaults are restored. After a capture the menus take the
+  controller back only once every button and trigger is let go (**not tried with a
+  controller**). The Guide button cannot be
+  chosen and the D-pad and stick cannot be bound. The layout is saved to
+  `fsr_pad_buttons.ini` at once; *Restore this controller's buttons* goes back
+  to the defaults above. `tests/fs_pads_test.cpp` covers a changed layout, the
+  swap, the triggers and the lettering; `tests/fs_pad_bind_test.cpp` the layouts
+  and the file. **The capture itself has only been seen by script (the row
+  waiting, Esc leaving it): never with a physical controller.**
+* The engine's own pad path (`gbarecomp/src/runtime/host_window.cpp`, which a game
+  without `PadSeats` uses, such as the standalone file screen and the future
+  single player and netplay) keeps the old table: **not changed, so those paths
+  differ from the layouts above** until that is decided.
+* Keyboard: the defaults live in recomp-ui's `keybinds.c`, so they are patch
+  `patches/recomp-ui/0005-keybinds-gba-defaults.patch` (CMake checks it). `x` and
+  `y`, which the GBA has no button for, are now unbound (they were S and A, which
+  are now R and L). **An existing `keybinds.ini` keeps its keys**: the new ones
+  reach a new install and *Restore defaults*. Unverified: the stock capture takes
+  Backspace as "leave it without a key", so Backspace cannot be picked again by
+  capture once it has been changed.
+* `src/fs_pause.cpp` starts from the same keys until it reads the file.
+
+**The pictures** (`src/fs_controls.cpp`, `src/fs_pad_art.h`). Five versions drawn
+by hand in code were turned down (odd; then "not professional"; the traced and
+smoothed outlines still not approvable). The maintainer then supplied three vector
+icons from the Noun Project (*Pro controller* by Eliran Bensadoun, *Xbox
+controller* by David Swanson, *DualShock 4* by Simone Sciacovelli), was shown a
+sample of them as they are in the manner of Steam's controller page, and **approved
+that sample**, asking only for the Switch's + and – to stand nearer the middle.
+`src/fs_pad_art.h` holds the icons' contours as coordinates (generated by a script
+kept out of the repository, as are the SVGs): line art is filled, solid shapes are
+stroked, and round buttons, the face letters and symbols and the lit state are
+drawn over them. A control the game reads is tinted with the accent; on the Xbox
+icon the bumpers light up too. The Switch icon has no separate L and R to light,
+and none has triggers. The names stand in two columns beside the picture (no
+leader lines), each row with its controls as keycaps; in the launcher a row is
+also the way to change that input, so the separate list below the picture is gone.
+The pause menu shows the same without rebinding, stacking name over keycaps when
+the panel is narrow. **Licence: not settled.** Noun Project icons are free under
+CC BY 3.0 (attribution required, which this paragraph and the credits in the
+launcher's About, still to add, would give) or paid for royalty-free; which one
+the maintainer holds is not known. Settle it before a public release.
+
+**Checked.** Scripted captures: launcher dark Spanish 1600x900 (all three pads, a
+row waiting for a button) and light English 800x600 (Xbox, PlayStation); pause
+menu dark Spanish 1280x800 (Xbox) and 800x600 (Switch); `ctest -R "^fs_"` (25).
+**Not checked:** the maintainer's verdict in the game, a real pad (trigger travel,
+Nintendo lettering, the dead zone, the capture itself), moving through the rows
+with keyboard or pad, the light theme's Switch picture and 1100x700.
+
+**The Local page's controller icon (15 Dec 2026, maintainer's request).** A
+player's device line draws the Noun Project icon *Controller* by Umar Irshad
+(same licence question as above) instead of the hand-drawn pad, and no longer
+carries the "Back" chip: holding that button now puts the icon on a badge of the
+player's colour. Checked by script with a virtual pad at 1600x900 (the icon); the
+badge while holding was not captured or tried.
+
+### Menu sounds from the player's ROM (15 Dec 2026)
+
+Asked by the maintainer: sound in the launcher (first music and effects from
+Zelda covers, then effects only). Covers were left out: crediting an artist does
+not license Nintendo's melodies for a release. Instead **nothing is shipped**: the
+launcher runs its own program once with no window (`--rip-sounds`,
+`src/fs_sounds.*`), which starts three entries of the ROM's m4a song table on a
+running GBA between two frames and records them (`src/fs_rip.*`; players at
+`0x083C3A3C`, songs at `0x083C3BBC`, 545 entries) into `sounds/rom/` beside the
+program. Move 61, accept 62, back 68: the ones logged while the game's stage
+cursor moved, was confirmed, and its in-stage menu closed. A `move.wav`,
+`accept.wav` or `back.wav` in `sounds/` replaces them. They play on D-pad, stick,
+arrows, shoulders, A or Enter, B or Esc and mouse clicks on a control, at the
+game's volume; *Settings, Sound, Menu sounds* turns them off (`sounds` in
+`fsr_launcher_ui.ini`). The recording run keeps its logs beside its output and
+does not touch Discord. Windows only.
+
+**Checked.** In a clean folder the launcher recorded the three files (about 15 s
+in the background) and the leftovers are removed on the next start; `ctest -R
+"^fs_"` (25). **Not checked:** how it sounds (nobody has heard it in the
+launcher), a physical controller, the packaged program after a preparation, a
+press that changes nothing (it sounds anyway).
+
+**After review (15 Dec 2026).** The package script's fixed object lists lacked
+`fs_rip` and `fs_pad_bind`, so neither `Pedestal.exe` nor the game prepared from
+it would have linked: added. The recording run now needs a verified ROM and the
+sounds turned on, is tried once per run of the program, holds `rip.lock` (one per
+folder), ends itself after two minutes, does not wait for controllers or repair
+updates, and keeps no silent file. Checked: the package builds, the game prepared
+from it links (100 s) and records the three sounds. Still not heard by ear.
+
+### Opening and quitting (15 Dec 2026)
+
+Asked by the maintainer. The quit dialogs of the launcher and the pause menu now
+ask "Are you sure?" first. The launcher opens out of black in 0.9 s, once per run
+(not when a game returns to the menus); input is not held. Checked by capture:
+a mid-fade frame and the launcher's dialog. Not checked: the fade by eye, the
+pause menu's dialog on screen.
 
 ### Controls, visual revision (28 Nov 2026)
 
@@ -2374,9 +2553,9 @@ Maintainer's request: see at a glance which device is sending input.
   input. An assigned controller that is not connected shows the quiet icon.
 * "Input" is **what the game reads** (`src/fs_activity.*`): the keys
   `keybinds.ini` [player1] gives the ten GBA inputs, and, on a controller, the
-  buttons of `fs_pad_map.h` and the left stick past local play's dead zone
-  (`pad_buttons`, now shared with the session). Other keys, X, Y, the triggers and
-  the right stick light nothing; stick noise inside the dead zone lights nothing.
+  buttons of the pad's layout (`fs_pad_bind.h`) and the left stick past local play's dead zone
+  (`pad_buttons`, now shared with the session; since 15 Dec 2026 the triggers
+  count as L and R). Other keys, X, Y and the right stick light nothing; stick noise inside the dead zone lights nothing.
 * Lit while held, and at least 200 ms from the start of a press; an SDL event watch
   catches a press that begins and ends between two frames.
 * The icons only look. Keys and buttons that also navigate (arrows, Enter, the
@@ -2422,6 +2601,16 @@ the cards read the Links from the player's ROM, below.)
 * The launcher's idle loop draws some 40 frames a second, which would show steps
   unevenly: as a change comes within 34 ms the page wakes the loop, so the display
   paces it. Not while the window is minimized.
+* **Frame cap (14 Dec 2026).** The wait for the display cannot be relied on: on
+  the maintainer's PC (RTX 5060, 144 Hz) `SDL_GL_SetSwapInterval(1)` reports
+  success and reads back 0, and the menu drew 559–888 frames a second. Every
+  page of the launcher and the file screen now wait in `fsr::window::pace_frame`,
+  at the display's reported rate plus one; the drift over the areas wakes the
+  loop whether or not there is vertical sync. The game's pacing is not touched.
+  Measured: 144 a second with the window in front (mean interval 6.9–7.6 ms),
+  about 60 without focus (16.7 ms). The "some 40" above was the idle loop with
+  the wait for the display working; 60 is the same loop without it. Not checked: smoothness judged by eye, the
+  file screen's rate, a machine where vertical sync works.
 * Still drawn pixel by pixel at a whole number of screen pixels (twice at 100%).
   Rows grew from 56 to 60 and the page's spacing tightened, so that four players,
   two warnings and Start fit 800×600.
@@ -2634,6 +2823,51 @@ and covered by `fs_pads`, not exercised end to end here); four players; 16:9; ot
 display scales; a controller lost with the menu open; fullscreen from the menu on a
 real display (the headless display is 1024×768); how it looks to the maintainer. No
 independent review.
+
+**Reorganized, with new options (14 Dec 2026; maintainer's choices, "one panel everywhere" and then "a game menu, not
+only settings"; the launcher's Settings are still to follow).** The left column holds *Resume* (focused when it opens),
+the categories *Players*, *Controls*, *Image*, *Sound* and *Advanced*, and at its foot *Back to the menu* and *Quit
+Pedestal* (only *Quit the game* without a launcher), each behind the same confirmation as before.
+
+* **Players** (to look at): each player's file, controller and keyboard, and *Controller disconnected* for one that
+  was lost during the session.
+* **Controls** (to look at): the launcher's pictures for the keyboard (player 1 of `keybinds.ini`) or an Xbox,
+  Switch or PlayStation pad; the one in use is shown first. A narrow page puts a control's name over what it does.
+* **Image:** fullscreen, window size, **pixels sharp or smoothed** (new: `ViewScaler` mixes neighbours; this session
+  only), fit (fill the window or exact pixels), colors (the screen models), motion original or smooth.
+* **Sound:** volume and **silence** (new: the window gets 0, the kept volume does not change; moving the volume or a
+  volume hotkey ends it; this session only).
+* **Advanced:** game speed, pictures per second, **FPS counter**, which besides the title is now drawn in the top left
+  corner while the game runs (presents counted over half a second).
+
+The notes under the options are gone (the 16:9 and volume warnings stay): one place under the page says what the
+control in focus does. The panel is 780x540 and all but opaque. Q/E or LB/RB change category (`category:0` to `4` in
+the script, in the order above). **Checked by script** in a stage: keyboard and virtual pad walks, the confirmation,
+dark and light, 1280x720 and 800x600, clicks on the column, every page's picture, the counter while playing, the
+smoothed filter (15,482 colors against 7,441 in the same frame), 24 `fs_` tests. **Not checked:** the maintainer's
+trial of the new options, a physical controller, 16:9, the cost of smoothed pixels with four views, a real controller
+name on *Players*. In a 480x320 window the last button reaches the hints. Save states and restarting a level are left
+out on purpose: they could desynchronize the linked GBAs or damage a game.
+
+**Contrast on the pages over the picture (15 Dec 2026; step 3 of the menu reorganization).** *Choose your player*
+and the other pages that sit over the stage picture keep their layout; the words that stood straight on the picture
+now have a backing of the theme's background at 90 % opacity, hugging the text: the page title (`heading()`, and the
+player page's own), the line under the player columns, the help line of the focused setting, and the hints along the
+foot (`controls::draw_hints`, new argument `backing`, on by default; the pause menu passes `false` because its panel
+is already opaque). Nothing else moved. **Checked by script** (captures in `local/diseno/menus/c3/`, not committed):
+*Choose your player* at 1280x720 in Spanish, dark and light, and at 800x600 in English, dark; *Settings* at 1280x720,
+dark and light, and at 800x600 in Spanish, light; the *Manage files* panel over the columns (already opaque);
+24 `fs_` tests. `fsr-reviewer` (code only, nothing run): one important finding (the title font is a null pointer when
+its file is missing, now measured with the default font) and one risk (the backing under the pause menu's hints,
+now off); both fixed and checked by rebuilding and the captures above, **not re-reviewed**. A check the same day found
+loose notes on the settings pages that still stood on the picture (the *Smooth motion does not work in 16:9 yet* line,
+*Only with smooth motion*, the controller notes on *Controls*, the keyboard caption): they now go through `note()`,
+the same backing (seen in 16:9, dark and light; the keyboard caption and the controller notes were changed but not
+captured again). The pause menu in a headless session after the change shows its hints as before. **Not checked:**
+the other pages that use `heading()` (*Game files*, *Choose a file*, *Prepare the game*) and the loose lines of those
+pages with the new backing (a script did not reach them), hints of a Switch or PlayStation pad, a physical controller,
+800x600 in the cases above not listed, a wrapped multi-line status line. The main menu's own texts (*Four Swords for
+PC*, the version, *soon*) were not changed.
 
 ### Local play: game volume in the pause menu (2 Dec 2026)
 
@@ -3187,3 +3421,272 @@ list); Mods shows the "Mods in development" notice (as designed). An earlier cap
 notice was covering it) and was repeated. Not repeated on `cand2`: two instances, damaged executable, cancel, a clean PC.
 
 **Renamed in 0.0.2 (13 Dec 2026).** The package folders and files named above are now in English (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, one `READ-ME-FIRST.txt` and one `DOWNLOAD.md`); the full list is in PROGRESS. The earlier text keeps the old names as records.
+
+### One window for the menus and the game (14 Dec 2026)
+
+The program creates one SDL window, "Pedestal", and lends it to the launcher and to local play (`src/fs_window.*`,
+`src/fs_window_lend.cpp`; engine patch 0012, launcher patch 0003). Neither destroys it. Going from one to the other shows
+no desktop and no second taskbar icon: the menus fade to black for 0.25 s, the game comes in from black, and the way back
+is the same. The command-line paths (`--local`, `--slot`, netplay, `--frames`) keep their own window.
+
+- **Display mode:** *Fullscreen* (default) or *Window*, applied at once from Settings, the pause menu, F11 or Alt+Enter,
+  and kept in `fsr_launcher_ui.ini` (`screen`, `window = X,Y,W,H`). The launcher's *Window scale* is not shown with this
+  window: the window keeps the size the player leaves.
+- **Closing:** fullscreen has no close button. On the launcher's first page Esc (or a controller's B) asks *Quit
+  Pedestal?*, with Cancel in focus; in a game, Esc opens the pause menu, which has *Quit Pedestal* under *Back to the
+  menu*, with the same confirmation as leaving (the save is written first).
+- **Renderer:** a window that had a Direct3D 11 renderer can no longer show OpenGL (measured with a probe: the launcher
+  stayed frozen on return), and SDL's "direct3d" driver becomes d3d11 in fullscreen. The game therefore draws with SDL's
+  OpenGL renderer on this window.
+- **Fullscreen** is a borderless window one pixel taller than its monitor, so that Windows keeps composing it.
+- **Hand-over:** SDL's video stays up; the controllers and SDL's hints are shut down and forgotten on both sides, as when
+  SDL was quit between the two.
+
+Measured on the development machine (2 players, 3:2, interpolation on, fullscreen 1920×1080, the same scripted inputs,
+about 25 s): the game's own Direct3D 11 window, 3.75–3.79 ms of work a tick (presenting 1.15), 0–2 ticks over 16.74 ms,
+no stalls (two runs); the shared window with OpenGL, 4.38 ms (presenting 2.60), 0 over, no stalls (two runs, pause menu
+opened at the end). An earlier probe with 4 players and 3,600 frames gave 7.34–7.37 ms for Direct3D 11 and 7.96 ms for
+OpenGL.
+
+Not verified: scaled displays (125 %, 150 %), a Nintendo-layout controller, more than one monitor, Alt+Tab, 16:9 on this
+window, other graphics hardware, the packaged ZIP, a Linux build.
+
+### Main menu and backdrop (14 Dec 2026)
+
+First part of the launcher's redesign (the maintainer chose the design that day). The tabs and the three cards are gone:
+the launcher opens on **Pedestal** with *Play*, *Play online* (listed, disabled, "coming soon"), *Settings*, *Controls*
+and *Quit* (`src/fs_menu.*`). *Play* opens the Local page, or the Game files page when there is no usable ROM; with
+`--slot` it starts that file. *Game files* is now reached from *Settings*. Single player and Mods are not listed
+(`src/fs_modes.h`). Back and Esc return to the menu with the focus on the entry that was taken. The Local page, Settings,
+Controls and Game files are unchanged inside; they follow in later parts.
+
+Behind every page a repeated pattern of the four players' Links, standing and faint,
+drifts right and down (`src/fs_backdrop*`), read from the player's ROM (nothing of the game is in
+the program). The first version had four large shapes on the menu only; the maintainer found the screen empty and asked
+for a pattern, then chose
+the sprites over flat shapes (14 Dec). Without the ROM the background
+is plain.
+
+The same day the maintainer found the drift stuttering and the interface small:
+
+- The figures are textures, one smoothed quad each, instead of one rectangle per run of pixels; the pattern drifts at
+  18 px/s. While the window is in front, the launcher asks for one
+  at every refresh (capped as under "Frame cap" above; it used to require the display to pace the frames too). On closing it writes the average rate to the console (`[fsr] menu: ...`).
+- The launcher is drawn at 125 % of the desktop's scale, less where 800x600 would not fit (launcher patch 0004). At
+  1920x1080 Settings now scrolls.
+
+Later the same day the maintainer found that the slanted stripes then behind the pattern did not fit, and the light
+theme so bright that the Links were hard to make out: the stripes are gone and the light theme is darker, its figures
+stronger.
+
+**Emblem on the menu (14 Dec 2026).** Beside the name, the project's provisional emblem (`assets/brand/`), drawn from
+`src/fs_logo_data.h`; after changing the SVG run `tools/brand_render.py menu src`.
+
+**Character-select page (14 Dec 2026, part 2 of the redesign).** It replaces the four cards, the two picture lists and the
+Start button. A column per player: free ("Press A"), choosing (the figure stands; up and down pick a file or Guest,
+skipping files another player holds) and ready (it walks). A or Enter joins and then marks ready, B or Esc steps back
+(ready, choosing, out, and to the menu only when nobody has joined; from a device without a column it stops a running
+count and takes every ready away). With 2 or more players in places 1 to N, all
+ready, a 3 s countdown starts the game; anything that breaks that cancels it. X opens the file panel (part 3, below),
+Y or Delete takes out players whose controller is gone. Each device acts on its own column,
+so Dear ImGui moves no focus on this page; leaving it waits for the buttons to be let go, or the B that left would be
+read again and ask about quitting (seen in a scripted capture, fixed). Image size and aspect ratio moved to Settings,
+which saves them at once (`prefs::store_view`). Rules: `src/fs_select.*` (test `fs_select`); drawing:
+`src/fs_select_page.*`. **Checked by script** with the keyboard, the mouse and one virtual controller, dark and light,
+including a game started by the countdown with the chosen files on a copy of the save. **Not checked:** physical
+controllers, several at once, four players, the stick, Y with a real disconnection, scaled displays. Where this
+section or section 10 speaks of Local-page cards, a Start button or the two picture lists, that is the page before
+this change.
+
+**Files, Settings and Controls (14 Dec 2026, part 3 of the redesign).** X (or the X beside the column's file) opens a
+panel over the columns that only that player's device and the mouse work: New file (in the first empty one), Rename and
+Erase (the column's own file; a column can never hold another player's, so theirs cannot be touched) and Back. Names go
+on the game's own character grid, 1 to 6 characters; a keyboard player may also type. B deletes a letter and, with none
+left, goes back; Start accepts. Erasing asks with Cancel selected. While the panel is open no count runs, and it closes,
+writing nothing, if its controller goes. Writes go through the same code as the files page (`SlotPanel`, `fs_save`).
+The Save files button is gone; that page remains for the single-player route. Rules: `src/fs_manage.*` (test
+`fs_manage`); drawing: `src/fs_manage_page.*`. Settings has three tabs, Display, Sound and General, and every option is
+a row changed in place (left and right; A, Enter or a click take the next one) instead of a drop-down. Volume moves in
+steps of 5. Linear filtering and Skip the launcher are not shown while neither single player nor online is offered;
+their saved values are kept. Controls uses the same tabs for its four devices; Q and E or LB and RB change tab on both
+pages. **Checked by script** on a copy of the save: create, rename and erase with a virtual controller, the panel with
+the keyboard, dark and light, 1920x1080 and 800x600, the tabs, and that binding Q as a key does not change the tab.
+**Not checked:** physical controllers, typing a name on a real keyboard, the stick, an unreadable save or a folder
+without write access with the panel, four players.
+
+**The launcher's Settings on the Esc menu's panel (14 Dec 2026, menu reorganization step 2; maintainer's approval).**
+Replaces the tabs of the paragraph above and the separate Controls page: one *Settings* page with the categories
+*Controls*, *Image*, *Sound*, *Advanced* and *General* down the left, under the Esc menu's names and values. Controls is a category of the
+same view, so taking it runs no page change; its assignments and keyboard shortcuts are rows like the other settings,
+one per line, under the pinned keyboard picture. The header of the pages carries the main menu's emblem in place of the
+four coloured squares (maintainer's request). The main menu
+lists *Settings* only: its *Controls* entry is gone (maintainer's request, the same day), and *Back* from *Controls*
+returns to the menu, on *Settings*. Added to the launcher: *Pixels*, *Motion*, *Game speed*, *Pictures per second*
+and *FPS counter*; `fsr_local_settings.ini` gains `pixels = sharp|smooth` and `fps = off|on`, so the two now last between
+sessions when set here (in the Esc menu they still change the running session only). *Controls* picks the device in a
+*Show* row. Outside *Controls*, one line at the foot says what the focused setting does, instead of a note inside each row;
+why a row is off is written under it. Q and E or LB and
+RB change category; Left from a setting goes to the categories and Right back (both set by the page: Dear ImGui did not
+find the way from a full-width row), and Up and Down stay among the settings. The long "Still in English in Spanish" note
+under *Language* is gone; what it listed is still in English: more keyboard options, some key names, the original save
+panel and dialogs of the launcher, save errors, and Netplay and Mods if offered. **Checked by script:** every category,
+dark and light, English and Spanish, 1280x720 and 800x600, the keyboard walk, rebinding a key, *Game files* and back.
+**Not checked:** a physical controller, the mouse on this layout, fullscreen, the *Restore defaults* button (it was not
+on offer in these runs), starting a game from the launcher with *Pixels* or *FPS counter* set.
+
+**Looking for updates (14 Dec 2026, phase 4, first delivery).** When the launcher opens it asks, on a thread of its
+own, `https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nothing about the
+player, 5 s limits). If the three numbers of `tag_name` are higher than the program's, a card to the right of the menu
+says so, with Update (see below) and Not now (until the program closes); right goes to it from the menu,
+left comes back. Anything else is silence. Settings, General, *Check for updates* turns it off (`updates = off` in
+`fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<file>` gives the answer from a file instead, and a scripted run without it
+asks nothing. Rules: `src/fs_update.*` (test `fs_update`); request: `src/fs_update_check.*`. **Checked:** captures with
+an invented release, dark and light, 1920x1080 and 800x600, with keyboard and a virtual pad; a real request to GitHub
+that found 0.0.2 when told the program was 0.0.1. GitHub does not give pre-releases on that address: a release marked as one is not announced, and only the
+X.Y.Z numbers are compared, so every release needs a higher number. **Not checked:** a proxy, no network, the Update button opening the
+browser.
+Four of the game's small fairies, one in each player's colours, hover above and below the card (not in the narrow
+layout). They are read from the player's own ROM (`src/fs_fairy.*`, test `fs_fairy` on an invented image): half a
+picture each, mirrored, three wing positions, with the four player palettes at `0x0844DD74`. Addresses, found
+14 Dec 2026 by replaying a recorded session to the forest boss and searching the ROM for the tiles on screen:
+`0x0849B2E8` (wings up, 8x16), `0x0849B368` (halfway, 8x8), `0x0849B328` (low, 8x8). The sparkles the game's fairies
+leave are not drawn. Without the ROM there are no fairies.
+
+**A notice in the corner (15 Dec 2026, maintainer's request).** While a newer release is known, a card *Update
+available*, with the version it offers and the same four fairies hovering around it (drawn over the page, not over a dialog), sits at the top right of the menu only (`update_badge`, `src/fs_sala.cpp`; since the maintainer's last test, not on the other pages), and not while
+its own card is on show. Pressing it opens that same card in a dialog (`update_notice`, same Update / Not now and the
+same download, progress and failure states). In the dialog *Not now*, Escape and B only close it, and the card stays;
+none of them closes it while a download or installation runs (Cancel does). *Not now* on the menu's card still hides
+that card until the program closes, but the card then appears on the menu too. `update::available()` gives the release
+even after that; *Check for updates* off hides both. **Checked by script** with `FSR_UPDATE_FEED` naming an invented
+v9.9.9, dark and light, Spanish, 1280x720: the card on the menu, *Not now*, the card on the menu and on *Settings*, a
+click on it opening the dialog, *Not now* there closing it with the card still shown; 24 `fs_` tests. `fsr-reviewer`
+(code only, nothing run): one important finding, the card was left out of keyboard and controller navigation
+(`InvisibleButton` without `ImGuiButtonFlags_EnableNav`), now fixed; and a pointless border style, now `PopupBorderSize`.
+After the fix, **by script with the keyboard**: Up from *Play* reached the card (focus ring), Enter opened the
+dialog with the focus on Update, Escape closed it, and *Settings* still opened with its first row focused. **Not
+checked:** a controller (D-pad, A, B), whether the card takes the first focus on pages other than the menu and
+*Settings*, the dialog while downloading, 800x600 with the card, a long translation overlapping the header, other
+pages (*Game files*, *Prepare the game*, *Choose your player*), a second review. One scripted run may have pressed
+Update by keyboard with the invented release, which would have opened the downloads page in a browser (not verified).
+
+**Redesign and hit area (15 Dec 2026, after the maintainer's own test).** The first version was hard to press; the likely cause (not confirmed) is that its
+button lived inside the page's header window, whose lower part the page body covers, so part of the card did not
+answer. Now `update_badge` only places it and `update_badge_window` draws it in a window of its own, made last,
+with one button over the whole card. The card is a step smaller than before (title a step under the page titles),
+in the accent colour like the chosen button of the menus (dark text, a solid fill with one soft shadow under it and a four-point sparkle that breathes slowly instead of an icon; a gradient, a glow, a shadow and an inner line were all dropped one by one, because the card's window cuts what is drawn outside it and they read as a transparent rectangle behind the card; a first try with a grey card, arrow icon and chevron looked like a prototype to the maintainer), lighter on hover and
+with a white ring on focus. **Checked by script** (1920x1080 dark, 1280x720): it looks right on
+*Settings* and a click on its lower part opens the dialog. **Not checked:** the maintainer's second hand test, a
+controller, 800x600, the other pages.
+
+**Second round (15 Dec 2026, review and the maintainer's photo of the focused card).** The focused card showed two
+outlines: the program's own focus ring (`fs_motion.cpp`) plus one drawn by the
+card; the card's own is gone. `fsr-reviewer` (code only) warned that the keyboard and pad cannot cross from the page's
+window to the card's window, and a scripted *Up* confirmed it: the focus did not move. So the card now has a stand-in
+button in the page's own window (`update.nav`, `EnableNav`) for keyboard and pad, and the window over it (`NoNav`, brought
+to the front every frame so that a click on the page does not bury it) answers the mouse. **Checked by script:** *Up*
+reaches the card, which turns white with dark text like a chosen row (it takes no ring: `Motion::own_mark`, the outline of the program is hidden for it), Enter opens the dialog, and after a click on the page a click on the lower part of
+the card still opens it. **Not checked:** the controller, the focus after the dialog closes by Escape, whether Escape or B
+closes the dialog during a real download (the reviewer suspects ImGui closes it anyway; the guard may not hold), 800x600
+(the width is cut to the column and a long text may overflow), the fairies drawn over the fade between pages (the reviewer
+saw it in the code).
+
+**The original's look on *Choose your player* and the save files (15 Dec 2026, maintainer's request).** The maintainer
+asked for these two screens to resemble the original Four Swords ones, without the *A Link to the Past* half; the design
+note of 14 Dec had only planned contrast, so this is new work (approach B of that note, drawn, not read from the
+cartridge). Reference: *CHOOSE A FILE* of the USA cartridge, captured headless with `--bios-skip-intro` (kept in
+`local/diseno/original/`, not committed): ice-blue crystal background, a purple ribbon title with a small crystal, three
+bars (navy when empty, an orange name tab when a game is saved), the number in a diamond, COPY and ERASE below.
+`src/fs_crystal.{h,cpp}` draws, with Dear ImGui only, a background of facets over a blue gradient (dimmed in the dark
+theme), the ribbon, the file bar and the number diamond; nothing is taken from the cartridge. Used by `local_page` and
+`file_page` (`crystal_page`, `src/fs_sala.cpp`: the stage pictures are not drawn behind these two), by the file rows
+(`slot_rows`, `src/fs_slots_ui.cpp`) and by the per-player save-files panel (`src/fs_manage_page.cpp`, navy with an
+orange lit entry). The four player cards are navy in either theme (a copy of the theme, `navy`, handed to the columns
+and the panel) and use the bright seat colours. **Checked by script:** *Choose your player* and the save-files panel in
+dark and light, Spanish and English, 1920x1080, and 800x600 for the page; 24 `fs_` tests. **Not checked:** the
+*Choose a file* page and its bars (they sit behind *Single player*, which is *coming soon*, so no script reaches them),
+the name and erase screens of the panel after the change, a physical controller, the other pages, contrast of the cards'
+small text, the original's pixel font and COPY/ERASE buttons (not copied), `fsr-reviewer` (code only): the warning and good colours were dark on navy in the light theme, long panel titles could wrap over the entries, and white on the orange was weak; all three fixed (the copy of the theme takes the dark theme's warning colours, the title falls back to a smaller ribbon or one clipped line, a darker orange), not re-reviewed; the name screen was seen again in Spanish, light theme. The continuous redraw of the page is unchanged. The two backgrounds trade places in about 0.75 s (`crystal_mix`, smootherstep, one long frame counts for at most 50 ms) when entering or leaving these pages, checked by script in captures taken a few frames apart, both ways; its feel is for the maintainer to judge. The original
+*player* screen (the lobby) could not be captured with one console, so the player cards follow the same language, not
+a reference.
+
+**Installing from the program (14 Dec 2026, second delivery).** In a folder made from the package (`prebuilt/link.txt`
+is there) Update downloads the release's `Pedestal-win64.zip`, only from this repository's releases, to `update/`,
+installs it only if its SHA-256 is the one GitHub publishes, and starts the new `Pedestal.exe`; elsewhere, or when the
+release has no such file or sum, it opens the page as before. The card shows the progress and Cancel (none while the
+files are being replaced); the menu is disabled meanwhile. `tar.exe` of Windows lists and extracts the ZIP, and nothing
+outside `Pedestal/` is accepted. Never touched: `saves/`, `sessions/`, `*.sav`, `*.ini`, and whatever is not in the
+package; the saves are also copied to `update/saves-copia/` first. The list of files is written to
+`update/en-curso.txt` before the first one moves; a change that fails is undone at once, and one cut short at the next
+start, which also clears what the last update left. The new version makes the game again from the ROM, since
+`prepared.txt` names the old build. Code: `src/fs_update_apply.*` (test `fs_update_apply`), `src/fs_update_job.*` (test
+`fs_update_job`, a whole update from a local file). **Checked:** on a copy of the package with a "new version" made
+locally: the update installs, the new program starts, the save is untouched; a wrong sum installs nothing; closing
+midway installs nothing. It took about 30 s from the button to the new program on the dev machine's 5,400 rpm disk.
+The download from GitHub was checked once: the job, run by a small program of its own, took the published
+`Pedestal-win64.zip` of v0.0.2-alpha, matched its SHA-256 and installed it on a copy, the save untouched (not from the
+card's button). **Not checked:** an update applied by a prepared game (`FourSwordsRecomp.exe`
+running), the game being prepared again afterwards, a power cut, an antivirus holding a file, a full disk. A cut between
+moving a program file away and putting the new one in its place could leave a folder that does not start; the ZIP
+unpacked over it repairs it. The new files are not forced to disk before the list is removed, so a power cut just
+after installing could leave empty files. Very deep folders (paths over 260 characters) are not handled. The update and
+the preparation of the game exclude each other (`prepare.lock`). `FSR_UPDATE_FEED` is active in the shipped program
+too: whoever can set it can make Update install a local file; such a person can already change the folder.
+
+**Discord (14 Dec 2026, third delivery).** The launcher and the game tell Discord, through its local pipe
+(`\\.\pipe\discord-ipc-0` to `9`, no library), in the program's language: "In the menu" (the launcher); "Playing Four
+Swords" (the game's screens outside a level: lobby, stage choice, the scene after a stage); in a level, the zone and
+floor, then the team's rupees (no player's life: several play on one screen, the maintainer's choice; it would
+suit online play). Always with the number of players and the time played. Nothing about the player, the ROM or the saves is sent; closing the program
+takes it off the profile; without Discord open nothing happens. The program's process number goes too, and the
+title friends see is the application's name ("Pedestal"). Only the launcher connects, so a start without it (`--local`)
+shows nothing. Settings, General, *Show on Discord* turns it off
+(`discord = off`). The maintainer's application is "Pedestal" (its ID, not a secret, is `kApplication` in `src/fs_discord.h`);
+`FSR_DISCORD_APP=<id>` tries another, and a scripted run connects only with it. The image is the application's art
+asset named `logo` (the provisional emblem).
+Code: `src/fs_discord.*`; test `fs_discord`, against a pipe that stands in for Discord. The presence reads, every 30 frames, player 1's machine (`read_game`; found 14 Dec 2026 by replaying a forest session
+and stages 0 to 2 in `FourSwordsLinkProbe --dump 1` and matching the HUD on screen):
+
+| Address | What |
+|---|---|
+| `0x03006D10` (u8) | Mode 2 while a level is played (9 lobby, 5 stage choice, 4 the scene after a stage) |
+| `0x03006C87`, `0x03006C84` (u8) | Stage and floor (from 0): 0 Talus Cave, 1 Death Mountain, 2 Vaati's Palace, 3 Sea of Trees, 4 Chambers of Insight |
+| `0x03006C88` (u32) | The team's rupees |
+| `0x03006CE0` (4 x u8) | Each player's life in eighths of a heart, player 1 first (the four bytes after it read 6, the hearts shown). Not shown: kept here for online play |
+
+Only "Sea of Trees" was read off the game's own screen; the other names were matched to their scenery. Which floor holds
+the boss fight was not looked at.
+
+**Checked:** that test, `read_game` on the dumps of those replays, and the
+Settings row in Spanish; on 14 Dec 2026 the running Discord accepted the application and a "Jugando Four Swords,
+2 jugadores" activity sent by a probe with the program's own messages (its answer had no `logo` image: the asset was
+not there yet). The maintainer saw the program show the menu and "playing" (14 Dec 2026).
+The maintainer then saw zone, floor and rupees right in a level.
+**Not checked:** loading a level, dying and the boss against Discord, what friends see.
+
+**Stage areas behind (14 Dec 2026).** The maintainer then asked for the game's areas behind the Links. `src/fs_maps.*`
+reads them from the player's ROM, and nine of them follow one another, 20 s each with a 2 s crossfade, sliding slowly
+and faint (fainter on pages other than the menu, whose column is shaded). What it follows, found by disassembling the
+USA cartridge:
+
+| Address | What |
+|---|---|
+| `0x08146078` | Per world (0-5), a load list: tiles, the two layers' blocks, their types, a palette group |
+| `0x08146090` | Per map, a load list: the two layers, 63x63 blocks of 16x16 each (1008x1008 pixels), at `0x02038000` (lower) and `0x0203A000` (upper) |
+| `0x0854F7E8` | What the lists' sources count from |
+| `0x08429750`, `0x0844DD74` | Palette groups and the palettes |
+
+A list entry is three words: source (top bit: another follows), destination (0: a palette group), size (top bit: LZ77).
+Which world a map belongs to comes from records holding both (byte 0 the map, byte 1 the world). 49 of the 50 maps
+found that way drew correctly; the other got the wrong world from the script. Maps of 28x28 blocks, also in the tables,
+were not looked into. `tests/fs_maps_test.cpp` checks the reading on an invented image. Not verified: that the areas
+are pixel for pixel what the game shows, memory use and frame pacing on other machines (each area is a texture of up to
+3024x3024).
+
+Smoothness was not judged by script: a hidden window is not paced like a visible one.
+
+Checked by script on the development machine (fullscreen 1920×1080 and 800×600, dark and light, English and Spanish):
+menu to Settings, Controls, Quit and back with the focus kept; Settings to Game files and back; Play to the Local page
+and back; a two-player game started from the menu and the way back to it; Play without a ROM. Not verified: `--slot`
+with the menu, the option-B preparation reached from Settings, the CPU cost of drawing the backdrop, a physical
+controller on the menu, scaled displays.

@@ -22,7 +22,9 @@ void theme_colours(ui::Theme theme, LauncherTheme& colours);
 struct Setup {
     std::filesystem::path ui_file;   // theme and language (fs_ui_prefs.h)
     LocalPlan local;                 // the last Local choices
+    std::filesystem::path prefs_file;   // where Settings keeps the picture's choices; empty = nowhere
     int fixed_slot = -1;             // --slot: Play starts that file at once
+    std::string version;             // of this program, shown under the menu
     std::string rom_sha1;            // of the ROM the Game files page asks for
     // The .sav run_game() will use with this ROM.
     std::function<std::filesystem::path(const std::string& rom)> save_path;
@@ -30,6 +32,8 @@ struct Setup {
     // this program's build; empty folder = the game is here and nothing is prepared.
     std::filesystem::path prepare_root;
     std::string build;
+    // The folder of the running program: an update is installed there.
+    std::filesystem::path install_root;
     // --open-local: go on to Local play at once with the remembered ROM.
     bool open_local = false;
     // The prepared game did not start: offer the preparation again.

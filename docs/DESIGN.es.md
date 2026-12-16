@@ -1593,7 +1593,14 @@ emular las GBA en paralelo (un cambio del motor, sin empezar).
   mandos solo por posición; con mandos reales se ha probado con uno como
   máximo.
 * Los botones del mando son fijos (la disposición estándar de SDL); solo el
-  teclado sigue a `keybinds.ini`.
+  teclado sigue a `keybinds.ini`. (Superado el 15 dic 2026: véase *Controles: las
+  disposiciones de GBA* en §12.)
+
+**Prioridad de una sesión local (14 dic 2026).** Mientras dura una sesión local
+el proceso corre por encima de lo normal (`fsr::SessionPriority`; solo se sube
+desde normal, así que una prioridad puesta a mano, antes o durante la sesión,
+se respeta) y vuelve al regresar al launcher. Medido sin ventana con carga generada: ver
+`PROGRESS.es.md` (misma fecha), que también recoge lo no cubierto.
 
 **Ajustes de movimiento (13 dic 2026, decisión del responsable: el tick de
 60 Hz opcional, no forzado).** El menú de pausa tiene una tercera categoría,
@@ -1630,6 +1637,52 @@ tres casos en sí no se ejecutaron.
 `speed = 60`. La sesión duró unos 19 segundos, así que el sonido a 60,00 Hz en
 una partida larga sigue sin comprobar; el log no muestra una sesión posterior
 que releyera los ajustes.
+
+### Unirse pulsando un botón (14 dic 2026)
+
+Los probadores empezaban con los jugadores 1 y 2 cambiados: la página Local daba
+a cada puesto una posición en una lista ordenada por la luz del mando, así que
+el primer mando era el jugador 1 fuera de quien fuera (registros del 6-8 dic
+2026; sin contrastar con las luces físicas). En la página Local de Sala cada
+persona pulsa ahora **A o Start** en su mando, o **Intro** en el teclado, y
+ocupa el primer puesto libre; el mando vibra. **B** (Escape) sale. Juegan quienes
+se hayan unido: desaparece el selector de jugadores, el teclado ocupa un puesto
+propio y la partida empieza con J1..JN ocupados, con N de 2 como mínimo.
+
+* El puesto guarda la identidad del mando (`src/fs_join.{h,cpp}`): la ruta de
+  dispositivo de SDL y, si no, su modelo y luz. Se traduce a posiciones de la
+  lista al empezar la sesión, porque los mandos se reabren tras el launcher.
+* Solo los mandos unidos mueven la página, una vez soltada la pulsación con la
+  que se unieron; hasta que el teclado se une, su Intro y sus flechas no pulsan nada ahí (Q y E
+  siguen cambiando de pestaña).
+* Las uniones duran hasta cerrar el programa: qué mando se unió no se escribe
+  en disco (el número de jugadores y el puesto del teclado sí van a
+  `fsr_local_settings.ini`). La pantalla de archivos independiente y `--local`
+  siguen eligiendo por posición; al arrancar por el launcher, la página pasa
+  por encima de `--local-keyboard`.
+* La ruta de dispositivo es propia de cada mando con RawInput/HIDAPI (visto con
+  uno); el backend XInput de SDL solo da el número de slot, así que dos mandos
+  del mismo modelo que vuelvan en orden inverso pueden intercambiar puesto. El
+  registro de la sesión lista cada ruta.
+* Empezar queda desactivado mientras un mando unido no esté conectado.
+* Esto sustituye, solo en la página Local de Sala, lo que el texto anterior
+  dice del teclado compartido, las listas de mandos y los puestos guardados por
+  posición.
+
+**Comprobado (14 dic 2026, Windows):** `fs_join` (vista fallar antes con
+implementaciones vacías) y las pruebas `fs_`, 13 de 13. En el launcher con
+mandos virtuales creados por guion: unirse, el teclado, B y Escape, los dos
+idiomas a 800×600 y una partida empezada desde la página, cuyo registro dejaba
+en espera el puesto del mando (virtual) unido y no tocaba el mando real, que no
+se había unido. Con un mando real, su ruta de dispositivo fue la misma tras
+reiniciar SDL y su número de instancia no. **Mantenedor, un mando real y el teclado (14 dic 2026):** unirse (con la
+vibración), salir, y desenchufar y volver a enchufar en la página funcionaron,
+según su informe. En una partida empezada uniendo primero el teclado, el registro
+de la sesión (`build/sessions/2026-12-14_12-53-05`) tiene el teclado como
+jugador 1 y el mando como jugador 2; la partida llegó a una fase y volvió al
+launcher desde el menú de pausa. **Sin comprobar:** varias personas con sus
+mandos, dos mandos idénticos (que sus rutas difieran es lo esperado, no visto),
+si las uniones siguen tras esa vuelta, el botón *salir* con el ratón.
 
 ## 11. Pantalla ancha real 🔬 (hallazgos, 16 nov 2026)
 
@@ -2306,11 +2359,12 @@ dispositivo elegido, ayudas según el dispositivo en uso y botones de pestaña. 
 dibujos y la lista del teclado descritos aquí se sustituyeron ese mismo día:
 véase la revisión visual más abajo.
 
-**Qué se puede asignar.** Solo el teclado: `keybinds.ini` `[player1]`, que leen
-un jugador y el jugador local que tenga el teclado. Los botones del mando son
-fijos en el juego (`src/fs_pad_map.h`, la tabla que lee `src/fs_pads.cpp`); el
-juego local mueve además con el stick izquierdo. La página lo dice y no ofrece
-reasignar mandos.
+**Qué se puede asignar.** El teclado: `keybinds.ini` `[player1]`, que leen un
+jugador y el jugador local que tenga el teclado. Los botones del mando, desde el
+15 dic 2026, para cada familia de mando (Xbox, PlayStation, Nintendo) en
+`fsr_pad_buttons.ini` (`src/fs_pad_bind.*`, que lee `src/fs_pads.cpp`); la
+cruceta y el stick izquierdo siempre mueven. Antes de esa fecha los botones eran
+fijos.
 
 **La página** (`src/fs_controls.*`, `src/fs_sala.cpp`). Elección entre Teclado,
 Xbox, Switch Pro y PlayStation, que se conserva mientras el launcher esté abierto
@@ -2321,7 +2375,8 @@ y solo cambia el jugador, navegue con lo que navegue. Dibujado, sin imágenes.
   listan. Debajo, un botón por acción captura una tecla nueva con la captura
   original (Esc cancela, Retroceso la quita). **Más opciones del teclado** abre la
   página original (asignar todas seguidas, restablecer).
-* Mandos: el mando con cada botón usado, su nombre impreso y la acción de GBA. En
+* Mandos: el mando con cada botón usado, su nombre impreso y la acción de GBA
+  (redibujado el 15 dic 2026, véase abajo). En
   el juego SDL nombra los botones frontales de Nintendo por su letra (el ajuste
   «por posición» del launcher se borra al cerrarse: comprobado con una sonda), así
   que en un Switch Pro A es el botón derecho; los menús del launcher confirman con
@@ -2359,6 +2414,140 @@ PlayStation y Switch Pro, incluido qué botón recibe el juego en cada uno; un
 mando de modelo desconocido; distribuciones de teclado distintas de la del equipo
 de desarrollo; mantener un botón de pestaña al terminar una captura; una tecla
 reasignada usada en una partida. Sin revisión independiente.
+
+### Controles: las disposiciones de GBA y dibujos más fieles (15 dic 2026)
+
+Pedido del responsable: valores por defecto que convengan a cada dispositivo y
+dibujos más cercanos a los mandos reales y más pequeños. Hecho y comprobado con
+guion; **el responsable aún no lo ha probado y nunca se probó con un mando
+físico**.
+
+**Las disposiciones.** La A del juego es el botón frontal de la derecha y la B el
+de abajo (en la GBA la A está a la derecha de la B), sea cual sea la letra del
+fabricante:
+
+| | A | B | L | R | Start | Select | Mover |
+|---|---|---|---|---|---|---|---|
+| Teclado | Z | X | A | S | Intro | Retroceso | flechas |
+| Xbox | B | A | LB o LT | RB o RT | Menú | Vista | stick izquierdo o cruceta |
+| PlayStation | Círculo | Cruz | L1 o L2 | R1 o R2 | OPTIONS | SHARE | stick izquierdo o cruceta |
+| Nintendo | A | B | L o ZL | R o ZR | + | – | stick izquierdo o cruceta |
+
+* Mandos (`src/fs_pad_bind.*`, `pad_buttons` en `src/fs_pads.cpp`): antes la A y
+  la B eran la A y la B de SDL, así que en un mando Xbox o PlayStation la A del
+  juego era el botón de abajo. Ahora cada familia de mando tiene una disposición
+  de partes con nombre de posición (south, east, lshoulder, ltrigger...), hasta
+  dos por entrada, y `part_down()` convierte una parte en el botón de SDL según la
+  letra: en el juego SDL nombra los botones frontales de Nintendo por su letra
+  (véase arriba) y los demás por posición. Los gatillos pulsan pasados 12000 de
+  32767. **Reasignar (el mismo día, a petición del responsable):** las filas de A,
+  B, L, R, Start y Select junto al dibujo; un clic espera una pulsación en
+  cualquier mando que tenga el launcher (la navegación con mando de Dear ImGui
+  queda apagada mientras, como en la página Local; Esc cancela; antes hay que
+  soltar lo que lo inició) y `assign()` da la parte a esa entrada, cambiándola
+  con la que la tenía. Pulsar lo que la entrada ya
+  tiene no cambia nada; otro botón sustituye a los dos suyos, así que L o R
+  pierden el gatillo hasta restablecer. Tras una captura los menús recuperan el
+  mando solo cuando se han soltado todos los botones y gatillos (**sin probar con
+  un mando**). No se puede elegir el botón Guide ni asignar la cruceta y
+  el stick. La disposición se guarda al instante en `fsr_pad_buttons.ini`;
+  *Restablecer los botones de este mando* vuelve a lo de arriba.
+  `tests/fs_pads_test.cpp` cubre una disposición cambiada, el intercambio, los
+  gatillos y la letra; `tests/fs_pad_bind_test.cpp` las disposiciones y el
+  archivo. **La captura solo se ha visto por guion (la fila esperando, Esc
+  saliendo): nunca con un mando físico.**
+* El camino propio del motor (`gbarecomp/src/runtime/host_window.cpp`, que usa un
+  juego sin `PadSeats`, como la pantalla de archivos suelta y el futuro un
+  jugador y juego en red) conserva la tabla antigua: **no se cambió, así que esos
+  caminos difieren de las disposiciones de arriba** hasta que se decida.
+* Teclado: los valores por defecto viven en el `keybinds.c` de recomp-ui, así que
+  son el parche `patches/recomp-ui/0005-keybinds-gba-defaults.patch` (CMake lo
+  comprueba). `x` e `y`, para las que la GBA no tiene botón, quedan sin tecla
+  (eran S y A, que ahora son R y L). **Un `keybinds.ini` existente conserva sus
+  teclas**: las nuevas llegan a una instalación nueva y a *Restablecer valores*.
+  Sin comprobar: la captura original toma Retroceso como «dejarla sin tecla», así
+  que, una vez cambiada, Retroceso no se puede volver a elegir por captura.
+* `src/fs_pause.cpp` parte de las mismas teclas hasta que lee el archivo.
+
+**Los dibujos** (`src/fs_controls.cpp`, `src/fs_pad_art.h`). Cinco versiones
+dibujadas a mano en código fueron rechazadas (raras; luego «nada profesional»; las
+siluetas calcadas y suavizadas seguían sin poder aprobarse). El responsable aportó
+entonces tres iconos vectoriales de Noun Project (*Pro controller* de Eliran
+Bensadoun, *Xbox controller* de David Swanson, *DualShock 4* de Simone
+Sciacovelli), vio una muestra con ellos tal cual, al estilo de la página de mando
+de Steam, y **aprobó esa muestra**, pidiendo solo que el + y el – del Switch
+quedaran más al centro. `src/fs_pad_art.h` guarda los contornos de los iconos como
+coordenadas (generadas por un guion que no está en el repositorio, como tampoco
+los SVG): lo que es dibujo de línea se rellena, las formas macizas se trazan, y
+encima se dibujan los botones redondos, las letras y símbolos frontales y el
+estado encendido. Un control que lee el juego se tiñe con el acento; en el icono
+de Xbox también se encienden los bumpers. El de Switch no tiene L y R separados
+que encender y ninguno tiene gatillos. Los nombres van en dos columnas junto al
+dibujo (sin líneas de llamada), cada fila con sus controles como teclas; en el
+launcher la fila es además la forma de cambiar esa entrada, así que desaparece la
+lista aparte bajo el dibujo. El menú de pausa muestra lo mismo sin reasignar, con
+el nombre sobre las teclas cuando el panel es estrecho. **Licencia: sin
+resolver.** Los iconos de Noun Project son gratis bajo CC BY 3.0 (exige
+atribución, que daría este párrafo y los créditos del Acerca de del launcher, aún
+por añadir) o de pago libres de regalías; no se sabe cuál tiene el responsable.
+Resolverlo antes de una publicación.
+
+**Comprobado.** Capturas por guion: launcher oscuro en español a 1600x900 (los
+tres mandos y una fila esperando un botón) y claro en inglés a 800x600 (Xbox,
+PlayStation); menú de pausa oscuro en español a 1280x800 (Xbox) y 800x600
+(Switch); `ctest -R "^fs_"` (25). **Sin comprobar:** el veredicto del responsable
+en el juego, un mando real (recorrido del gatillo, letras de Nintendo, zona
+muerta, la captura misma), recorrer las filas con teclado o mando, el dibujo del
+Switch en tema claro y 1100x700.
+
+**El icono de mando de la página Local (15 dic 2026, a petición del
+responsable).** La línea del dispositivo de un jugador dibuja el icono
+*Controller* de Umar Irshad, de Noun Project (la misma duda de licencia que
+arriba), en lugar del mando dibujado a mano, y ya no lleva la etiqueta «Back»:
+mantener ese botón pone ahora el icono sobre una placa del color del jugador.
+Comprobado con guion y un mando virtual a 1600x900 (el icono); la placa al
+mantener el botón no se capturó ni se probó.
+
+### Sonidos del menú desde la ROM del jugador (15 dic 2026)
+
+Pedido por el responsable: sonido en el launcher (primero música y efectos de
+covers de Zelda, después solo efectos). Los covers se descartaron: dar crédito a
+un artista no autoriza las melodías de Nintendo en un release. En su lugar **no
+se distribuye nada**: el launcher ejecuta una vez su propio programa sin ventana
+(`--rip-sounds`, `src/fs_sounds.*`), que arranca tres entradas de la tabla de
+canciones m4a de la ROM en una GBA en marcha, entre dos frames, y las graba
+(`src/fs_rip.*`; reproductores en `0x083C3A3C`, canciones en `0x083C3BBC`, 545
+entradas) en `sounds/rom/` junto al programa. Mover 61, aceptar 62, volver 68:
+las registradas al mover el cursor de fases del juego, al confirmarlo y al cerrar
+su menú dentro de una fase. Un `move.wav`, `accept.wav` o `back.wav` en `sounds/`
+las sustituye. Suenan con cruceta, stick, flechas, botones superiores, A o Intro,
+B o Esc y clics sobre un control, al volumen del juego; *Ajustes, Sonido, Sonidos
+del menú* las apaga (`sounds` en `fsr_launcher_ui.ini`). La ejecución que graba
+deja sus registros junto a lo grabado y no toca Discord. Solo Windows.
+
+**Comprobado.** En una carpeta limpia el launcher grabó los tres archivos (unos
+15 s en segundo plano) y los restos se borran al siguiente arranque; `ctest -R
+"^fs_"` (25). **Sin comprobar:** cómo suena (nadie lo ha oído en el launcher), un
+mando físico, el programa empaquetado tras una preparación, una pulsación que no
+cambia nada (suena igual).
+
+**Tras la revisión (15 dic 2026).** Las listas fijas de objetos del script de
+empaquetado no incluían `fs_rip` ni `fs_pad_bind`, así que no habrían enlazado ni
+`Pedestal.exe` ni el juego preparado desde él: añadidos. La grabación exige ahora
+una ROM verificada y los sonidos activados, se intenta una vez por ejecución del
+programa, mantiene `rip.lock` (una por carpeta), termina sola a los dos minutos,
+no espera mandos ni repara actualizaciones, y no guarda un archivo mudo.
+Comprobado: el paquete se construye, el juego preparado desde él enlaza (100 s) y
+graba los tres sonidos. Siguen sin oírse.
+
+### Apertura y salida (15 dic 2026)
+
+Pedido por el responsable. Los diálogos de salida del launcher y del menú de pausa
+preguntan ahora primero «¿Estás seguro?». El launcher se abre desde negro en
+0,9 s, una vez por ejecución (no al volver de una partida a los menús); la entrada
+no se retiene. Comprobado con capturas: un frame a mitad de la transición y el
+diálogo del launcher. Sin comprobar: la transición a la vista, el diálogo del menú
+de pausa en pantalla.
 
 ### Controles, revisión visual (28 nov 2026)
 
@@ -2550,9 +2739,9 @@ Petición del responsable: ver de un vistazo qué dispositivo está enviando ent
   verde. Un mando asignado y no conectado muestra el icono neutro.
 * «Entrada» es **lo que lee el juego** (`src/fs_activity.*`): las teclas que
   `keybinds.ini` [player1] da a las diez entradas de GBA y, en un mando, los botones
-  de `fs_pad_map.h` y el stick izquierdo más allá de la zona muerta del juego local
-  (`pad_buttons`, ahora compartida con la sesión). Las demás teclas, X, Y, los
-  gatillos y el stick derecho no encienden nada; el ruido del stick dentro de la
+  de la disposición del mando (`fs_pad_bind.h`) y el stick izquierdo más allá de la zona muerta del juego local
+  (`pad_buttons`, ahora compartida con la sesión; desde el 15 dic 2026 los gatillos
+  cuentan como L y R). Las demás teclas, X, Y y el stick derecho no encienden nada; el ruido del stick dentro de la
   zona muerta tampoco.
 * Encendido mientras se mantiene, y al menos 200 ms desde el comienzo de una
   pulsación; un observador de eventos de SDL recoge la que empieza y termina entre
@@ -2604,6 +2793,17 @@ corren siempre, al mismo ritmo se usen o no sus dispositivos.
   mostraría los pasos de forma irregular: cuando faltan 34 ms o menos para un
   cambio, la página despierta el bucle y marca el ritmo la pantalla. No mientras la
   ventana está minimizada.
+* **Tope de fotogramas (14 dic 2026).** No se puede contar con la espera de la
+  pantalla: en el PC del mantenedor (RTX 5060, 144 Hz)
+  `SDL_GL_SetSwapInterval(1)` dice que funciona y al leerlo da 0, y el menú
+  dibujaba entre 559 y 888 fotogramas por segundo. Ahora todas las páginas del
+  launcher y la pantalla de archivos esperan en `fsr::window::pace_frame`, a la
+  frecuencia que declara la pantalla más uno; la deriva de las zonas despierta el
+  bucle haya o no sincronización vertical. El ritmo del juego no se toca.
+  Medido: 144 por segundo con la ventana delante (intervalo medio 6,9–7,6 ms) y
+  unos 60 sin foco (16,7 ms). Los «unos 40» de arriba eran el bucle en reposo
+  con la espera de la pantalla funcionando; 60 es el mismo bucle sin ella. Sin comprobar: la fluidez a ojo, el ritmo de la
+  pantalla de archivos y un equipo donde la sincronización vertical funcione.
 * Se siguen pintando píxel a píxel con un número entero de píxeles de pantalla (el
   doble al 100 %). Las filas pasan de 56 a 60 y la página se aprieta un poco, para
   que cuatro jugadores, dos avisos y Empezar quepan en 800×600.
@@ -2838,6 +3038,56 @@ aquí de principio a fin); cuatro jugadores; 16:9; otras escalas de pantalla; pe
 un mando con el menú abierto; pantalla completa desde el menú en una pantalla real
 (la pantalla sin ventana visible es de 1024×768); cómo lo ve el responsable. Sin
 revisión independiente.
+
+**Reorganizado y con opciones nuevas (14 dic 2026; elecciones del mantenedor, «un mismo panel en todas partes» y
+después «un menú de juego, no solo de ajustes»; faltan los Ajustes del launcher).** La columna izquierda tiene
+*Reanudar* (con el foco al abrir), las categorías *Jugadores*, *Controles*, *Imagen*, *Sonido* y *Avanzado* y, al pie,
+*Volver al menú* y *Salir de Pedestal* (solo *Cerrar el juego* sin launcher), cada una tras la misma confirmación de
+antes.
+
+* **Jugadores** (solo consulta): la partida, el mando y el teclado de cada jugador, y *Mando desconectado* a quien lo
+  perdió durante la sesión.
+* **Controles** (solo consulta): los dibujos del launcher para el teclado (jugador 1 de `keybinds.ini`) o un mando
+  Xbox, Switch o PlayStation; primero se muestra el que se está usando. Si la página es estrecha, el nombre del control
+  va encima de lo que hace.
+* **Imagen:** pantalla completa, tamaño de ventana, **píxeles nítidos o suavizados** (nueva: `ViewScaler` mezcla
+  vecinos; solo la sesión), ajuste (llenar la ventana o píxel exacto), colores (los modelos de pantalla), movimiento
+  original o fluido.
+* **Sonido:** volumen y **silenciar** (nueva: la ventana recibe 0 y el volumen guardado no cambia; mover el volumen o
+  su atajo lo quita; solo la sesión).
+* **Avanzado:** velocidad del juego, imágenes por segundo y **contador de FPS**, que además del título se dibuja ahora
+  en la esquina superior izquierda mientras se juega (fotogramas presentados en medio segundo).
+
+Las notas bajo las opciones desaparecen (los avisos de 16:9 y de volumen se quedan): un solo sitio bajo la página dice
+qué hace el control con el foco. El panel mide 780x540 y es casi opaco. Q/E o LB/RB cambian de categoría
+(`category:0` a `4` en el guion, en el orden anterior). **Comprobado con guion** dentro de un nivel: recorridos con
+teclado y mando virtual, la confirmación, oscuro y claro, 1280x720 y 800x600, clics en la columna, la imagen de cada
+página, el contador jugando, el filtro suavizado (15.482 colores frente a 7.441 en el mismo fotograma), 24 pruebas
+`fs_`. **Sin comprobar:** la prueba del mantenedor de las opciones nuevas, un mando físico, 16:9, el coste de los
+píxeles suavizados con cuatro vistas, el nombre de un mando real en *Jugadores*. En una ventana de 480x320 el último
+botón llega hasta las indicaciones. Guardar estados y reiniciar un nivel quedan fuera a propósito: podrían
+desincronizar las GBA enlazadas o dañar una partida.
+
+**Contraste en las páginas sobre la imagen (15 dic 2026; paso 3 de la reorganización de menús).** *Elige jugador* y
+las demás páginas que están sobre la imagen del escenario conservan su disposición; las palabras que estaban
+directamente sobre la imagen llevan ahora un fondo del color de fondo del tema al 90 % de opacidad, ajustado al texto:
+el título de la página (`heading()`, y el propio de la página de jugadores), la línea bajo las columnas de jugador, la
+línea de ayuda del ajuste con el foco y las indicaciones del pie (`controls::draw_hints`, argumento nuevo `backing`,
+activo por defecto; el menú de pausa pasa `false` porque su panel ya es opaco). Nada más se movió. **Comprobado con
+guion** (capturas en `local/diseno/menus/c3/`, no se suben): *Elige jugador* a 1280x720 en español, oscuro y claro, y a
+800x600 en inglés, oscuro; *Ajustes* a 1280x720, oscuro y claro, y a 800x600 en español, claro; el panel de partidas
+sobre las columnas (ya opaco); 24 pruebas `fs_`. `fsr-reviewer` (solo código, sin ejecutar nada): un hallazgo
+importante (la fuente del título es un puntero nulo si falta su fichero; ahora se mide con la fuente por defecto) y un
+riesgo (el fondo bajo las indicaciones del menú de pausa, ahora desactivado); ambos corregidos y comprobados
+recompilando y con las capturas anteriores, **sin nueva revisión**. Una comprobación el mismo día encontró líneas
+sueltas en las páginas de ajustes que aún estaban sobre la imagen (la de *El movimiento fluido todavía no funciona en
+16:9*, *Solo con movimiento fluido*, las notas del mando en *Controles*, el pie del teclado): ahora pasan por `note()`,
+con el mismo fondo (vistas en 16:9, oscuro y claro; el pie del teclado y las notas del mando se cambiaron pero no se
+volvieron a capturar). El menú de pausa en una sesión sin ventana tras el cambio muestra sus indicaciones como antes.
+**Sin comprobar:** las demás páginas que usan `heading()` (*Archivos del juego*, *Elige un archivo*, *Preparar el
+juego*) y sus líneas sueltas con el fondo nuevo (un guion no llegó a ellas), las indicaciones de un mando Switch o
+PlayStation, un mando físico, el 800x600 en los casos no citados, una línea de estado de varias líneas con ajuste de
+renglón. Los textos propios del menú principal (*Four Swords para PC*, la versión, *muy pronto*) no se tocaron.
 
 ### Juego local: volumen del juego en el menú de pausa (2 dic 2026)
 
@@ -3420,3 +3670,280 @@ de asignaciones); Mods muestra el aviso «Mods en desarrollo» (según el diseñ
 (el aviso de Mods la tapaba) y se repitió. No repetido en `cand2`: dos instancias, ejecutable dañado, cancelar, un PC limpio.
 
 **Renombrado en 0.0.2 (13 dic 2026).** Las carpetas y archivos del paquete nombrados arriba están ahora en inglés (`tools/`, `data/`, `prebuilt/`, `prepare.log`, `prepared.txt`, `Pedestal-sources-win64.zip`, un solo `READ-ME-FIRST.txt` y un solo `DOWNLOAD.md`); la lista completa está en PROGRESS. El texto anterior conserva los nombres antiguos como registro.
+
+### Una sola ventana para los menús y el juego (14 dic 2026)
+
+El programa crea una ventana SDL, «Pedestal», y se la presta al launcher y al juego local (`src/fs_window.*`,
+`src/fs_window_lend.cpp`; parche 0012 del motor, parche 0003 del launcher). Ninguno de los dos la destruye. Al pasar de
+uno a otro no se ve el escritorio ni aparece un segundo icono en la barra de tareas: los menús se funden a negro en
+0,25 s, el juego entra desde negro y la vuelta es igual. Las rutas de línea de órdenes (`--local`, `--slot`, netplay,
+`--frames`) conservan su propia ventana.
+
+- **Modo de pantalla:** *Pantalla completa* (por defecto) o *Ventana*, al momento desde Ajustes, el menú de pausa, F11 o
+  Alt+Intro, y guardado en `fsr_launcher_ui.ini` (`screen`, `window = X,Y,W,H`). El *Tamaño de ventana* del launcher no se
+  muestra con esta ventana: conserva el tamaño que le deje el jugador.
+- **Cerrar:** a pantalla completa no hay botón de cerrar. En la primera página del launcher, Esc (o B en un mando)
+  pregunta *¿Salir de Pedestal?*, con Cancelar seleccionado; en una partida, Esc abre el menú de pausa, que tiene
+  *Salir de Pedestal* debajo de *Volver al menú*, con la misma confirmación que al volver (antes se guarda).
+- **Renderizador:** una ventana que ha tenido un renderizador Direct3D 11 ya no puede mostrar OpenGL (medido con una
+  sonda: el launcher quedaba congelado al volver), y el controlador «direct3d» de SDL pasa a d3d11 en pantalla completa.
+  Por eso el juego dibuja con el renderizador OpenGL de SDL en esta ventana.
+- **La pantalla completa** es una ventana sin bordes un píxel más alta que el monitor, para que Windows la siga
+  componiendo.
+- **Relevo:** el vídeo de SDL sigue en marcha; los mandos y las opciones (hints) de SDL se apagan y olvidan en ambos
+  sentidos, como cuando SDL se cerraba entre uno y otro.
+
+Medido en el equipo de desarrollo (2 jugadores, 3:2, interpolación activada, pantalla completa 1920×1080, las mismas
+entradas guionizadas, unos 25 s): la ventana propia del juego con Direct3D 11, 3,75–3,79 ms de trabajo por tick
+(presentación 1,15), 0–2 ticks por encima de 16,74 ms, sin bloqueos (dos pasadas); la ventana compartida con OpenGL,
+4,38 ms (presentación 2,60), 0 por encima, sin bloqueos (dos pasadas, con el menú de pausa abierto al final). Una sonda
+anterior con 4 jugadores y 3.600 fotogramas dio 7,34–7,37 ms con Direct3D 11 y 7,96 ms con OpenGL.
+
+Sin verificar: pantallas con escalado (125 %, 150 %), un mando con disposición Nintendo, más de un monitor, Alt+Tab, 16:9
+en esta ventana, otro hardware gráfico, el ZIP empaquetado, una compilación para Linux.
+
+### Menú principal y fondo (14 dic 2026)
+
+Primera parte del rediseño del launcher (el mantenedor eligió el diseño ese día). Desaparecen las pestañas y las tres
+tarjetas: el launcher abre en **Pedestal** con *Jugar*, *Jugar en línea* (visible, deshabilitado, "muy pronto"),
+*Ajustes*, *Controles* y *Salir* (`src/fs_menu.*`). *Jugar* abre la página de juego local, o la de Archivos del juego si
+no hay una ROM utilizable; con `--slot` arranca esa partida. *Archivos del juego* se abre ahora desde *Ajustes*. Un
+jugador y Mods no aparecen (`src/fs_modes.h`). Volver y Esc regresan al menú con el foco en la entrada de la que se vino.
+Las páginas de juego local, Ajustes, Controles y Archivos del juego no cambian por dentro; llegan en partes posteriores.
+
+Detrás de cada página se desplaza un patrón repetido de los Links de los cuatro
+jugadores, quietos y tenues, que avanza hacia la derecha y abajo (`src/fs_backdrop*`), leído
+de la ROM del jugador (el programa no lleva nada del juego). La primera versión tenía cuatro siluetas grandes solo en el
+menú; el mantenedor vio la pantalla vacía y pidió un patrón; después
+eligió los sprites frente a las siluetas planas (14 dic). Sin ROM el fondo queda liso.
+
+El mismo día el mantenedor vio que el movimiento iba a tirones y la interfaz pequeña:
+
+- Las figuras son texturas, un rectángulo suavizado cada una, en vez de uno por tramo de píxeles; el patrón avanza a
+  18 px/s. Con la ventana delante, el launcher pide un fotograma en cada
+  refresco (el tope es el de «Tope de fotogramas», más arriba; antes exigía además que la pantalla marcara el ritmo). Al cerrarse escribe en la consola la media (`[fsr] menu: ...`).
+- El launcher se dibuja al 125 % de la escala del escritorio, menos donde no cabrían 800x600 (parche 0004 del launcher).
+  A 1920x1080, Ajustes ahora se desplaza.
+
+Más tarde ese día el mantenedor vio que las franjas inclinadas que entonces había detrás del patrón no cuadraban, y que
+el modo claro era tan claro que apenas se distinguían los Links: las franjas se quitaron y el modo claro es más oscuro,
+con las figuras más marcadas.
+
+**Emblema en el menú (14 dic 2026).** Junto al nombre, el emblema provisional del proyecto (`assets/brand/`), dibujado
+desde `src/fs_logo_data.h`; al cambiar el SVG, ejecuta `tools/brand_render.py menu src`.
+
+**Pantalla de selección de personaje (14 dic 2026, parte 2 del rediseño).** Sustituye a las cuatro tarjetas, los dos
+desplegables de imagen y el botón Empezar. Una columna por jugador: libre («Pulsa A»), eligiendo (la figura quieta;
+arriba y abajo eligen partida o Invitado, saltando las que tiene otro) y listo (camina). A o Intro une y después marca
+listo, B o Esc retrocede un paso (listo, eligiendo, fuera, y al menú solo si no hay nadie unido; desde un dispositivo sin
+columna detiene la cuenta y quita todos los «listo»). Con 2 o más jugadores
+en los puestos 1 a N, todos listos, una cuenta de 3 s empieza la partida; cualquier cosa que lo rompa la cancela. X abre
+el panel de partidas (parte 3, abajo), Y o Supr saca a quien tenga el mando ausente. Cada
+dispositivo actúa sobre su columna, así que en esta página Dear ImGui no mueve ningún foco; al salir se espera a que se
+suelten los botones, o la B que salió se leería otra vez y preguntaría si cerrar (visto en una captura guionizada,
+corregido). El tamaño de imagen y la proporción pasaron a Ajustes, que los guarda al momento (`prefs::store_view`).
+Reglas: `src/fs_select.*` (prueba `fs_select`); dibujo: `src/fs_select_page.*`. **Comprobado con guion** con teclado,
+ratón y un mando virtual, en oscuro y claro, incluida una partida arrancada por la cuenta atrás con los archivos
+elegidos sobre una copia del guardado. **Sin comprobar:** mandos físicos, varios a la vez, cuatro jugadores, el stick,
+Y con una desconexión real, pantallas con escalado. Donde esta sección o la 10 hablen de tarjetas de la página Local,
+de un botón Start o de los dos desplegables, se refieren a la página anterior a este cambio.
+
+**Partidas, Ajustes y Controles (14 dic 2026, parte 3 del rediseño).** X (o la X junto a la partida de la columna) abre
+un panel sobre las columnas que solo manejan el dispositivo de ese jugador y el ratón: Nueva partida (en la primera
+vacía), Renombrar y Borrar (la partida de su columna; una columna nunca puede tener la de otro, así que la ajena no se
+toca) y Volver. El nombre se pone en la cuadrícula de letras del juego, de 1 a 6 caracteres; quien usa teclado también
+puede escribirlo. B borra una letra y, sin ninguna, vuelve; Start acepta. Borrar pregunta con Cancelar seleccionado.
+Con el panel abierto no corre la cuenta, y se cierra sin escribir nada si se va su mando. Las escrituras pasan por el
+mismo código que la página de partidas (`SlotPanel`, `fs_save`). El botón Partidas desaparece; aquella página queda
+para la ruta de un jugador. Reglas: `src/fs_manage.*` (prueba `fs_manage`); dibujo: `src/fs_manage_page.*`. Ajustes
+tiene tres pestañas, Pantalla, Sonido y General, y cada opción es una fila que se cambia en el sitio (izquierda y
+derecha; A, Intro o clic pasan a la siguiente) en vez de una lista desplegable. El volumen va de 5 en 5. Filtrado lineal
+y Saltar el launcher no se muestran mientras no se ofrezcan un jugador ni en línea; sus valores guardados se conservan.
+Controles usa las mismas pestañas para sus cuatro dispositivos; Q y E o LB y RB cambian de pestaña en ambas páginas.
+**Comprobado con guion** sobre una copia del guardado: crear, renombrar y borrar con un mando virtual, el panel con
+teclado, en oscuro y claro, a 1920x1080 y 800x600, las pestañas, y que asignar Q como tecla no cambia de pestaña.
+**Sin comprobar:** mandos físicos, escribir un nombre con un teclado real, el stick, un guardado ilegible o una carpeta
+sin escritura con el panel, cuatro jugadores.
+
+**Los Ajustes del launcher en el panel del menú de Esc (14 dic 2026, paso 2 de la reorganización; aprobado por el
+mantenedor).** Sustituye las pestañas del párrafo anterior y la página aparte de Controles: una sola página *Ajustes* con
+las categorías *Controles*, *Imagen*, *Sonido*, *Avanzado* y *General* a la izquierda, con los nombres y valores del menú
+de Esc. Controles es una categoría de la
+misma vista, así que al elegirla no hay cambio de página; sus asignaciones y los atajos del teclado son filas como los
+demás ajustes, una por línea, bajo el dibujo fijo del teclado. La cabecera de las páginas lleva el emblema del menú
+principal en lugar de los cuatro cuadros de colores (petición del mantenedor). El menú principal solo tiene
+*Ajustes*: la entrada *Controles* se quitó (petición del mantenedor, el mismo día), y *Volver* desde *Controles* vuelve al menú, sobre
+*Ajustes*. Se añaden al launcher: *Píxeles*, *Movimiento*,
+*Velocidad del juego*, *Imágenes por segundo* y *Contador de FPS*; `fsr_local_settings.ini` suma `pixels = sharp|smooth`
+y `fps = off|on`, así que esos dos ya se conservan entre sesiones si se ponen aquí (en el menú de Esc siguen cambiando
+solo la sesión en curso). *Controles* elige el dispositivo en una fila *Mostrar*. Fuera de *Controles*, una línea al pie dice qué
+hace el ajuste enfocado, en lugar de una nota dentro de cada fila; el porqué de una fila desactivada se escribe debajo. Q y E o LB y RB cambian de categoría; Izquierda desde un ajuste va a
+las categorías y Derecha vuelve (las dos las pone la página: Dear ImGui no encontraba el camino desde una fila de ancho
+completo), y Arriba y Abajo se quedan entre los ajustes. Desaparece la nota larga «Aún en inglés» bajo *Idioma*; lo que
+enumeraba sigue en inglés: más opciones del teclado, algunos nombres de teclas, el panel de partida y los diálogos del
+launcher original, los errores del guardado, y Netplay y Mods si se ofrecen. **Comprobado con guion:** todas las
+categorías, oscuro y claro, inglés y español, 1280x720 y 800x600, el recorrido con teclado, reasignar una tecla,
+*Archivos del juego* y vuelta. **Sin comprobar:** un mando físico, el ratón en esta disposición, pantalla completa, el
+botón *Restablecer valores* (no se ofrecía en estas ejecuciones), empezar una partida desde el launcher con *Píxeles* o
+el *Contador de FPS* puestos.
+
+**Buscar actualizaciones (14 dic 2026, fase 4, primera entrega).** Al abrir el launcher pregunta, en un hilo aparte, a
+`https://api.github.com/repos/Jyhsus/Pedestal/releases/latest` (WinHTTP, `User-Agent: Pedestal`, nada del jugador,
+límites de 5 s). Si los tres números de `tag_name` son mayores que los del programa, una tarjeta a la derecha del menú
+lo dice, con Actualizar (ver más abajo) y Ahora no (hasta cerrar el programa); con derecha se va a ella
+desde el menú y con izquierda se vuelve. Cualquier otra cosa es silencio. Ajustes, General, *Buscar actualizaciones* lo
+apaga (`updates = off` en `fsr_launcher_ui.ini`). `FSR_UPDATE_FEED=<archivo>` da la respuesta desde un archivo, y una
+ejecución guionizada sin él no pregunta nada. Reglas: `src/fs_update.*` (prueba `fs_update`); petición:
+`src/fs_update_check.*`. **Comprobado:** capturas con una versión inventada, en oscuro y claro, a 1920x1080 y 800x600,
+con teclado y un mando virtual; una petición real a GitHub que encontró la 0.0.2 al decirle que el programa era 0.0.1.
+GitHub no da las pre-releases en esa dirección: una publicación marcada así no se anuncia, y solo se comparan los
+números X.Y.Z, así que cada publicación necesita un número mayor. **Sin comprobar:** un proxy, sin red, el botón Actualizar abriendo el navegador. Cuatro hadas pequeñas
+del juego, una con los colores de cada jugador, revolotean encima y debajo de la tarjeta (no en la disposición
+estrecha). Se leen de la ROM del jugador (`src/fs_fairy.*`, prueba `fs_fairy` con una imagen inventada): media figura
+cada una, reflejada, tres posiciones de alas, con las cuatro paletas de jugador de `0x0844DD74`. Direcciones halladas el
+14 dic 2026 reproduciendo una partida grabada hasta el jefe del bosque y buscando en la ROM las piezas en pantalla:
+`0x0849B2E8` (alas arriba, 8x16), `0x0849B368` (a media altura, 8x8), `0x0849B328` (abajo, 8x8). Los destellos que dejan
+las hadas del juego no se dibujan. Sin ROM no hay hadas.
+
+**Un aviso en la esquina (15 dic 2026, petición del mantenedor).** Mientras se conoce una versión más nueva, una
+tarjeta *Actualización disponible*, con la versión que ofrece y las mismas cuatro hadas revoloteando alrededor (dibujadas sobre la página, no sobre un diálogo), está arriba a la derecha solo en el menú (`update_badge`,
+`src/fs_sala.cpp`; desde la última prueba del mantenedor, ya no en las demás páginas), y no mientras su propia tarjeta está a la vista. Al pulsarla se abre esa misma tarjeta
+en un diálogo (`update_notice`, los mismos Actualizar / Ahora no y los mismos estados de descarga, progreso y fallo).
+En el diálogo, *Ahora no*, Escape y B solo lo cierran y la tarjeta se queda; ninguno lo cierra mientras corre una
+descarga o instalación (Cancelar sí). *Ahora no* en la tarjeta del menú sigue ocultando esa tarjeta hasta que se cierra
+el programa, pero entonces la tarjeta aparece también en el menú. `update::available()` da la versión incluso después;
+*Buscar actualizaciones* desactivado oculta ambas. **Comprobado con guion** con `FSR_UPDATE_FEED` apuntando a una
+v9.9.9 inventada, oscuro y claro, español, 1280x720: la tarjeta del menú, *Ahora no*, la tarjeta en el menú y en
+*Ajustes*, un clic en ella abriendo el diálogo, *Ahora no* allí cerrándolo con la tarjeta aún visible; 24 pruebas
+`fs_`. `fsr-reviewer` (solo código, sin ejecutar nada): un hallazgo importante, la tarjeta quedaba fuera de la
+navegación con teclado y mando (`InvisibleButton` sin `ImGuiButtonFlags_EnableNav`), ya corregido; y un estilo de borde
+sin efecto, ahora `PopupBorderSize`. Tras la corrección, **con guion y teclado**: Arriba desde *Jugar* llegó a la
+tarjeta (aro de foco), Intro abrió el diálogo con el foco en Actualizar, Escape lo cerró y *Ajustes* seguía abriéndose
+con su primera fila enfocada. **Sin comprobar:** un mando (cruceta, A, B), si la tarjeta toma el primer foco en
+páginas distintas del menú y *Ajustes*, el diálogo durante una descarga, 800x600 con la tarjeta, una traducción larga
+que choque con la cabecera, otras páginas (*Archivos del juego*, *Preparar el juego*, *Elige jugador*), una segunda
+revisión. Una ejecución con guion pudo pulsar Actualizar con el teclado sobre la versión inventada, lo que habría
+abierto la página de descargas en un navegador (sin verificar).
+
+**Rediseño y zona de pulsación (15 dic 2026, tras la prueba del propio mantenedor).** La primera versión costaba
+pulsarla; la causa probable (sin confirmar) es que su botón vivía dentro de la ventana de la cabecera, cuya parte
+baja tapa el cuerpo de la página, así que parte de la tarjeta no respondía. Ahora `update_badge` solo la coloca y
+`update_badge_window` la dibuja en una ventana propia, hecha la última, con un solo botón sobre toda la tarjeta. La
+tarjeta es un escalón más pequeña que antes (título un escalón bajo los de página),
+en el color de acento como el botón elegido de los menús (texto oscuro, relleno plano, un destello de cuatro puntas que respira despacio en vez de icono; se quitaron uno a uno un degradado, un resplandor, una sombra y una línea interior, porque la ventana de la tarjeta recorta lo que se dibuja fuera de ella y parecían un rectángulo transparente detrás; un primer intento gris con flecha y chevrón le pareció un prototipo al mantenedor), más claro al pasar el ratón y con aro blanco al enfocar.
+**Comprobado con guion** (1920x1080 oscuro, 1280x720): se ve bien en
+*Ajustes* y un clic en su parte baja abre el diálogo. **Sin comprobar:** la segunda prueba a mano del mantenedor, un
+mando, 800x600, las demás páginas.
+
+**Segunda ronda (15 dic 2026, revisión y la foto del mantenedor de la tarjeta enfocada).** La tarjeta enfocada
+mostraba dos contornos: el del propio programa (el que recibe todo control, de `fs_motion.cpp`) más uno dibujado por
+la tarjeta; el de la tarjeta ya no está. `fsr-reviewer` (solo código) avisó de que teclado y mando no pasan de la ventana
+de la página a la de la tarjeta, y un *Arriba* con guion lo confirmó: el foco no se movía. Ahora la tarjeta tiene un
+botón suplente en la propia ventana de la página (`update.nav`, `EnableNav`) para teclado y mando, y la ventana encima
+(`NoNav`, llevada al frente cada fotograma para que un clic en la página no la entierre) atiende al ratón. **Comprobado
+con guion:** *Arriba* llega a la tarjeta, que se vuelve blanca con texto oscuro como una fila elegida (sin aro: `Motion::own_mark` esconde el contorno del programa para ella), Intro abre el diálogo, y tras un clic en la página un
+clic en la parte baja de la tarjeta sigue abriéndolo. **Sin comprobar:** el mando, el foco tras cerrar el diálogo con
+Escape, si Escape o B cierran el diálogo durante una descarga real (el revisor sospecha que ImGui lo cierra igualmente; la
+guarda puede no sostenerse), 800x600 (el ancho se recorta a la columna y un texto largo puede desbordar), las hadas
+dibujadas sobre el fundido entre páginas (el revisor lo vio en el código).
+
+**El aspecto del original en *Elige jugador* y las partidas guardadas (15 dic 2026, petición del mantenedor).** El
+mantenedor pidió que estas dos pantallas se parezcan a las de Four Swords original, sin la mitad de *A Link to the Past*;
+la nota de diseño del 14 dic solo preveía contraste, así que es trabajo nuevo (el enfoque B de esa nota, dibujado, no
+leído del cartucho). Referencia: *CHOOSE A FILE* del cartucho USA, capturada sin ventana con `--bios-skip-intro` (en
+`local/diseno/original/`, sin commit): fondo de cristales azul hielo, título en cinta morada con un cristal pequeño, tres
+barras (azul marino vacías, con una pestaña naranja con el nombre si hay partida), el número en un rombo, COPY y ERASE
+debajo. `src/fs_crystal.{h,cpp}` dibuja, solo con Dear ImGui, un fondo de facetas sobre un degradado azul (más oscuro en
+el tema oscuro), la cinta, la barra de archivo y el rombo con número; no se toma nada del cartucho. Lo usan `local_page` y
+`file_page` (`crystal_page`, `src/fs_sala.cpp`: tras estas dos páginas ya no se dibujan las imágenes de escenario), las
+filas de archivos (`slot_rows`, `src/fs_slots_ui.cpp`) y el panel de partidas de cada jugador
+(`src/fs_manage_page.cpp`, azul marino con la entrada elegida en naranja). Las cuatro tarjetas de jugador son azul marino
+en ambos temas (una copia del tema, `navy`, que se pasa a las columnas y al panel) y usan los colores vivos de cada
+asiento. **Comprobado con guion:** *Elige jugador* y el panel de partidas en oscuro y claro, español e inglés, 1920x1080,
+y la página en 800x600; 24 pruebas `fs_`. **Sin comprobar:** la página *Elige un archivo* y sus barras (están tras *Un
+jugador*, que es *muy pronto*, y ningún guion llega), las pantallas de nombre y de borrar del panel tras el cambio, un
+mando físico, las demás páginas, el contraste del texto pequeño de las tarjetas, la tipografía de píxeles y los botones
+COPY/ERASE del original (no copiados), `fsr-reviewer` (solo código): los colores de aviso y de bien quedaban oscuros sobre el azul marino en el tema claro, los títulos largos del panel podían partirse sobre las entradas y el blanco sobre naranja era flojo; los tres corregidos (la copia del tema toma los colores de aviso del oscuro, el título cae a una cinta menor o a una línea recortada, un naranja más oscuro), sin nueva revisión; la pantalla de nombre se vio de nuevo en español, tema claro. El redibujo continuo de la página no cambia. Los dos fondos se cambian en unos 0,75 s (`crystal_mix`, suavizado fuerte, un fotograma largo cuenta como mucho 50 ms) al entrar o salir de estas páginas, comprobado con guion en capturas a pocos fotogramas de distancia, en ambos sentidos; cómo se siente lo juzga el mantenedor. La pantalla de *jugador* del original
+(el vestíbulo) no se pudo capturar con una consola, así que las tarjetas siguen el mismo lenguaje, no una referencia.
+
+**Instalar desde el programa (14 dic 2026, segunda entrega).** En una carpeta hecha con el paquete (está
+`prebuilt/link.txt`), Actualizar descarga a `update/` el `Pedestal-win64.zip` de la publicación, solo desde las
+publicaciones de este repositorio, lo instala solo si su SHA-256 es el que publica GitHub e inicia el nuevo
+`Pedestal.exe`; en otro caso, o si la publicación no trae ese archivo o su suma, abre la página como antes. La tarjeta
+muestra el progreso y Cancelar (no mientras se cambian los archivos); el menú queda desactivado. El `tar.exe` de Windows
+lista y extrae el ZIP, y no se admite nada fuera de `Pedestal/`. Nunca se tocan `saves/`, `sessions/`, `*.sav`, `*.ini`
+ni lo que no venga en el paquete; además las partidas se copian antes a `update/saves-copia/`. La lista de archivos se
+escribe en `update/en-curso.txt` antes de mover el primero; un cambio que falla se deshace al momento, y uno cortado en
+el siguiente arranque, que además limpia lo que dejó la última actualización. La versión nueva vuelve a hacer el juego
+desde la ROM, porque `prepared.txt` nombra la compilación anterior. Código: `src/fs_update_apply.*` (prueba
+`fs_update_apply`), `src/fs_update_job.*` (prueba `fs_update_job`, una actualización entera desde un archivo local).
+**Comprobado:** sobre una copia del paquete con una «versión nueva» hecha en local: se instala, se abre el programa
+nuevo y la partida queda intacta; con una suma falsa no se instala nada; al cerrar a medias tampoco. Tardó unos 30 s
+desde el botón hasta el programa nuevo en el disco de 5.400 rpm de la máquina de desarrollo. La descarga desde GitHub se comprobó una vez: el trabajo, lanzado por un programita aparte,
+tomó el `Pedestal-win64.zip` publicado de v0.0.2-alpha, coincidió su SHA-256 y se instaló en una copia, con la partida
+intacta (no desde el botón de la tarjeta). **Sin comprobar:** una actualización hecha desde un juego ya preparado (`FourSwordsRecomp.exe` abierto),
+que el juego se vuelva a preparar después, un corte de luz, un antivirus que retenga un archivo, el disco lleno. Un
+corte entre quitar un archivo del programa y poner el nuevo podría dejar una carpeta que no arranca; el ZIP
+descomprimido encima la repara. Los archivos nuevos no se fuerzan a disco antes de borrar la lista, así que un corte de
+luz justo después de instalar podría dejar archivos vacíos. Las carpetas muy hondas (rutas de más de 260 caracteres) no
+están resueltas. La actualización y la preparación del juego se excluyen (`prepare.lock`). `FSR_UPDATE_FEED` también
+está activo en el programa distribuido: quien pueda definirlo puede hacer que Actualizar instale un archivo local; esa
+persona ya puede cambiar la carpeta.
+
+**Discord (14 dic 2026, tercera entrega).** El launcher y el juego le dicen a Discord, por su tubería local
+(`\\.\pipe\discord-ipc-0` a `9`, sin librerías), en el idioma del programa: «En el menú» (el launcher); «Jugando Four
+Swords» (las pantallas del juego fuera de un nivel: sala de enlace, elección de zona, la escena tras una zona); dentro de
+un nivel, la zona y el piso, y debajo las rupias del equipo (sin la vida de nadie: en local juegan varios en una pantalla, decisión del mantenedor;
+serviría para jugar en línea). Siempre con el número de jugadores y
+el tiempo jugado. No se envía nada del jugador, de la ROM ni de las partidas; al cerrar el
+programa desaparece del perfil; sin Discord abierto no pasa nada. También va el número de proceso del programa, y el
+título que ven los amigos es el nombre de la aplicación («Pedestal»). Solo el launcher se conecta: un arranque sin él
+(`--local`) no muestra nada. Ajustes, General, *Mostrar en Discord* lo apaga
+(`discord = off`). La aplicación del mantenedor es «Pedestal» (su ID, que no es secreto, es `kApplication` en `src/fs_discord.h`);
+`FSR_DISCORD_APP=<id>` prueba otra, y una ejecución guionizada solo se conecta con él. La imagen es el recurso de la
+aplicación llamado `logo` (el emblema provisional).
+Código: `src/fs_discord.*`; prueba `fs_discord`, contra una tubería que hace de
+Discord. La presencia lee, cada 30 fotogramas, la máquina del jugador 1 (`read_game`; hallado el 14 dic 2026 reproduciendo una
+partida del bosque y las zonas 0 a 2 con `FourSwordsLinkProbe --dump 1` y comparando con el marcador en pantalla):
+
+| Dirección | Qué es |
+|---|---|
+| `0x03006D10` (u8) | Modo 2 mientras se juega un nivel (9 sala de enlace, 5 elección de zona, 4 la escena tras una zona) |
+| `0x03006C87`, `0x03006C84` (u8) | Zona y piso (desde 0): 0 Talus Cave, 1 Death Mountain, 2 Vaati's Palace, 3 Sea of Trees, 4 Chambers of Insight |
+| `0x03006C88` (u32) | Las rupias del equipo |
+| `0x03006CE0` (4 x u8) | La vida de cada jugador en octavos de corazón, primero el jugador 1 (los cuatro bytes siguientes valen 6, los corazones que se ven). No se muestra: queda aquí para el juego en línea |
+
+Solo «Sea of Trees» se leyó en una pantalla del propio juego; los demás nombres se asignaron por su escenario. No se ha
+mirado en qué piso está el jefe.
+
+**Comprobado:** esa prueba, `read_game` sobre los volcados de esas reproducciones y la fila de Ajustes en español; el 14 dic 2026 el Discord abierto aceptó la aplicación y una actividad «Jugando Four
+Swords, 2 jugadores» enviada por una sonda con los mismos mensajes del programa (su respuesta no traía la imagen `logo`:
+el recurso aún no estaba). El mantenedor vio al programa mostrar el menú y «jugando»
+(14 dic 2026). Después vio bien la zona, el piso y las rupias en un nivel.
+**Sin comprobar:** la carga de un nivel, la muerte y el jefe contra Discord, lo que ven los amigos.
+
+**Zonas de los escenarios detrás (14 dic 2026).** El mantenedor pidió después las zonas del juego detrás de los Links.
+`src/fs_maps.*` las lee de la ROM del jugador, y nueve se suceden, 20 s cada una con un fundido de 2 s, deslizándose
+despacio y tenues (más en las páginas que no son el menú, cuya columna va sombreada). Lo que sigue, hallado al
+desensamblar el cartucho de EE. UU.:
+
+| Dirección | Qué es |
+|---|---|
+| `0x08146078` | Por mundo (0-5), una lista de carga: baldosas, los bloques de las dos capas, sus tipos, un grupo de paletas |
+| `0x08146090` | Por mapa, una lista de carga: las dos capas, 63x63 bloques de 16x16 cada una (1008x1008 píxeles), en `0x02038000` (inferior) y `0x0203A000` (superior) |
+| `0x0854F7E8` | Desde donde cuentan los orígenes de las listas |
+| `0x08429750`, `0x0844DD74` | Grupos de paletas y las paletas |
+
+Cada entrada de una lista son tres palabras: origen (bit alto: sigue otra), destino (0: un grupo de paletas), tamaño
+(bit alto: LZ77). El mundo de cada mapa sale de registros que llevan los dos (byte 0 el mapa, byte 1 el mundo). 49 de los
+50 mapas hallados así se dibujaron bien; al otro el guion le puso el mundo equivocado. Los mapas de 28x28 bloques, que
+también están en las tablas, no se han mirado. `tests/fs_maps_test.cpp` comprueba la lectura con una imagen inventada.
+Sin verificar: que las zonas sean píxel a píxel lo que muestra el juego, el uso de memoria y el ritmo de fotogramas en
+otros equipos (cada zona es una textura de hasta 3024x3024).
+
+La fluidez no se juzgó con guion: una ventana oculta no lleva el ritmo de una visible.
+
+Comprobado con guion en el equipo de desarrollo (pantalla completa 1920×1080 y 800×600, oscuro y claro, inglés y
+español): del menú a Ajustes, Controles, Salir y vuelta conservando el foco; de Ajustes a Archivos del juego y vuelta; de
+Jugar a la página de juego local y vuelta; una partida de dos jugadores arrancada desde el menú y el regreso a él; Jugar
+sin ROM. Sin verificar: `--slot` con el menú, la preparación de la opción B abierta desde Ajustes, el coste de CPU de dibujar el fondo, un mando físico en el menú, pantallas con escalado.

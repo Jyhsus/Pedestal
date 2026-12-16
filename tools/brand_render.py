@@ -4,6 +4,7 @@
     python tools/brand_render.py icons   <out-dir>     # pedestal.ico (16..256) + one PNG per size
     python tools/brand_render.py header  <out-dir>     # README banner PNG (2000x600) from assets/brand/pedestal-inciso.svg
     python tools/brand_render.py preview <out-dir>     # icon at 16/32 px real size, README banner on light and dark pages
+    python tools/brand_render.py menu    src           # src/fs_logo_data.h, the emblem the launcher's menu draws
 
 Sources: the project's own logo, assets/brand/pedestal-symbol.svg (the emblem alone) and assets/brand/pedestal-inciso.svg
 (emblem + name), or another folder named in FSR_BRAND_DIR. The ones in the repository are a provisional logo drawn for the project
@@ -309,6 +310,33 @@ def cmd_header(out):
     print('header ->', os.path.join(out, 'pedestal-header.png'))
 
 
+def cmd_menu(out):
+    w, h, items = read_svg(os.path.join(BRAND, 'pedestal-symbol.svg'))
+    lines = ['// fs_logo_data.h - made by tools/brand_render.py menu from assets/brand/pedestal-symbol.svg.',
+             '// Do not edit: change the SVG and run it again. Coordinates are the drawing\'s own.', '#pragma once', '',
+             'namespace fsr::logo {', '', 'inline constexpr float kWidth = %.2ff, kHeight = %.2ff;' % (w, h), '']
+    shapes = []
+    for it in items:
+        if it[0] != 'path':
+            continue
+        for poly in flatten(it[3], it[2]):
+            pts = [p for i, p in enumerate(poly) if i == 0 or p != poly[i - 1]]
+            if len(pts) > 1 and pts[0] == pts[-1]:
+                pts = pts[:-1]
+            n = len(shapes)
+            row = ['{%.2ff, %.2ff}' % (x, y) for x, y in pts]
+            lines.append('inline constexpr float kShape%d[][2] = {' % n)
+            lines += ['    ' + ', '.join(row[i:i + 6]) + ',' for i in range(0, len(row), 6)]
+            lines.append('};')
+            shapes.append((n, len(row), it[1]))
+    lines += ['', 'struct Shape {', '    const float (*points)[2];', '    int count;',
+              '    unsigned char red, green, blue;', '};', '', 'inline constexpr Shape kShapes[] = {']
+    lines += ['    {kShape%d, %d, %d, %d, %d},' % ((n, count) + tuple(c)) for n, count, c in shapes]
+    lines += ['};', '', '}  // namespace fsr::logo', '']
+    write(os.path.join(out, 'fs_logo_data.h'), '\n'.join(lines).encode('utf-8'))
+    print('menu ->', os.path.join(out, 'fs_logo_data.h'))
+
+
 def over(cv, W, H, bg):
     return [[[p[0] * p[3] + bg[0] * (1 - p[3]), p[1] * p[3] + bg[1] * (1 - p[3]), p[2] * p[3] + bg[2] * (1 - p[3]), 1.0] for p in row] for row in cv]
 
@@ -352,6 +380,6 @@ def cmd_preview(out):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3 or sys.argv[1] not in ('icons', 'header', 'preview'):
+    if len(sys.argv) != 3 or sys.argv[1] not in ('icons', 'header', 'preview', 'menu'):
         raise SystemExit(__doc__)
-    {'icons': cmd_icons, 'header': cmd_header, 'preview': cmd_preview}[sys.argv[1]](sys.argv[2])
+    {'icons': cmd_icons, 'header': cmd_header, 'preview': cmd_preview, 'menu': cmd_menu}[sys.argv[1]](sys.argv[2])

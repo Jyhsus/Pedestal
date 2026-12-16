@@ -1,0 +1,65 @@
+diff --git a/src/common/keybinds.c b/src/common/keybinds.c
+index 070508f..f2679dc 100644
+--- a/src/common/keybinds.c
++++ b/src/common/keybinds.c
+@@ -14,26 +14,26 @@
+ 
+ /* ── Defaults ─────────────────────────────────────────────────────────────── */
+ /*
+- * Defaults match the SMW/Zelda3-HLE legacy layout:
++ * Defaults, the Game Boy Advance's way (FourSwordsRecomp):
+  *   D-pad: Arrow keys
+- *   Select: RShift     Start: Return
+- *   Y/B (face L/D):    A / Z
+- *   X/A (face U/R):    S / X
+- *   L/R (shoulders):   C / V
++ *   Select: Backspace  Start: Return
++ *   B / A:             X / Z
++ *   L / R (shoulders): A / S
++ * x and y have no GBA button and stay unbound.
+  */
+ 
+ /* One literal for the default layout, shared by the boot state and the
+  * launcher's Reset-to-Defaults (recompui_keybinds_reset_player). */
+ #define KEYBINDS_DEFAULTS { \
+     .p1 = { \
+-        .a      = SDL_SCANCODE_X, \
+-        .b      = SDL_SCANCODE_Z, \
+-        .x      = SDL_SCANCODE_S, \
+-        .y      = SDL_SCANCODE_A, \
+-        .l      = SDL_SCANCODE_C, \
+-        .r      = SDL_SCANCODE_V, \
++        .a      = SDL_SCANCODE_Z, \
++        .b      = SDL_SCANCODE_X, \
++        .x      = SDL_SCANCODE_UNKNOWN, \
++        .y      = SDL_SCANCODE_UNKNOWN, \
++        .l      = SDL_SCANCODE_A, \
++        .r      = SDL_SCANCODE_S, \
+         .start  = SDL_SCANCODE_RETURN, \
+-        .select = SDL_SCANCODE_RSHIFT, \
++        .select = SDL_SCANCODE_BACKSPACE, \
+         .up     = SDL_SCANCODE_UP, \
+         .down   = SDL_SCANCODE_DOWN, \
+         .left   = SDL_SCANCODE_LEFT, \
+@@ -55,14 +55,14 @@
+      * Two slots both on Keyboard do share these keys; rebinding one is the
+      * answer, and it beats shipping slot 2 unusable. */ \
+     .p2 = { \
+-        .a      = SDL_SCANCODE_X, \
+-        .b      = SDL_SCANCODE_Z, \
+-        .x      = SDL_SCANCODE_S, \
+-        .y      = SDL_SCANCODE_A, \
+-        .l      = SDL_SCANCODE_C, \
+-        .r      = SDL_SCANCODE_V, \
++        .a      = SDL_SCANCODE_Z, \
++        .b      = SDL_SCANCODE_X, \
++        .x      = SDL_SCANCODE_UNKNOWN, \
++        .y      = SDL_SCANCODE_UNKNOWN, \
++        .l      = SDL_SCANCODE_A, \
++        .r      = SDL_SCANCODE_S, \
+         .start  = SDL_SCANCODE_RETURN, \
+-        .select = SDL_SCANCODE_RSHIFT, \
++        .select = SDL_SCANCODE_BACKSPACE, \
+         .up     = SDL_SCANCODE_UP, \
+         .down   = SDL_SCANCODE_DOWN, \
+         .left   = SDL_SCANCODE_LEFT, \

@@ -20,14 +20,15 @@ FIRST START
     need about 1 GB free while the game is made (about 200 MB stay afterwards).
  2. Double-click Pedestal.exe. (Windows may warn that the program is unsigned: this alpha
     is not code-signed.)
- 3. Home -> "Local play". "Game files" opens: press "Choose ROM...", pick your .gba file.
+ 3. Menu -> "Play". "Game files" opens: press "Choose ROM...", pick your .gba file.
     Once it is accepted the same window shows "Prepare the game": press it. The first time
     takes several minutes (about 2 to 6): the window shows the step and how many files of
     the game are done ("n of 34 files"). Keep the window open and the PC on. "Cancel"
     stops it; "Try again" continues where it left off. When it ends, the game opens by
-    itself on the Local page, with your ROM already chosen: pick the players (2-4), each
-    player's save file and a controller or the keyboard, and press "Start": you reach the
-    Four Swords lobby (the "link room").
+    itself on the player screen, with your ROM already chosen: each player (2-4) presses A
+    (Enter on the keyboard), picks a save file with up and down and presses A again (X
+    creates, renames or erases a file). When all are ready, a 3 second count starts the
+    game: you reach the Four Swords lobby (the "link room").
  4. Next times: open Pedestal.exe again. The game is already made, so it opens at once
     (the step is skipped). You may also open FourSwordsRecomp.exe, which is the game itself
     once it exists. If the ROM was moved, "Game files" asks for it again.
@@ -50,6 +51,17 @@ TWO WINDOWS, A CLOSED WINDOW, A DAMAGED GAME
  checks the file against prepared.txt), says so on the "Prepare the game" page and makes it
  again. You can force that yourself by deleting prepared.txt.
 
+NEW VERSIONS
+ When it opens, the program asks GitHub whether there is a newer release (nothing about
+ you is sent) and says so in the menu. To turn that off: Settings, General.
+ Update downloads the new version, checks it and installs it in this folder; your saves and
+ settings stay. The game is then made again from your ROM.
+
+ DISCORD
+ If Discord is open, your profile shows where you are (menu, or zone, floor and
+ rupees), with how many players and for how long.
+ Nothing about you, your ROM or your saves is sent. To turn that off: Settings, General.
+
 SOUND
  A new installation starts at 50% volume. During play press Esc, then Game, then "Game
  volume": Enter (or A on a pad) starts adjusting, Left and Right change it, Esc or B
@@ -67,7 +79,7 @@ WHERE THE SAVES ARE (important)
      saves\four_swords_usa.file4.sav    file 4 (the fourth file this program offers)
  Your ROM's folder is not used for saves. If you start the game with  --save-path FILE.sav
  it uses FILE.sav and FILE.file4.sav instead. If the saves folder cannot be written to, the
- Local page says so and "Start" stays disabled: move the whole folder to a place you can
+ player screen says so and the game does not start: move the whole folder to a place you can
  write to.
 
 COMING FROM 0.0.1
@@ -83,7 +95,7 @@ OTHER FILES NEXT TO THE PROGRAMS (created when you run them; safe to delete, exc
 FourSwordsRecomp.exe and prepared.txt, which are the prepared game: deleting either
 makes Pedestal.exe prepare it again)
  rom.cfg (where your ROM is), fsr_local_settings.ini and fsr_launcher_ui.ini (your
- choices), config.ini, keybinds.ini, launcher-window.ini, mods\, sessions\ and
+ choices), config.ini, keybinds.ini, fsr_pad_buttons.ini, launcher-window.ini, mods\, sessions\ and
  fsr_local_last.* (a log of each local session). rom.cfg contains your ROM's path and the
  logs contain paths of your PC: do not send them without looking inside.
 
@@ -119,14 +131,16 @@ PRIMER ARRANQUE
     crea el juego (despues quedan unos 200 MB).
  2. Haz doble clic en Pedestal.exe. (Windows puede avisar de que el programa no esta
     firmado: esta alfa no lo esta.)
- 3. Inicio -> "Multijugador local". Se abre "Archivos del juego": pulsa "Elegir ROM...",
+ 3. Menu -> "Jugar". Se abre "Archivos del juego": pulsa "Elegir ROM...",
     elige tu archivo .gba. Cuando la acepta, la misma ventana muestra "Preparar el juego":
     pulsalo. La primera vez tarda varios minutos (de 2 a 6 aproximadamente): la ventana
     muestra el paso y cuantos archivos del juego van hechos ("n de 34 archivos"). Deja la
     ventana abierta y el PC encendido. "Cancelar" lo detiene; "Reintentar" continua donde
-    se quedo. Al terminar, el juego se abre solo en la pagina Local, con tu ROM ya elegida:
-    elige los jugadores (2-4), la partida de cada uno y un mando o el teclado, y pulsa
-    "Empezar": llegas a la sala de Four Swords (la "sala de enlace").
+    se quedo. Al terminar, el juego se abre solo en la pantalla de jugadores, con tu ROM ya
+    elegida: cada jugador (2-4) pulsa A (Intro en el teclado), elige partida con arriba y
+    abajo y pulsa A otra vez (X crea, renombra o borra una partida). Con todos listos, una
+    cuenta de 3 segundos empieza la partida: llegas a la sala de Four Swords (la "sala de
+    enlace").
  4. Las veces siguientes: abre de nuevo Pedestal.exe. El juego ya esta hecho, asi que se
     abre en el acto (el paso se omite). Tambien puedes abrir FourSwordsRecomp.exe, que es el
     juego mismo una vez que existe. Si moviste la ROM, "Archivos del juego" la pide de nuevo.
@@ -149,6 +163,17 @@ DOS VENTANAS, UNA VENTANA CERRADA, UN JUEGO DANADO
  (lo comprueba contra prepared.txt), lo dice en la pagina "Preparar el juego" y lo crea de
  nuevo. Puedes forzarlo borrando prepared.txt.
 
+VERSIONES NUEVAS
+ Al abrirse, el programa pregunta a GitHub si hay una version nueva (no se envia nada
+ tuyo) y lo avisa en el menu. Para apagarlo: Ajustes, General.
+ Actualizar descarga la version nueva, la comprueba y la instala en esta carpeta; tus
+ partidas y ajustes se quedan. Despues vuelve a hacer el juego desde tu ROM.
+
+ DISCORD
+ Con Discord abierto, tu perfil muestra donde estas (menu, o zona, piso y rupias)
+ y con cuantos jugadores, y desde hace cuanto.
+ No se envia nada de ti, de tu ROM ni de tus partidas. Para apagarlo: Ajustes, General.
+
 SONIDO
  Una instalacion nueva empieza al 50 % de volumen. Durante la partida pulsa Esc, luego
  Partida y "Volumen del juego": Intro (o A en un mando) empieza a ajustar, Izquierda y
@@ -167,7 +192,7 @@ DONDE ESTAN LAS PARTIDAS (importante)
      saves\four_swords_usa.file4.sav    partida 4 (la cuarta que ofrece este programa)
  La carpeta de tu ROM no se usa para guardar. Si arrancas el juego con
  --save-path ARCHIVO.sav se usan ARCHIVO.sav y ARCHIVO.file4.sav. Si en la carpeta saves no
- se puede escribir, la pagina Local lo dice y "Empezar" queda desactivado: mueve toda la
+ se puede escribir, la pantalla de jugadores lo dice y la partida no empieza: mueve toda la
  carpeta a un lugar con escritura.
 
 SI VIENES DE LA 0.0.1
@@ -183,7 +208,7 @@ OTROS ARCHIVOS JUNTO A LOS PROGRAMAS (se crean al ejecutar; se pueden borrar, sa
 FourSwordsRecomp.exe y prepared.txt, que son el juego preparado: borrar cualquiera de los
 dos hace que Pedestal.exe lo prepare de nuevo)
  rom.cfg (donde esta tu ROM), fsr_local_settings.ini y fsr_launcher_ui.ini (tus elecciones),
- config.ini, keybinds.ini, launcher-window.ini, mods\, sessions\ y fsr_local_last.* (un
+ config.ini, keybinds.ini, fsr_pad_buttons.ini, launcher-window.ini, mods\, sessions\ y fsr_local_last.* (un
  registro de cada sesion local). rom.cfg contiene la ruta de tu ROM y los registros rutas de
  tu PC: no los envies sin mirarlos.
 

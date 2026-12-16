@@ -61,6 +61,10 @@ void load(const std::filesystem::path& file, LocalPlan& plan) {
             position(value, kLocalMaxPlayers, plan.keyboard);
         } else if (key == "scale") {
             if (value == "fit" || value == "integer") plan.integer_scale = value == "integer";
+        } else if (key == "pixels") {
+            if (value == "sharp" || value == "smooth") plan.soft_pixels = value == "smooth";
+        } else if (key == "fps") {
+            if (value == "on" || value == "off") plan.fps = value == "on";
         } else if (key == "view") {
             if (value == "3:2" || value == "16:9") plan.wide = value == "16:9";
         } else if (key == "smooth") {
@@ -103,6 +107,8 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
         out << "keyboard = " << position_text(plan.keyboard) << '\n'
             << "scale = " << (plan.integer_scale ? "integer" : "fit") << '\n'
             << "view = " << (plan.wide ? "16:9" : "3:2") << '\n'
+            << "pixels = " << (plan.soft_pixels ? "smooth" : "sharp") << '\n'
+            << "fps = " << (plan.fps ? "on" : "off") << '\n'
             << "smooth = " << (plan.smooth ? "on" : "off") << '\n'
             << "smooth_hz = " << (plan.smooth_hz ? std::to_string(plan.smooth_hz) : "auto") << '\n'
             << "speed = " << (plan.tick60 ? "60" : "original") << '\n';
@@ -122,7 +128,11 @@ bool save(const std::filesystem::path& file, const LocalPlan& plan, std::string*
     return true;
 }
 
-bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+namespace {
+
+// Loads the file, lets `change` set some fields and writes it back.
+template <typename Change>
+bool store(const std::filesystem::path& file, const Change& change, std::string* error) {
     // A file that is there but cannot be read now is left alone: saving over it
     // would put the Local page's other choices back to the defaults.
     std::error_code ec;
@@ -132,10 +142,27 @@ bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std
     }
     LocalPlan kept;
     load(file, kept);
-    kept.smooth = plan.smooth;
-    kept.smooth_hz = plan.smooth_hz;
-    kept.tick60 = plan.tick60;
+    change(kept);
     return save(file, kept, error);
+}
+
+}  // namespace
+
+bool store_picture(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+    return store(file, [&](LocalPlan& kept) {
+        kept.smooth = plan.smooth;
+        kept.smooth_hz = plan.smooth_hz;
+        kept.tick60 = plan.tick60;
+    }, error);
+}
+
+bool store_view(const std::filesystem::path& file, const LocalPlan& plan, std::string* error) {
+    return store(file, [&](LocalPlan& kept) {
+        kept.integer_scale = plan.integer_scale;
+        kept.wide = plan.wide;
+        kept.soft_pixels = plan.soft_pixels;
+        kept.fps = plan.fps;
+    }, error);
 }
 
 void apply_flags(const LocalFlags& flags, LocalPlan& plan) {

@@ -48,6 +48,12 @@ struct Walk {
     std::size_t step_at(std::uint64_t frame, unsigned* left = nullptr) const;
 };
 
+// A seat's standing picture as an image for a texture: each pixel `scale` by
+// `scale`, one clear pixel around it, each value R, G, B, A from the low byte,
+// clear where the picture is. `width` and `height` receive its size.
+std::vector<std::uint32_t> picture(const Walk& walk, int seat, int scale, int& width,
+                                   int& height);
+
 // The pictures in a cartridge image. Empty, with the reason in `why`, when the image
 // does not hold what is expected; nothing past `size` is read.
 std::optional<Walk> decode(const std::uint8_t* rom, std::size_t size, std::string* why = nullptr);

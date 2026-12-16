@@ -25,6 +25,7 @@ struct LocalPad {
     std::string name;
     std::string guid;    // the model: two controllers of the same model share it
     int type = 0;        // SDL_GameControllerType: whose names its buttons carry
+    std::string path;    // the device itself; empty when SDL cannot tell
 };
 
 // The connected controllers, in the order players count them: by player light
@@ -34,7 +35,7 @@ struct LocalPad {
 std::vector<LocalPad> local_pads();
 
 // What the game reads from a controller: pressed buttons in GBA bit order
-// (pressed = 1), by HostWindow's mapping plus the left stick as the Control Pad,
+// (pressed = 1), by fs_pad_bind.h (the layout of the pad's family) plus the left stick as the Control Pad,
 // past its dead zone.
 std::uint16_t pad_buttons(_SDL_GameController* pad);
 
@@ -85,6 +86,8 @@ public:
 
     // A player who had a controller during the session and lost it, or -1.
     int missing() const;
+    // Had a controller during the session and has none now.
+    bool lost(unsigned player) const;
 
     // pad_buttons() of that player's controller, or 0.
     std::uint16_t buttons(unsigned player) const;

@@ -1,3 +1,4 @@
+#include "fs_discord.h"
 #include "fs_local.h"
 
 #include <SDL.h>
@@ -30,9 +31,11 @@
 #include "fsr_revision.h"
 #include "fs_layout.h"
 #include "fs_pads.h"
+#include "fs_window.h"
 #include "fs_pause.h"
 #include "fs_interp.h"
 #include "fs_prefs.h"
+#include "fs_rip.h"
 #include "fs_save.h"
 #include "fs_sysinfo.h"
 #include "fs_ui_prefs.h"
@@ -55,6 +58,11 @@ constexpr int kWidth = 240, kHeight = 160;
 constexpr unsigned kSaveQuietFrames = 60;
 
 LocalPlan g_plan;
+
+bool recording_run() {
+    const char* rip = std::getenv("FSR_RIP");
+    return rip && *rip;
+}
 
 // What a session did, kept next to the executable so an unexpected exit can
 // be reported and replayed (docs/DESIGN.md section 10):
@@ -565,9 +573,10 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     // Exclusive fullscreen would switch the monitor to the mode nearest the
     // window (1024x768 for four views at 2x on a 1080p panel), which the
     // monitor then rescales. Fullscreen here is always the desktop's own mode.
-    window.set_fullscreen(boot.fullscreen ? 1 : 0);
+    // The program's own window keeps the mode it has (fs_window.h).
+    if (!window::handle()) window.set_fullscreen(boot.fullscreen ? 1 : 0);
     window.set_volume(boot.volume);
-    window.set_fps_readout(boot.show_fps);
+    window.set_fps_readout(boot.show_fps || plan.fps);
     window.set_gamepad_enabled(false);   // PadSeats (fs_pads.h) owns every controller
     if (SDL_DisplayMode mode{}; SDL_GetCurrentDisplayMode(0, &mode) == 0) display_hz = mode.refresh_rate;
     interp_hz = pictures_hz(plan.smooth_hz);
@@ -597,17 +606,22 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     };
     set_interp(smooth);
 
-    PadSeats seats(plan.pad, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
+    // Who joined by pressing a button is found again here: the controllers
+    // were reopened since the launcher, so only their identity still holds.
+    const std::array<int, kPadPlayers> at =
+        plan.by_join ? resolve(plan.joined, local_pads()) : plan.pad;
+    PadSeats seats(at, players, [&log](const std::string& text) { log.line("%s", text.c_str()); });
     // Escape: the pause menu, over the running picture (fs_pause.h). Declared
     // after the window, which it draws in, so that it goes first.
     PauseMenu::Display shown;
-    shown.fullscreen = boot.fullscreen != 0;
+    shown.fullscreen = window.fullscreen() != 0;
     shown.window_scale = window.window_scale();
     shown.integer_scale = plan.integer_scale;
+    shown.soft_pixels = plan.soft_pixels;
     for (int i = 0; i < kScreenModelCount; ++i) {
         if (boot.screen == kScreenModels[i]) shown.screen = i;
     }
-    shown.fps = boot.show_fps;
+    shown.fps = boot.show_fps || plan.fps;
     shown.smooth_available = interp_possible;
     shown.smooth = !interp.empty();
     shown.smooth_hz = forced_hz >= 61 ? static_cast<int>(forced_hz) : plan.smooth_hz;
@@ -646,6 +660,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
     ViewScaler scaler;
     std::array<std::uint16_t, kLocalMaxPlayers> buttons{};
     std::vector<std::int16_t> audio(4096);
+    rip::Recorder recorder;
     std::array<bool, kLocalMaxPlayers> pending{};
     std::array<unsigned, kLocalMaxPlayers> quiet{};
     const SaveTest save_test = SaveTest::from_environment();
@@ -734,6 +749,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                  t.present_ms / t.frames, t.worst_ms, t.late, t.stalls);
     };
 
+    Clock::time_point shown_since{};   // the first picture shown, for the fade
     for (;;) {
         const auto work_start = Clock::now();
         // The canvas is the window's own pixels; each view is scaled into its
@@ -749,7 +765,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                     canvas.assign(static_cast<std::size_t>(canvas_w) * canvas_h * 3, 0);
                     layout = local_layout(static_cast<int>(players), canvas_w, canvas_h, view_w, kHeight,
                                           shown.integer_scale);
-                    scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    scaler.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h, shown.soft_pixels);
                     log.line("window %dx%d, each view %dx%d (%.3fx)", canvas_w, canvas_h, layout.view[0].w,
                              layout.view[0].h, static_cast<double>(layout.view[0].w) / view_w);
                 }
@@ -759,7 +775,9 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 // Interpolated views are drawn and scaled at once, one per thread.
                 if (!interp.empty()) {
                     if (interp_scalers.size() != players) interp_scalers.resize(players);
-                    for (auto& sc : interp_scalers) sc.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h);
+                    for (auto& sc : interp_scalers) {
+                        sc.resize(view_w, kHeight, layout.view[0].w, layout.view[0].h, shown.soft_pixels);
+                    }
                     interp_pool->run(players, [&](unsigned id) {
                         const ViewRect& view = layout.view[id];
                         if (view.w < 1 || view.h < 1) return;
@@ -801,6 +819,12 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 }
                 draw_ms = since(draw_start);
                 const auto present_start = Clock::now();
+                // On the program's window the game comes in from black.
+                if (window::handle()) {
+                    if (shown_since == Clock::time_point{}) shown_since = present_start;
+                    const double s = std::chrono::duration<double>(present_start - shown_since).count();
+                    window.set_fade(static_cast<float>(std::max(0.0, 1.0 - s / window::kFadeSeconds)));
+                }
                 window.present(canvas.data());
                 present_ms = since(present_start);
                 const auto presented = Clock::now();
@@ -876,7 +900,9 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         read_fault = save_test.reading_fails(tick);
         save::store_faults().close = save_test.writing_fails(tick);
         const bool menu_leave = menu.take_leave();
-        if (events.quit || menu_leave) {
+        const bool menu_quit = menu.take_quit();
+        if (events.quit || menu_leave || menu_quit) {
+            if (menu_quit) log.line("frame %u: pause menu: quit the program confirmed", tick);
             if (menu_leave) {
                 log.line("frame %u: pause menu: %s", tick,
                          plan.from_launcher ? "back to the launcher confirmed" : "quit confirmed");
@@ -913,7 +939,21 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
                 }
             }
             if (done) {
-                if (leaving == 2 && plan.from_launcher) request_quit_to_menu();
+                // Back to the menus: from the pause menu (2) or the game's own exit (3).
+                if (leaving >= 2 && plan.from_launcher) {
+                    // And goes to black before the menus come back.
+                    if (window::handle() && !canvas.empty()) {
+                        const auto from = Clock::now();
+                        for (double black = 0.0; black < 1.0;) {
+                            black = std::chrono::duration<double>(Clock::now() - from).count() /
+                                    window::kFadeSeconds;
+                            window.set_fade(static_cast<float>(black));
+                            window.present(canvas.data());
+                            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                        }
+                    }
+                    if (leaving == 2) request_quit_to_menu();   // the game's own has asked
+                }
                 break;
             }
         }
@@ -938,6 +978,10 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         if (wanted.integer_scale != shown.integer_scale) {
             canvas_w = 0;   // lay the views out again
             log.line("pause menu: image size %s", wanted.integer_scale ? "integer" : "fit");
+        }
+        if (wanted.soft_pixels != shown.soft_pixels) {
+            canvas_w = 0;
+            log.line("pause menu: pixels %s", wanted.soft_pixels ? "smoothed" : "sharp");
         }
         if (wanted.screen != shown.screen) {
             window.set_screen_model(kScreenModels[wanted.screen]);
@@ -974,12 +1018,16 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             window.set_surface_size(native_w, native_h);   // the scale steps are in views
             window.adjust_scale(events.window_bigger ? 1 : -1);
         }
+        if ((events.volume_up || events.volume_down) && menu.muted()) {
+            menu.unmute();
+            window.set_volume(menu.volume());
+        }
         if (events.volume_up) window.set_volume(window.volume() + 5);
         if (events.volume_down) window.set_volume(window.volume() - 5);
         if (events.toggle_fps) window.set_fps_readout(!window.fps_readout());
         // While closed, the menu follows what the hotkeys change.
         if (!menu.open()) {
-            menu.set_volume(window.volume());
+            if (!menu.muted()) menu.set_volume(window.volume());
             shown.fullscreen = window.fullscreen() != 0;
             shown.window_scale = window.window_scale();
             shown.fps = window.fps_readout();
@@ -991,7 +1039,8 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         // A player whose controller dropped out waits with the game paused
         // until it is back; the pause key overrides that either way.
         bool retitle = false;
-        if (seats.poll()) {
+        // A recording run has no players to wait for.
+        if (!recording_run() && seats.poll()) {
             const int missing = seats.missing();
             if (missing >= 0) {
                 if (!paused) waiting_for_pad = paused = true;
@@ -1023,6 +1072,21 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
         }
 
         menu.set_missing_player(seats.missing());
+        if (menu.open()) {
+            std::vector<PauseMenu::Player> who(players);
+            for (unsigned id = 0; id < players; ++id) {
+                who[id].file = plan.file[id] == kGuestFile ? -1 : plan.file[id];
+                who[id].keyboard = plan.keyboard == static_cast<int>(id);
+                const int instance = seats.instance(id);
+                if (instance >= 0) {
+                    SDL_GameController* pad = SDL_GameControllerFromInstanceID(instance);
+                    const char* name = pad ? SDL_GameControllerName(pad) : nullptr;
+                    who[id].pad = name ? name : "Controller";
+                }
+                who[id].lost = seats.lost(id);
+            }
+            menu.set_players(who);
+        }
         // No GBA runs while paused or while the menu is up: play goes on from
         // the same frame.
         const bool frozen = paused || menu.open();
@@ -1078,6 +1142,8 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
             }
             emu_ms = since(emu_start);
             ++tick;
+            // Where player 1 is, for Discord (every half second is plenty).
+            if (tick % 30 == 0 && !recording_run()) discord::game(session.machine(0).bus.iwram_ptr());
             if (tick % 600 == 0) {
                 // Mode, stage state, stage, floor and camera of every GBA:
                 // where each player was if something goes wrong later.
@@ -1098,6 +1164,7 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 
             const auto audio_start = Clock::now();
             auto& sound = session.machine(0).bus.audio();
+            if (recorder.active()) recorder.frame(session.machine(0).bus, tick);
             while (const std::size_t n = sound.drain_samples(audio.data(), audio.size())) {
                 window.push_audio_samples(audio.data(), n);
             }
@@ -1242,7 +1309,23 @@ int run_session(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaN
 // runtime only prints it). It is now logged, and shown unless the run is
 // scripted.
 int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNetplayBoot& boot) {
-    SessionLog log(boot.config_directory);
+    // A run that only records sounds (fs_sounds.h) leaves the player's last
+    // session's evidence alone: it keeps its own beside what it records.
+    const char* rip = std::getenv("FSR_RIP");
+    const std::string folder = rip ? std::string(rip).substr(0, std::string(rip).find('|')) : "";
+    SessionLog log(recording_run() ? std::filesystem::path(folder) : boot.config_directory);
+    // Other busy programs slow the game much less above normal priority.
+    const SessionPriority priority;
+    log.line("process priority: %s", priority.raised() ? "above normal for this session" : "left as it was");
+    // Discord says "playing" for as long as the session lasts.
+    struct Playing {
+        explicit Playing(int players) {
+            if (!recording_run()) discord::show(true, players);
+        }
+        ~Playing() {
+            if (!recording_run()) discord::show(false, 0);
+        }
+    } const playing(static_cast<int>(launch.player_count));
     try {
         return run_session(launch, boot, log);
     } catch (const std::exception& e) {
@@ -1250,7 +1333,7 @@ int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNet
         if (!boot.finish_tick) {
             const std::string text = std::string("Local multiplayer stopped:\n\n") + e.what() +
                                      "\n\nDetails: fsr_local_last.log, next to the program.";
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FourSwordsRecomp", text.c_str(), nullptr);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FourSwordsRecomp", text.c_str(), window::handle());
         }
         throw;
     }
@@ -1260,14 +1343,15 @@ int run_local(const gbarecomp::GbaNetplayLaunch& launch, const gbarecomp::GbaNet
 
 bool valid_local_plan(const LocalPlan& plan, const std::array<save::Slot, save::kFileCount>& slots) {
     if (plan.players < 2 || plan.players > kLocalMaxPlayers) return false;
+    if (plan.by_join && plan.players != ready_players(plan.joined)) return false;
     if (plan.keyboard < -1 || plan.keyboard >= plan.players) return false;
     for (int a = 0; a < plan.players; ++a) {
         const int file = plan.file[a];
         if (file != kGuestFile && (file < 0 || file >= save::kFileCount || !slots[file].used)) return false;
-        if (plan.pad[a] < kNoPad) return false;
+        if (!plan.by_join && plan.pad[a] < kNoPad) return false;
         for (int b = a + 1; b < plan.players; ++b) {
             if (file != kGuestFile && plan.file[b] == file) return false;
-            if (plan.pad[a] != kNoPad && plan.pad[b] == plan.pad[a]) return false;
+            if (!plan.by_join && plan.pad[a] != kNoPad && plan.pad[b] == plan.pad[a]) return false;
         }
     }
     return true;

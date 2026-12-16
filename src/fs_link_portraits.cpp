@@ -204,4 +204,22 @@ std::optional<Walk> decode(const std::uint8_t* bytes, std::size_t size, std::str
     return walk;
 }
 
+std::vector<std::uint32_t> picture(const Walk& walk, int seat, int scale, int& width,
+                                   int& height) {
+    width = walk.width * scale + 2;
+    height = walk.height * scale + 2;
+    std::vector<std::uint32_t> image(static_cast<std::size_t>(width) * height, 0);
+    for (int y = 0; y < walk.height * scale; ++y) {
+        for (int x = 0; x < walk.width * scale; ++x) {
+            const std::uint8_t ink =
+                walk.standing[static_cast<std::size_t>(y / scale) * walk.width + x / scale];
+            if (!ink) continue;
+            const std::uint32_t rgb = walk.palettes[static_cast<std::size_t>(seat)][ink];
+            image[static_cast<std::size_t>(y + 1) * width + x + 1] =
+                0xFF000000u | ((rgb & 0xFFu) << 16) | (rgb & 0xFF00u) | (rgb >> 16);
+        }
+    }
+    return image;
+}
+
 }  // namespace fsr::portraits

@@ -101,6 +101,13 @@ if(NOT _gbarecomp_session_cpp MATCHES "passes cable transfer end")
         "../patches/gbarecomp/0011-session-cable-slice-cap-from-port-0.patch (see patches/README.md)")
 endif()
 
+file(READ "${GBARECOMP_ROOT}/src/runtime/host_window.h" _gbarecomp_host_window_lend)
+if(NOT _gbarecomp_host_window_lend MATCHES "set_external_window")
+    message(FATAL_ERROR
+        "gbarecomp lacks a local patch. Run: git -C gbarecomp apply "
+        "../patches/gbarecomp/0012-host-window-external-window.patch (see patches/README.md)")
+endif()
+
 # ── GBA BIOS (DESIGN section 8.2) ──
 # Default: the recompiled code of a freely licensed replacement BIOS is linked
 # and its image built into the program, so the player supplies only the ROM and
@@ -278,11 +285,33 @@ if(GBAGAME_RECOMP_UI)
             "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
             "../patches/recomp-ui/0002-launcher-gl-init-check.patch (see patches/README.md)")
     endif()
+    file(READ "${RECOMP_UI_ROOT}/src/common/launcher_platform.h" _recomp_ui_platform_h)
+    if(NOT _recomp_ui_platform_h MATCHES "launcher_platform_set_external_window")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0003-launcher-external-window.patch (see patches/README.md)")
+    endif()
+    if(NOT _recomp_ui_platform_h MATCHES "launcher_platform_set_ui_zoom")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0004-launcher-ui-zoom.patch (see patches/README.md)")
+    endif()
+    file(READ "${RECOMP_UI_ROOT}/src/common/keybinds.c" _recomp_ui_keybinds_c)
+    if(NOT _recomp_ui_keybinds_c MATCHES "the Game Boy Advance's way")
+        message(FATAL_ERROR
+            "recomp-ui lacks a local patch. Run: git -C recomp-ui apply "
+            "../patches/recomp-ui/0005-keybinds-gba-defaults.patch (see patches/README.md)")
+    endif()
     # The file screen (section 8.1) and the launcher's Sala pages (section 12)
     # use the launcher's SDL2 + ImGui build.
     add_library(game_launcher_ui STATIC src/game_launcher_boot.cpp src/fs_slots_ui.cpp
-        src/fs_sala.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
-        src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp
+        src/fs_sala.cpp src/fs_sounds.cpp src/fs_controls.cpp src/fs_motion.cpp src/fs_ui_prefs.cpp src/fs_volume.cpp
+        src/fs_window.cpp src/fs_window_lend.cpp
+        src/fs_link_sprites.cpp src/fs_link_portraits.cpp src/fs_activity.cpp src/fs_menu.cpp src/fs_backdrop.cpp
+        src/fs_maps.cpp
+        src/fs_backdrop_draw.cpp src/fs_select_page.cpp src/fs_manage_page.cpp src/fs_update.cpp
+        src/fs_update_check.cpp src/fs_fairy.cpp src/fs_crystal.cpp
+        src/fs_update_apply.cpp src/fs_update_job.cpp src/fs_discord.cpp
         src/fs_gl_notice.cpp src/fs_prepare.cpp)
     target_include_directories(game_launcher_ui PRIVATE
         "${GBARECOMP_ROOT}/src/runtime" "${GBARECOMP_ROOT}/src/gba" src)
@@ -294,11 +323,14 @@ if(GBAGAME_RECOMP_UI)
     find_package(SDL2 REQUIRED)
     target_link_libraries(game_launcher_ui PUBLIC SDL2::SDL2)
     if(WIN32)
+        target_link_libraries(game_launcher_ui PUBLIC winhttp bcrypt)   # fs_update_*.cpp
+    endif()
+    if(WIN32)
         target_link_libraries(game_launcher_ui PUBLIC opengl32)
     endif()
     target_link_libraries(FourSwordsRecomp PRIVATE game_launcher_ui)
     # Local split-screen multiplayer (section 10): SDL controllers + HostWindow.
-    target_sources(FourSwordsRecomp PRIVATE src/fs_local.cpp src/fs_pads.cpp src/fs_prefs.cpp
+    target_sources(FourSwordsRecomp PRIVATE src/fs_join.cpp src/fs_select.cpp src/fs_manage.cpp src/fs_local.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp src/fs_rip.cpp
         src/fs_pause.cpp
         src/fs_interp.cpp)
     set_property(SOURCE src/main.cpp APPEND PROPERTY
@@ -327,6 +359,56 @@ if(BUILD_TESTING)
     add_executable(fs_volume_test tests/fs_volume_test.cpp src/fs_volume.cpp)
     target_include_directories(fs_volume_test PRIVATE src)
     add_test(NAME fs_volume COMMAND fs_volume_test)
+    # The priority of a local session: ctest --test-dir build -R fs_priority
+    add_executable(fs_priority_test tests/fs_priority_test.cpp src/fs_sysinfo.cpp)
+    target_include_directories(fs_priority_test PRIVATE src)
+    add_test(NAME fs_priority COMMAND fs_priority_test)
+    # Joining by pressing a button: ctest --test-dir build -R fs_join
+    add_executable(fs_join_test tests/fs_join_test.cpp src/fs_join.cpp)
+    target_include_directories(fs_join_test PRIVATE src)
+    add_test(NAME fs_join COMMAND fs_join_test)
+    # The character-select page's rules: ctest --test-dir build -R fs_select
+    add_executable(fs_select_test tests/fs_select_test.cpp src/fs_select.cpp src/fs_join.cpp)
+    target_include_directories(fs_select_test PRIVATE src)
+    add_test(NAME fs_select COMMAND fs_select_test)
+    # Managing save files from the columns: ctest --test-dir build -R fs_manage
+    add_executable(fs_manage_test tests/fs_manage_test.cpp src/fs_manage.cpp src/fs_save.cpp)
+    target_include_directories(fs_manage_test PRIVATE src)
+    add_test(NAME fs_manage COMMAND fs_manage_test)
+    # Whether a release is newer: ctest --test-dir build -R fs_update
+    add_executable(fs_update_test tests/fs_update_test.cpp src/fs_update.cpp)
+    target_include_directories(fs_update_test PRIVATE src)
+    add_test(NAME fs_update COMMAND fs_update_test)
+    # Replacing an installation: ctest --test-dir build -R fs_update_apply
+    add_executable(fs_update_apply_test tests/fs_update_apply_test.cpp src/fs_update_apply.cpp)
+    target_include_directories(fs_update_apply_test PRIVATE src)
+    add_test(NAME fs_update_apply COMMAND fs_update_apply_test)
+    # A whole update from a local file: ctest --test-dir build -R fs_update_job
+    if(WIN32)
+        add_executable(fs_update_job_test tests/fs_update_job_test.cpp src/fs_update_job.cpp
+            src/fs_update_apply.cpp)
+        target_include_directories(fs_update_job_test PRIVATE src)
+        target_link_libraries(fs_update_job_test PRIVATE winhttp bcrypt)
+        add_test(NAME fs_update_job COMMAND fs_update_job_test)
+    endif()
+    # The Discord connection against a pipe made by the test: ctest --test-dir build -R fs_discord
+    if(WIN32)
+        add_executable(fs_discord_test tests/fs_discord_test.cpp src/fs_discord.cpp)
+        target_include_directories(fs_discord_test PRIVATE src)
+        target_compile_features(fs_discord_test PRIVATE cxx_std_20)
+        add_test(NAME fs_discord COMMAND fs_discord_test)
+    endif()
+    # The fairy read from the cartridge: ctest --test-dir build -R fs_fairy
+    add_executable(fs_fairy_test tests/fs_fairy_test.cpp src/fs_fairy.cpp)
+    target_include_directories(fs_fairy_test PRIVATE src)
+    add_test(NAME fs_fairy COMMAND fs_fairy_test)
+    # Where the program's window goes: ctest --test-dir build -R fs_window
+    if(TARGET SDL2::SDL2)
+        add_executable(fs_window_test tests/fs_window_test.cpp src/fs_window.cpp src/fs_ui_prefs.cpp)
+        target_include_directories(fs_window_test PRIVATE src)
+        target_link_libraries(fs_window_test PRIVATE SDL2::SDL2)
+        add_test(NAME fs_window COMMAND fs_window_test)
+    endif()
     # Launcher theme and language file: ctest --test-dir build -R fs_ui_prefs
     add_executable(fs_ui_prefs_test tests/fs_ui_prefs_test.cpp src/fs_ui_prefs.cpp)
     target_include_directories(fs_ui_prefs_test PRIVATE src)
@@ -335,6 +417,19 @@ if(BUILD_TESTING)
     add_executable(fs_tween_test tests/fs_tween_test.cpp)
     target_include_directories(fs_tween_test PRIVATE src)
     add_test(NAME fs_tween COMMAND fs_tween_test)
+    # The main menu's entries: ctest --test-dir build -R fs_menu
+    add_executable(fs_menu_test tests/fs_menu_test.cpp src/fs_menu.cpp)
+    target_include_directories(fs_menu_test PRIVATE src)
+    add_test(NAME fs_menu COMMAND fs_menu_test)
+    # The launcher's background geometry: ctest --test-dir build -R fs_backdrop
+    add_executable(fs_backdrop_test tests/fs_backdrop_test.cpp src/fs_backdrop.cpp)
+    target_include_directories(fs_backdrop_test PRIVATE src)
+    add_test(NAME fs_backdrop COMMAND fs_backdrop_test)
+    # The stage areas behind the launcher, read from an invented cartridge image:
+    # ctest --test-dir build -R fs_maps
+    add_executable(fs_maps_test tests/fs_maps_test.cpp src/fs_maps.cpp)
+    target_include_directories(fs_maps_test PRIVATE src)
+    add_test(NAME fs_maps COMMAND fs_maps_test)
     # The Local page's pictures, read from an invented cartridge image:
     # ctest --test-dir build -R fs_link_portraits
     add_executable(fs_link_portraits_test tests/fs_link_portraits_test.cpp
@@ -343,13 +438,18 @@ if(BUILD_TESTING)
     add_test(NAME fs_link_portraits COMMAND fs_link_portraits_test)
     # Controller assignment, with SDL virtual controllers: ctest --test-dir build -R fs_pads
     if(GBAGAME_RECOMP_UI)
-        add_executable(fs_pads_test tests/fs_pads_test.cpp src/fs_pads.cpp src/fs_prefs.cpp)
+        add_executable(fs_pads_test tests/fs_pads_test.cpp src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp)
         target_include_directories(fs_pads_test PRIVATE src)
         target_link_libraries(fs_pads_test PRIVATE SDL2::SDL2)
         add_test(NAME fs_pads COMMAND fs_pads_test)
+        # The controller layouts: ctest --test-dir build -R fs_pad_bind
+        add_executable(fs_pad_bind_test tests/fs_pad_bind_test.cpp src/fs_pad_bind.cpp)
+        target_include_directories(fs_pad_bind_test PRIVATE src)
+        target_link_libraries(fs_pad_bind_test PRIVATE SDL2::SDL2)
+        add_test(NAME fs_pad_bind COMMAND fs_pad_bind_test)
         # The Local page's device indicators: ctest --test-dir build -R fs_activity
         add_executable(fs_activity_test tests/fs_activity_test.cpp src/fs_activity.cpp
-            src/fs_pads.cpp src/fs_prefs.cpp)
+            src/fs_pads.cpp src/fs_pad_bind.cpp src/fs_prefs.cpp)
         target_include_directories(fs_activity_test PRIVATE src)
         target_link_libraries(fs_activity_test PRIVATE SDL2::SDL2)
         add_test(NAME fs_activity COMMAND fs_activity_test)

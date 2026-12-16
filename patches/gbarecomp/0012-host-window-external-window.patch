@@ -1,0 +1,250 @@
+From: Jesús <jesus33050@gmail.com>
+Subject: [PATCH] host_window: let a host lend the window
+
+A host with its own menus (drawn with OpenGL) wants the game to open in the
+same window, so that no second window appears.
+
+HostWindow::set_external_window() lends an SDL_WINDOW_OPENGL window to every
+window opened afterwards: it is drawn on and never destroyed, its title is the
+host's, and the fullscreen mode is read and changed through the host's two
+functions. The renderer on a lent window is SDL's "opengl" one: after a
+Direct3D 11 swapchain the host's OpenGL no longer shows on that window.
+HostWindow::set_fade() covers the picture with black by an amount, for the
+change from the menus to the game and back. Without a lent window the
+behaviour is the same as before. The no-SDL and web backends do nothing.
+
+Used by FourSwordsRecomp's single window. Written on top of 0007 and 0008.
+
+---
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index d667a0d..f3ae050 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -340,7 +340,11 @@ HostWindow* g_haptic_window = nullptr;
+ // Settings-menu requests from game policies (any thread; consumed by pump).
+ std::atomic<bool> g_settings_menu_requested{false};
+ 
++ExternalWindow g_external;   // HostWindow::set_external_window
++
+ struct Backend {
++    bool external = false;       // `window` is the host's: never destroyed here
++    float fade = 0.0f;           // HostWindow::set_fade
+     SDL_Window*   window   = nullptr;
+     SDL_Renderer* renderer = nullptr;
+     SDL_Texture*  texture  = nullptr;
+@@ -1627,6 +1631,21 @@ bool runtime_ui_event(RecompRuntimeUi* ui, const SDL_Event& e) {
+ 
+ }  // namespace
+ 
++void HostWindow::set_external_window(const ExternalWindow& external) { g_external = external; }
++
++namespace {
++// Only a window of our own is destroyed.
++void destroy_window(Backend* b) {
++    if (b->window && !b->external) SDL_DestroyWindow(b->window);
++    b->window = nullptr;
++}
++}  // namespace
++
++void HostWindow::set_fade(float black) {
++    if (!open_ || !impl_) return;
++    static_cast<Backend*>(impl_)->fade = black < 0.0f ? 0.0f : black > 1.0f ? 1.0f : black;
++}
++
+ HostWindow::HostWindow() = default;
+ 
+ HostWindow::~HostWindow() {
+@@ -1738,11 +1757,19 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+     if (orientation_policy_ == 2) window_flags |= SDL_WINDOW_RESIZABLE;
+     window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS;
+ #endif
+-    b->window = SDL_CreateWindow(title ? title : "gbarecomp",
+-                                 SDL_WINDOWPOS_CENTERED,
+-                                 SDL_WINDOWPOS_CENTERED,
+-                                 win_w, win_h,
+-                                 window_flags);
++    if (g_external.window) {
++        b->external = true;
++        b->window = g_external.window;
++        b->fullscreen = g_external.fullscreen && g_external.fullscreen() ? 1 : 0;
++        if (g_external.title) b->title = g_external.title;
++        SDL_SetWindowTitle(b->window, b->title.c_str());
++    } else {
++        b->window = SDL_CreateWindow(title ? title : "gbarecomp",
++                                     SDL_WINDOWPOS_CENTERED,
++                                     SDL_WINDOWPOS_CENTERED,
++                                     win_w, win_h,
++                                     window_flags);
++    }
+     if (!b->window) {
+         std::fprintf(stderr, "host_window: SDL_CreateWindow failed: %s\n",
+                      SDL_GetError());
+@@ -1779,9 +1806,14 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+     // can opt in with GBARECOMP_VSYNC=1. GBARECOMP_NO_VSYNC remains the final
+     // override for existing launch scripts and A/B diagnostics.
+ #if defined(_WIN32)
+-    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "direct3d11",
+-                            SDL_HINT_DEFAULT);
++    if (!b->external) {
++        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "direct3d11",
++                                SDL_HINT_DEFAULT);
++    }
+ #endif
++    if (b->external) {
++        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "opengl", SDL_HINT_OVERRIDE);
++    }
+     const char* vsync_env = std::getenv("GBARECOMP_VSYNC");
+     const char* no_vsync_env = std::getenv("GBARECOMP_NO_VSYNC");
+     const bool vsync_requested =
+@@ -1811,7 +1843,7 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+     if (!b->renderer) {
+         std::fprintf(stderr, "host_window: SDL_CreateRenderer failed: %s\n",
+                      SDL_GetError());
+-        SDL_DestroyWindow(b->window);
++        destroy_window(b);
+         delete b;
+         return false;
+     }
+@@ -1859,7 +1891,7 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+         std::fprintf(stderr, "host_window: SDL_CreateTexture failed: %s\n",
+                      SDL_GetError());
+         SDL_DestroyRenderer(b->renderer);
+-        SDL_DestroyWindow(b->window);
++        destroy_window(b);
+         delete b;
+         return false;
+     }
+@@ -1873,7 +1905,7 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+     if (!runtime_imgui_init(b)) {
+         SDL_DestroyTexture(b->texture);
+         SDL_DestroyRenderer(b->renderer);
+-        SDL_DestroyWindow(b->window);
++        destroy_window(b);
+         delete b;
+         return false;
+     }
+@@ -2117,6 +2149,7 @@ void HostWindow::push_audio_samples(const int16_t* samples, std::size_t count) {
+ void HostWindow::set_title(const char* title) {
+     if (!open_ || !impl_ || !title) return;
+     auto* b=static_cast<Backend*>(impl_);
++    if (b->external && g_external.title) return;   // the host named its window
+     b->title=title;
+     SDL_SetWindowTitle(b->window,title);
+ }
+@@ -2138,7 +2171,7 @@ void HostWindow::close() {
+     destroy_sharp_texture(b);
+     if (b->texture)   SDL_DestroyTexture(b->texture);
+     if (b->renderer)  SDL_DestroyRenderer(b->renderer);
+-    if (b->window)    SDL_DestroyWindow(b->window);
++    destroy_window(b);
+     delete b;
+     impl_ = nullptr;
+     open_ = false;
+@@ -2387,6 +2420,17 @@ void HostWindow::present(const uint8_t* rgb888, unsigned sampled_w, unsigned sam
+ #endif
+     render_host_layers(b);
+     draw_host_ui(b);
++    if (b->fade > 0.0f) {
++        SDL_BlendMode blend = SDL_BLENDMODE_NONE;
++        SDL_GetRenderDrawBlendMode(b->renderer, &blend);
++        Uint8 r = 0, g = 0, bl = 0, al = 0;
++        SDL_GetRenderDrawColor(b->renderer, &r, &g, &bl, &al);
++        SDL_SetRenderDrawBlendMode(b->renderer, SDL_BLENDMODE_BLEND);
++        SDL_SetRenderDrawColor(b->renderer, 0, 0, 0, static_cast<Uint8>(b->fade * 255.0f + 0.5f));
++        SDL_RenderFillRect(b->renderer, nullptr);
++        SDL_SetRenderDrawColor(b->renderer, r, g, bl, al);
++        SDL_SetRenderDrawBlendMode(b->renderer, blend);
++    }
+     // MC-WS-002: time the present itself (vsync blocks here — or doesn't)
+     // and stamp the DWM refresh counter into the cadence ring.
+     if (b->cadence.active()) {
+@@ -2490,6 +2534,13 @@ void HostWindow::set_fullscreen(int mode) {
+ #endif
+     if (mode < 0) mode = 0;
+     if (mode > 2) mode = 2;
++    if (b->external) {
++        if (!g_external.set_fullscreen) return;
++        g_external.set_fullscreen(mode != 0);
++        b->fullscreen = mode != 0 ? 1 : 0;
++        log_display_mode(b->window, b->fullscreen ? "fullscreen-borderless" : "windowed");
++        return;
++    }
+     if (b->fullscreen == mode) return;
+     // 0 windowed, 1 borderless desktop, 2 exclusive fullscreen.
+     Uint32 flag = mode == 2 ? SDL_WINDOW_FULLSCREEN
+@@ -2516,7 +2567,9 @@ void HostWindow::set_gamepad_enabled(bool enabled) {
+ 
+ int HostWindow::fullscreen() const {
+     if (!open_ || !impl_) return 0;
+-    return static_cast<const Backend*>(impl_)->fullscreen;
++    const auto* b = static_cast<const Backend*>(impl_);
++    if (b->external && g_external.fullscreen) return g_external.fullscreen() ? 1 : 0;
++    return b->fullscreen;
+ }
+ 
+ void HostWindow::adjust_scale(int delta) {
+@@ -3004,6 +3057,8 @@ HostWindow::Events HostWindow::pump() {
+             Uint16 mods = e.key.keysym.mod;
+             if (sym == SDLK_ESCAPE) {
+                 ev.quit = true;
++            } else if (sym == SDLK_F11 && b->external) {
++                ev.toggle_fullscreen = true;   // as in the host's menus
+             } else if (sym >= SDLK_F1 && sym <= SDLK_F9) {
+                 int slot = static_cast<int>(sym - SDLK_F1) + 1;
+                 if (mods & KMOD_SHIFT) ev.save_slot = slot;
+@@ -3200,6 +3255,8 @@ bool HostWindow::open(int /*scale*/, int /*base_w*/, int /*base_h*/,
+ 
+ void HostWindow::close() { open_ = false; }
+ void HostWindow::set_title(const char*) {}
++void HostWindow::set_external_window(const ExternalWindow&) {}
++void HostWindow::set_fade(float) {}
+ 
+ bool HostWindow::set_surface_size(int /*base_w*/, int /*base_h*/) {
+     return false;
+diff --git a/src/runtime/host_window.h b/src/runtime/host_window.h
+index 0497a4b..5fd0a7d 100644
+--- a/src/runtime/host_window.h
++++ b/src/runtime/host_window.h
+@@ -47,6 +47,16 @@ struct HostUiHooks {
+     void (*draw)(void* context, SDL_Window* window, SDL_Renderer* renderer) = nullptr;
+ };
+ 
++// A window the host made and keeps: the game draws on it and never destroys it.
++// It has SDL_WINDOW_OPENGL, so the renderer used on it is SDL's "opengl" one: a
++// Direct3D 11 swapchain would leave the window unable to show OpenGL again.
++struct ExternalWindow {
++    SDL_Window* window = nullptr;
++    void (*set_fullscreen)(bool on) = nullptr;   // the host owns the mode
++    bool (*fullscreen)() = nullptr;
++    const char* title = nullptr;                 // kept over open()'s and set_title()'s
++};
++
+ class HostWindow {
+ public:
+     HostWindow();
+@@ -59,6 +69,12 @@ public:
+     // backend. When false, open() always fails.
+     static bool is_available();
+ 
++    // Lends `external` to every window opened from now on; ExternalWindow{}
++    // takes it back, and windows are created again.
++    static void set_external_window(const ExternalWindow& external);
++    // How much black covers the picture at the next presents: 0 none, 1 all.
++    void set_fade(float black);
++
+     // Open a window. `scale` is the integer scale factor applied to
+     // the logical surface, whose size is `base_w` x `base_h` (240x160 for the
+     // faithful view, wider when view-area expansion is active). Returns false on
+diff --git a/src/runtime/host_window_web.cpp b/src/runtime/host_window_web.cpp
+index 1e3d969..77a9dc2 100644
+--- a/src/runtime/host_window_web.cpp
++++ b/src/runtime/host_window_web.cpp
+@@ -462,6 +462,8 @@ void HostWindow::set_view_margins(std::uint32_t l,std::uint32_t r,std::uint32_t
+ }
+ void HostWindow::set_host_overlay(void (*overlay)(HostOverlay*)) { if(impl_) backend(impl_)->host_overlay=overlay; }
+ void HostWindow::set_host_ui(const HostUiHooks&) {}
++void HostWindow::set_external_window(const ExternalWindow&) {}
++void HostWindow::set_fade(float) {}
+ void HostWindow::set_screen_model(const char*) {}
+ float HostWindow::px_per_mm() const { return impl_ ? geometry(*backend(impl_)).px_per_mm : 96.0f/25.4f; }
+ void HostWindow::set_presentation_anchor_top(bool anchor_top) { if(impl_) backend(impl_)->shared.control.anchorTop=anchor_top?1:0; }

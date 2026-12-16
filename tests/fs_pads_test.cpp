@@ -15,6 +15,7 @@
 #include <system_error>
 #include <vector>
 
+#include "fs_pad_bind.h"
 #include "fs_pads.h"
 #include "fs_prefs.h"
 
@@ -29,7 +30,7 @@ void check(bool ok, const char* what, int line) {
 }
 #define CHECK(x) check((x), #x, __LINE__)
 
-constexpr std::uint16_t kA = 1, kB = 2, kRight = 16, kUp = 64;
+constexpr std::uint16_t kA = 1, kB = 2, kRight = 16, kUp = 64, kR = 256, kL = 512;
 
 // A virtual controller of a given model. Same name and IDs = same model
 // (the same SDL GUID), like two pads of one brand.
@@ -56,6 +57,11 @@ Virtual attach(const char* name, Uint16 product) {
     SDL_PumpEvents();
     pad.instance = SDL_JoystickGetDeviceInstanceID(device);
     pad.handle = SDL_JoystickOpen(device);
+    // A trigger at rest reads its lowest value, not the middle.
+    if (pad.handle) {
+        SDL_JoystickSetVirtualAxis(pad.handle, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
+        SDL_JoystickSetVirtualAxis(pad.handle, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+    }
     return pad;
 }
 
@@ -123,16 +129,50 @@ void assignment_and_buttons() {
     const Virtual* of_p1 = seats.instance(0) == a.instance ? &a : seats.instance(0) == b.instance ? &b : &c;
     const Virtual* of_p2 = seats.instance(1) == a.instance ? &a : seats.instance(1) == b.instance ? &b : &c;
     const Virtual* nobody = (&a != of_p1 && &a != of_p2) ? &a : (&b != of_p1 && &b != of_p2) ? &b : &c;
-    press(*of_p1, SDL_CONTROLLER_BUTTON_A, true);
+    // Not a Nintendo pad: SDL's B is the right-hand button, the game's A.
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, true);
     frames(seats, 1);
     CHECK(seats.buttons(0) == kA && seats.buttons(1) == 0);
-    press(*of_p1, SDL_CONTROLLER_BUTTON_A, false);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, false);
     press(*of_p2, SDL_CONTROLLER_BUTTON_DPAD_UP, true);
-    press(*of_p2, SDL_CONTROLLER_BUTTON_B, true);
+    press(*of_p2, SDL_CONTROLLER_BUTTON_A, true);
     frames(seats, 1);
     CHECK(seats.buttons(0) == 0 && seats.buttons(1) == (kUp | kB));
     press(*of_p2, SDL_CONTROLLER_BUTTON_DPAD_UP, false);
-    press(*of_p2, SDL_CONTROLLER_BUTTON_B, false);
+    press(*of_p2, SDL_CONTROLLER_BUTTON_A, false);
+    // The triggers press L and R like the shoulder buttons.
+    SDL_JoystickSetVirtualAxis(of_p1->handle, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767);
+    SDL_JoystickSetVirtualAxis(of_p1->handle, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
+    frames(seats, 1);
+    CHECK(seats.buttons(0) == (kL | kR));
+    SDL_JoystickSetVirtualAxis(of_p1->handle, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
+    SDL_JoystickSetVirtualAxis(of_p1->handle, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+    frames(seats, 1);
+    CHECK(seats.buttons(0) == 0);
+    // A layout of the pad's own family: A moved to the lower button, which the
+    // other input gives up (they swap).
+    using fsr::padbind::Family;
+    using fsr::padbind::Input;
+    using fsr::padbind::Part;
+    fsr::padbind::assign(Family::Xbox, Input::A, Part::South);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_A, true);   // SDL's A is the lower button here
+    frames(seats, 1);
+    CHECK(seats.buttons(0) == kA);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_A, false);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, true);   // the right-hand one is B's now
+    frames(seats, 1);
+    CHECK(seats.buttons(0) == kB);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, false);
+    fsr::padbind::reset(Family::Xbox);
+    // The face buttons by position: SDL's B is the right-hand one on an Xbox pad and
+    // the lower one on a Nintendo pad, whose buttons SDL names by their letters.
+    SDL_GameController* controller = SDL_GameControllerFromInstanceID(of_p1->instance);
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, true);
+    SDL_JoystickUpdate();
+    CHECK(fsr::padbind::part_down(controller, Part::East, SDL_CONTROLLER_TYPE_XBOX360));
+    CHECK(!fsr::padbind::part_down(controller, Part::South, SDL_CONTROLLER_TYPE_XBOX360));
+    CHECK(fsr::padbind::part_down(controller, Part::South, SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO));
+    press(*of_p1, SDL_CONTROLLER_BUTTON_B, false);
     press(*nobody, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true);
     frames(seats, 1);
     CHECK(seats.buttons(0) == 0 && seats.buttons(1) == 0);
@@ -156,6 +196,7 @@ void unplug_and_replug() {
     detach(p2);
     frames(seats, 1);
     CHECK(seats.missing() == 1);
+    CHECK(seats.lost(1) && !seats.lost(0));
     frames(seats, kScan * 3);
     CHECK(seats.instance(1) < 0 && seats.missing() == 1);
 
@@ -220,6 +261,7 @@ void plan_without_pad_waits() {
     fsr::PadSeats seats({0, 1, fsr::kNoPad, fsr::kNoPad}, 3, {});
     CHECK(seats.instance(0) == a.instance && seats.instance(1) < 0 && seats.instance(2) < 0);
     CHECK(seats.missing() < 0);   // never had one: not "disconnected"
+    CHECK(!seats.lost(1) && !seats.lost(2));
     Virtual b = attach("Pad B", 2);
     frames(seats, kScan);
     CHECK(seats.instance(1) == b.instance);

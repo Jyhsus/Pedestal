@@ -37,6 +37,9 @@
 #include "fs_bios.h"
 #include "fs_boot.h"
 #include "fs_save.h"
+#if defined(GBAGAME_RECOMP_UI)
+#include "fs_sounds.h"
+#endif
 #if defined(GBAGAME_NETPLAY)
 #include "multiplayer_launch.h"
 #include "gba_netplay_build_identity.h"
@@ -45,11 +48,15 @@
 #include "game_launcher_boot.h"
 #include "asset_picker.h"
 #include "fs_modes.h"
+#include "fs_pad_bind.h"
 #include "fs_prefs.h"
 #include "fs_prepare.h"
+#include "fs_update_apply.h"
+#include "fs_update_job.h"
 #include "fs_gl_notice.h"
 #include "fs_sala.h"
 #include "fs_slots_ui.h"
+#include "fs_window.h"
 #include "fs_ui_prefs.h"
 #include "fs_volume.h"
 #endif
@@ -254,11 +261,17 @@ int main(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
 
 #if defined(GBAGAME_RECOMP_UI)
+    const fsr::sounds::Rip rip = fsr::sounds::take_rip_argument(args);
+    if (rip == fsr::sounds::Rip::Busy) return 0;
     // Option B (docs/DESIGN.md section 12): "Pedestal.exe" holds the launcher only. A
     // game already prepared for this build starts at once; otherwise the launcher's
     // Prepare page makes it from the player's ROM.
     const bool open_local = take_flag(args, "--open-local");
     const std::filesystem::path root = program_folder(argv[0]);
+    // An update cut short is undone before anything else, and what a finished one left is cleared.
+    // The files just put back may not be the ones this program was loaded from.
+    // Not in a recording run: it would open the program where nothing was asked for.
+    if (rip == fsr::sounds::Rip::No && fsr::update::tidy(root) && fsr::update::start_program(root)) return 0;
     bool marker_failed = false;
     bool other_running = false;
     std::string marker_note;
@@ -401,6 +414,9 @@ int main(int argc, char** argv) {
     // above never gets here, and scripted runs leave the file alone.
     const std::filesystem::path prefs_file =
         program_folder(argv[0]) / fsr::prefs::kFileName;
+    // The controller buttons of each family of pad (fs_pad_bind.h), kept beside it.
+    fsr::padbind::set_file(prefs_file.parent_path() / fsr::padbind::kFileName);
+    fsr::padbind::load();
     fsr::LocalPlan last_local;
     if (from_launcher) fsr::prefs::load(prefs_file, last_local);
     // The game volume (config.ini, shared with the pause menu): a new installation
@@ -415,7 +431,16 @@ int main(int argc, char** argv) {
     // The launcher's theme and language (fs_ui_prefs.h), next to the program.
     const std::filesystem::path ui_file =
         prefs_file.parent_path() / fsr::ui::kFileName;
+    // Section 12: one window, "Pedestal", for the launcher and the game. Without
+    // it (no video, or a scripted run) each makes its own, as before.
+    struct OneWindow {
+        ~OneWindow() { fsr::window::finish(); }   // on every way out
+    } one_window;
+    if (from_launcher && !fsr::window::lend(ui_file)) {
+        std::fprintf(stderr, "[fsr] no window of the program's own: the launcher and the game open theirs\n");
+    }
     for (;;) {
+        fsr::window::flush_input();
         std::vector<std::string> run_args = args;
         // "Skip the launcher" would lead straight to single player: while that
         // mode is closed the launcher is shown anyway, and the saved choice kept.
@@ -431,9 +456,12 @@ int main(int argc, char** argv) {
                 fsr::sala::Setup setup;
                 setup.ui_file = ui_file;
                 setup.local = last_local;
+                if (from_launcher) setup.prefs_file = prefs_file;
                 setup.fixed_slot = slot;
+                setup.version = FSR_VERSION;
                 setup.rom_sha1 = kRomSha1;
                 setup.open_local = open_local;
+                setup.install_root = root;
                 setup.ignore_marker = marker_failed;
                 setup.busy = other_running;
                 setup.prepare_note = marker_note;
@@ -453,6 +481,19 @@ int main(int argc, char** argv) {
                 return fsr::sala::opengl_failed() ? fsr::kExitNoOpenGL : 0;
             }
             if (pages) chosen = pages->result();
+            // Settings may have changed the local picture and kept it.
+            if (pages && from_launcher) {
+                fsr::LocalPlan kept = last_local;
+                fsr::prefs::load(prefs_file, kept);
+                last_local.integer_scale = kept.integer_scale;
+                last_local.wide = kept.wide;
+                last_local.soft_pixels = kept.soft_pixels;
+                last_local.fps = kept.fps;
+                last_local.smooth = kept.smooth;
+                last_local.smooth_hz = kept.smooth_hz;
+                last_local.tick60 = kept.tick60;
+                fsr::prefs::apply_flags(local_flags, last_local);
+            }
         }
         if (fsr::prepare::launcher_only()) {
             // The launcher-only program has no game to run: after a preparation it
@@ -512,6 +553,7 @@ int main(int argc, char** argv) {
                 local_opts.netplay = fsr::make_local_launch(session);
                 std::vector<char*> av;
                 for (auto& a : run_args) av.push_back(a.data());
+                fsr::window::flush_input();
                 const int rc = gbarecomp::run_game(static_cast<int>(av.size()), av.data(), local_opts);
                 if (!fsr::quit_to_menu()) return rc;   // window closed, as in single player
                 // The pause menu may have changed these and kept them (fs_prefs.h).

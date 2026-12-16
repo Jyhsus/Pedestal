@@ -1,4 +1,5 @@
 #include "fs_slots_ui.h"
+#include "fs_crystal.h"
 
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -24,6 +25,7 @@
 #include "fs_modes.h"
 #include "fs_save.h"
 #include "fs_ui_prefs.h"
+#include "fs_window.h"
 
 // The cartridge's own "CHOOSE A FILE" is skipped (--slot), so this screen is
 // where files are made and named. The name rules are the game's: 1 to 6
@@ -162,6 +164,13 @@ public:
     const std::string& folder_problem() const { return folder_problem_; }
     const std::filesystem::path& save_path() const { return paths_.save_path; }
     void reload();
+    bool create_file(int file, const std::string& name) { error_.clear(); return edit(&Image::create, file, name); }
+    bool rename_file(int file, const std::string& name) { error_.clear(); return edit(&Image::rename, file, name); }
+    bool erase_file(int file) { error_.clear(); return erase(file); }
+    const std::string& error() const { return error_; }
+    bool writable(int file) const {
+        return folder_problem_.empty() && !books_[file >= save::kSlotCount].broken;
+    }
     // Keyboard and pad focus on the first file when the rows are next drawn.
     void focus_first() { focus_first_ = true; }
 
@@ -224,6 +233,7 @@ void SlotScreenImpl::note_open_list() {
 
 void SlotScreenImpl::reload() {
     slots_ = {};
+    error_.clear();   // an old write error; an unreadable .sav sets it again below
     recovered_ = 0;
     folder_problem_.clear();
     save::can_write_beside(paths_.save_path, &folder_problem_);
@@ -635,7 +645,6 @@ const char* SlotScreenImpl::slot_rows(int& result, bool can_play) {
     const char* open_popup = nullptr;
     const bool spanish = ui::language() == ui::Language::Spanish;
     const float button_w = spanish ? 130.0f : 110.0f;
-    const float name_x = spanish ? 140.0f : 90.0f;
     const ImGuiStyle& style = ImGui::GetStyle();
     ImVec2 inset = style.WindowPadding;
     // All the files and the lines under them fit the launcher's smallest window:
@@ -658,25 +667,26 @@ const char* SlotScreenImpl::slot_rows(int& result, bool can_play) {
         const float width = ImGui::GetContentRegionAvail().x;
         const ImVec2 end(at.x + width, at.y + row_h);
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        // The launcher's body clears ChildBg; its popup colour is the panel.
-        const ImGuiCol fill = style.Colors[ImGuiCol_ChildBg].w > 0.0f ? ImGuiCol_ChildBg
-                                                                     : ImGuiCol_PopupBg;
-        draw->AddRectFilled(at, end, ImGui::GetColorU32(fill), style.ChildRounding);
-        draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), style.ChildRounding);
+        // The look of the original's file screen (fs_crystal.h): a navy bar, the number in a
+        // diamond, and the name on an orange tab when a game is saved in it.
+        const int buttons = slots_[i].used ? (playable ? 3 : 2) : 1;
+        const float buttons_w = buttons * button_w + (buttons - 1) * style.ItemSpacing.x;
+        const float tab_w = std::clamp(width - 34.0f - buttons_w - inset.x - 28.0f, 100.0f, 340.0f);
+        crystal::file_bar(draw, at, end, style.ChildRounding + 6.0f, slots_[i].used, tab_w);
+        crystal::number_diamond(draw, ImVec2(at.x + 17.0f, at.y + row_h * 0.5f), 13.0f, i + 1,
+                                ImGui::GetFont());
         const float row_y = at.y + inset.y;
-        ImGui::SetCursorScreenPos(ImVec2(at.x + inset.x, row_y));
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(tr("FILE %d", "ARCHIVO %d"), i + 1);
-        ImGui::SameLine();
-        ImGui::SetCursorScreenPos(ImVec2(at.x + inset.x + name_x, row_y));
+        ImGui::SetCursorScreenPos(ImVec2(at.x + 34.0f + 14.0f, row_y));
         ImGui::AlignTextToFramePadding();
         if (slots_[i].used) {
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
             ImGui::TextUnformatted(slots_[i].name.c_str());
+            ImGui::PopStyleColor();
         } else {
-            ImGui::TextDisabled("%s", unreadable ? "-" : tr("Empty", "Vacío"));
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(170, 195, 255, 255));
+            ImGui::TextUnformatted(unreadable ? "-" : tr("Empty", "Vac\xC3\xADo"));
+            ImGui::PopStyleColor();
         }
-
-        const int buttons = slots_[i].used ? (playable ? 3 : 2) : 1;
         ImGui::SameLine();
         ImGui::SetCursorScreenPos(ImVec2(
             end.x - inset.x - buttons * button_w - (buttons - 1) * style.ItemSpacing.x, row_y));
@@ -822,6 +832,11 @@ void SlotPanel::reopen_local() { impl_->reopen_local(); }
 bool SlotPanel::pad_held(const LocalPad& pad, int button) {
     return impl_->pad_pressed(pad, button);
 }
+bool SlotPanel::create_file(int file, const std::string& name) { return impl_->create_file(file, name); }
+bool SlotPanel::rename_file(int file, const std::string& name) { return impl_->rename_file(file, name); }
+bool SlotPanel::erase_file(int file) { return impl_->erase_file(file); }
+const std::string& SlotPanel::error() const { return impl_->error(); }
+bool SlotPanel::writable(int file) const { return impl_->writable(file); }
 LocalPlan& SlotPanel::local() { return impl_->local(); }
 const std::array<save::Slot, save::kFileCount>& SlotPanel::slots() const { return impl_->slots(); }
 bool SlotPanel::broken() const { return impl_->broken(); }
@@ -925,6 +940,7 @@ int run_slot_screen(SlotScreen& paths) {
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
+        window::pace_frame(window);
     }
     if (result == kSlotScreenLocal) paths.local = screen.local();
 
