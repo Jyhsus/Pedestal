@@ -120,7 +120,7 @@ for d in $DLLS; do cp "$M/bin/$d" "$TOOLS/bin/"; done
 L=prebuilt/lib/
 LIBS="-mwindows -Wl,--start-group ${L}libgbarecomp_runtime.a ${L}libgbarecomp_debug.a ${L}libgbarecomp_gba.a ${L}libgbarecomp_armv4t.a -Wl,--end-group ${L}libgbarecomp_netplay.a ${L}libgame_launcher_ui.a ${L}libgbarecomp_netplay.a ${L}libgbarecomp_runtime.a ${L}libgbarecomp_debug.a ${L}libgbarecomp_recompile_core.a ${L}libgbarecomp_heal_gate.a ${L}libgbarecomp_gba.a ${L}libgbarecomp_armv4t.a ${L}libSDL2.dll.a -lcomdlg32 -luser32 -lwinmm -lwinhttp ${L}libretcomm_rbengine.a -lopengl32 -ld2d1 -ldwrite -lwindowscodecs -lole32 -lopengl32 -ld2d1 -ldwrite -lwindowscodecs -lole32 ${L}librecomp_launcher_netplay.a ${L}librecomp_net.a -lws2_32 -liphlpapi -lbcrypt -lshell32 ${L}libSDL2.dll.a -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32"
 HEAD="fs_boot fs_save fs_wide fs_bios"
-TAIL="main fs_sysinfo fs_join fs_select fs_manage fs_local fs_pads fs_pad_bind fs_prefs fs_rip fs_pause fs_interp fs_full_build manifest"
+TAIL="main fs_sysinfo fs_join fs_select fs_manage fs_local fs_pads fs_pad_bind fs_prefs fs_rip fs_pause fs_interp fs_full_build manifest version"
 printf 'head=%s\ntail=%s\nlibs=%s\n' "$HEAD" "$TAIL" "$LIBS" > "$D/prebuilt/link.txt"
 # Pedestal.exe: the same objects without the generated code and without fs_full_build, with the
 # launcher-only marker and an empty dispatch table (src/fs_launcher_only.cpp)
@@ -131,6 +131,13 @@ cd "$D"
 printf '1 24 "%s"\n' "$(cygpath -m "$HERE")/recomp-ui/windows/recomp_utf8.manifest" > prebuilt/manifest.rc
 windres -O coff prebuilt/manifest.rc prebuilt/obj/manifest.obj
 rm -f prebuilt/manifest.rc
+# Name, version and author for the file's properties, from the same template CMake uses.
+VERSION="$(sed -n 's/.*VERSION \([0-9]*\.[0-9]*\.[0-9]*\) .*/\1/p' "$HERE/CMakeLists.txt" | head -1)"
+[ -n "$VERSION" ] || { echo "no version found in CMakeLists.txt" >&2; exit 1; }
+sed -e "s/@VERSION_COMMAS@/${VERSION//./,},0/g" -e "s/@VERSION@/$VERSION/g" \
+    "$HERE/packaging/pedestal/version.rc.in" > prebuilt/version.rc
+windres -O coff prebuilt/version.rc prebuilt/obj/version.obj
+rm -f prebuilt/version.rc
 # An icon (resource 1, which SDL's window class loads: Explorer, title bar, taskbar), only if the project has one
 # (assets/brand/pedestal.ico, made by tools/brand_render.py from its own logo). The player's link reuses this object, so
 # the game made on the player's PC has it too. Without the file the package is built as before.
@@ -146,7 +153,7 @@ g++ -O3 -DNDEBUG -std=gnu++20 -I"$HERE/src" -c "$HERE/src/fs_launcher_only.cpp" 
 OBJS=""
 for o in $HEAD; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
 OBJS="$OBJS prebuilt/obj/fs_launcher_only.obj"
-for o in main fs_sysinfo fs_join fs_select fs_manage fs_local fs_pads fs_pad_bind fs_prefs fs_rip fs_pause fs_interp manifest${ICONO}; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
+for o in main fs_sysinfo fs_join fs_select fs_manage fs_local fs_pads fs_pad_bind fs_prefs fs_rip fs_pause fs_interp manifest version${ICONO}; do OBJS="$OBJS prebuilt/obj/$o.obj"; done
 # shellcheck disable=SC2086
 g++ -O3 -DNDEBUG -Wl,--stack,16777216 -o Pedestal.exe $OBJS $LIBS
 

@@ -32,10 +32,11 @@ struct Setup {
     // this program's build; empty folder = the game is here and nothing is prepared.
     std::filesystem::path prepare_root;
     std::string build;
+    // Makes the prepared game take this program's place on disk; the pages go on
+    // here, and a game chosen on them is started in it. False when it cannot.
+    std::function<bool()> adopt;
     // The folder of the running program: an update is installed there.
     std::filesystem::path install_root;
-    // --open-local: go on to Local play at once with the remembered ROM.
-    bool open_local = false;
     // The prepared game did not start: offer the preparation again.
     bool ignore_marker = false;
     // Another Pedestal window is preparing in this folder (its lock is taken).
@@ -55,7 +56,6 @@ struct Result {
     int slot = -1;
     LocalPlan local;
     bool shown = false;   // the launcher's window ran with these pages
-    bool handoff = false; // the game was prepared: start it (option B)
 };
 
 // Registers the pages with the launcher for as long as the object lives.

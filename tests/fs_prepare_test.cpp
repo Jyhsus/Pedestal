@@ -51,6 +51,23 @@ int main() {
     CHECK(file_digest(dir / "nothing").empty());
     CHECK(file_digest(dir / kProgramName) != s.exe_hash);
 
+    // One program: the game takes the launcher's name, the launcher is set aside.
+    {
+        const fs::path one = dir / "one";
+        fs::create_directories(one);
+        const fs::path self = one / "Pedestal.exe", old = one / "Pedestal.exe.old";
+        { std::ofstream(self, std::ios::binary) << "launcher"; }
+        CHECK(!become_program(one, self, &err));           // no game yet
+        CHECK(fs::exists(self) && !fs::exists(old));
+        { std::ofstream(one / kProgramName, std::ios::binary) << "game"; }
+        { std::ofstream(one / kMarkerName, std::ios::binary) << "x"; }
+        CHECK(become_program(one, self, &err));
+        CHECK(fs::file_size(self) == 4 && fs::exists(old));
+        CHECK(!fs::exists(one / kProgramName) && !fs::exists(one / kMarkerName));
+        forget_old(self);
+        CHECK(!fs::exists(old));
+    }
+
 #if defined(_WIN32)
     // The folder's lock: free, then held by another handle, then free again.
     CHECK(!busy(dir));

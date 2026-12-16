@@ -134,6 +134,14 @@ bool open(const std::filesystem::path& ui_file) {
     return true;
 }
 
+void remember() {
+    if (!g_window || g_fullscreen) return;
+    ui::Prefs prefs;
+    ui::load(g_ui_file, prefs);
+    read_place(prefs);
+    keep(prefs);
+}
+
 void close() {
     if (!g_window) return;
     ui::Prefs prefs;

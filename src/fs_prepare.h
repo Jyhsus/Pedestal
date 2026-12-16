@@ -147,6 +147,27 @@ private:
     int total_files_ = 0;
 };
 
+// One program in the folder: the prepared game takes the name of `self`, the
+// launcher-only program that is running. That one is set aside, hidden, as
+// "<name>.old" until forget_old() removes it, and the marker goes. False, with
+// `error` and nothing changed, when the files cannot be moved.
+bool become_program(const std::filesystem::path& root, const std::filesystem::path& self,
+                    std::string* error);
+// Removes what become_program() set aside, trying for up to half a minute while
+// that program is still ending: call it on a thread of its own.
+void forget_old(const std::filesystem::path& self);
+
+// A program handing its window over to another: the one that leaves expects a
+// signal, and waits for it (answering its window meanwhile) so that the screen is
+// never empty between the two. The one that arrives calls signal_ready().
+void expect_ready();
+void wait_ready();
+void signal_ready();
+
+// Starts the program `exe` in its folder and returns at once.
+bool start_program_at(const std::filesystem::path& exe, const std::vector<std::string>& arguments,
+                      std::string* error);
+
 // Starts FourSwordsRecomp.exe from `root` with `arguments` and returns at once
 // (the caller exits). False, with `error`, when it cannot be started.
 bool start_prepared(const std::filesystem::path& root, const std::vector<std::string>& arguments,

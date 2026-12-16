@@ -25,6 +25,7 @@ inline constexpr std::uint32_t kGraphics = 0x0844DD74;     // starts with the pl
 inline constexpr std::uint32_t kPieceLists = 0x0862F52C;   // per sprite, then per frame
 inline constexpr std::uint32_t kLinkSprite = 0;
 inline constexpr std::uint32_t kWalkDown = 6;              // its walk facing the viewer
+inline constexpr std::uint32_t kWalkSide = 7;              // its walk to the left
 inline constexpr std::uint32_t kStandDown = 2;             // standing, facing the viewer
 
 // One picture of the walk: a colour number per pixel, 0 transparent, and how
@@ -41,12 +42,19 @@ struct Walk {
     // The first picture of the standing animation, in which the game goes on to
     // blink; only that one is read.
     std::vector<std::uint8_t> standing;
+    // Where the character's own position falls in the pictures.
+    int origin_x = 0, origin_y = 0;
 
     unsigned length() const;     // game frames of one repetition
     // The step shown at a game frame, counted from any origin, and how many
     // frames are left of it, this one included.
     std::size_t step_at(std::uint64_t frame, unsigned* left = nullptr) const;
 };
+
+// Chosen frames of Link, one step each, on one canvas: the standing turns and
+// the raised arm of the preparing page. Empty, with the reason, as decode().
+std::optional<Walk> poses(const std::uint8_t* rom, std::size_t size,
+                          const std::vector<unsigned>& frames, std::string* why = nullptr);
 
 // A seat's standing picture as an image for a texture: each pixel `scale` by
 // `scale`, one clear pixel around it, each value R, G, B, A from the low byte,
@@ -56,6 +64,7 @@ std::vector<std::uint32_t> picture(const Walk& walk, int seat, int scale, int& w
 
 // The pictures in a cartridge image. Empty, with the reason in `why`, when the image
 // does not hold what is expected; nothing past `size` is read.
-std::optional<Walk> decode(const std::uint8_t* rom, std::size_t size, std::string* why = nullptr);
+std::optional<Walk> decode(const std::uint8_t* rom, std::size_t size, std::string* why = nullptr,
+                           std::uint32_t animation = kWalkDown);
 
 }  // namespace fsr::portraits

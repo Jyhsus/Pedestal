@@ -21,7 +21,7 @@ Where the source is:
 
 What this project changed: nothing in those packages. The programs are the binaries MSYS2 built; the folder was only
 trimmed (files the build of the game does not need were left out). The project's own programs are Pedestal.exe,
-FourSwordsRecomp.exe (made on your PC) and tools\gba_recompile.exe, under the PolyForm Noncommercial 1.0.0
+the game made on your PC (which takes the name Pedestal.exe) and tools\gba_recompile.exe, under the PolyForm Noncommercial 1.0.0
 licence (licenses\FourSwordsRecomp-... and gbarecomp-...); their source is in the project's repository,
 https://github.com/Jyhsus/Pedestal . Questions about the source: open an issue there.
 
@@ -49,7 +49,7 @@ Donde esta el codigo fuente:
 
 Que cambio este proyecto: nada en esos paquetes. Los programas son los binarios que compilo MSYS2; la carpeta solo se
 recorto (se omitieron los archivos que la compilacion del juego no necesita). Los programas propios del proyecto son
-Pedestal.exe, FourSwordsRecomp.exe (se crea en tu PC) y tools\gba_recompile.exe, con la licencia PolyForm
+Pedestal.exe, el juego que se crea en tu PC (toma el nombre Pedestal.exe) y tools\gba_recompile.exe, con la licencia PolyForm
 Noncommercial 1.0.0 (licenses\FourSwordsRecomp-... y gbarecomp-...); su codigo fuente esta en el repositorio del
 proyecto, https://github.com/Jyhsus/Pedestal . Preguntas sobre el codigo: abre un issue alli.
 
