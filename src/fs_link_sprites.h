@@ -37,11 +37,26 @@ public:
     // pictures, the seat's label in `colour`.
     void draw(ImDrawList* draw, int seat, ImVec2 at, ImVec2 box, ImU32 colour,
               bool walking, std::uint64_t now) const;
+    // The seat's Link running to the right, its feet on `ground` and its left
+    // edge at `x`, each of its pixels `dot` wide. The game keeps the side walk
+    // facing left and mirrors it for the other way. Nothing without pictures.
+    void draw_runner(ImDrawList* draw, int seat, float x, float ground, float dot,
+                     std::uint64_t now) const;
+    // Where that runner's own position is, for the pictures below to stand on it.
+    ImVec2 runner_origin(float x, float ground, float dot) const;
+    // The end of the preparation, `seconds` after the four stop: each turns on
+    // the spot and raises a sword, standing at `origin`.
+    void draw_hero(ImDrawList* draw, int seat, ImVec2 origin, float dot, double seconds) const;
+    bool can_celebrate() const { return run_ && poses_; }
+    // How wide that picture is; 0 without it.
+    float runner_width(float dot) const { return run_ ? run_->width * dot : 0.0f; }
     // Milliseconds until the walk's picture changes; 0 without pictures.
     std::uint64_t until_change(std::uint64_t now) const;
 
 private:
     std::optional<portraits::Walk> walk_;
+    std::optional<portraits::Walk> run_;
+    std::optional<portraits::Walk> poses_;
     std::shared_ptr<const std::vector<std::uint8_t>> image_;
 };
 

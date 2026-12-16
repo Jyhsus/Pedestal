@@ -117,6 +117,7 @@ std::string asset_path(const char* relative) {
 void draw_emblem(ImDrawList* draw, ImVec2 at, float size);
 
 LngColor seat_colour(int seat, bool light);   // with the Local page, below
+LauncherTheme navy_theme(const LauncherTheme& th);
 
 void theme_colours(ui::Theme theme, LauncherTheme& colours) { palette(theme, colours); }
 
@@ -192,11 +193,13 @@ struct Launcher::Impl {
     bool cancel_asked = false;
     bool busy_other = false;     // another window holds the folder's lock
     bool busy_asked = false;
-    bool handoff_failed = false;
+    // Option B, once the game is made: the pages go on as the game's own.
+    bool made = false, adopted = false;
+    double continue_at = -1.0;   // when the way back to the menu began (ImGui's clock)
+    bool continue_offered = false;
+    void make_ready();
+    void continue_to_menu(LauncherModel* m);
     prepare::Stage seen_stage = prepare::Stage::Idle;
-    // --open-local: Local play opens by itself once the remembered ROM is accepted.
-    bool open_local_pending = false;
-    int open_local_frames = 0;
     int bind_in_view = -1;      // the keyboard assignment last scrolled into view
     int pad_capture = -1;       // the input waiting for a controller button, or -1
     bool pad_armed = false;     // what started it was let go: the next press is the answer
@@ -299,8 +302,15 @@ struct Launcher::Impl {
     void file_page(LauncherModel* m, const LauncherTheme& th);
     void settings(LauncherModel* m, const LauncherTheme& th);
     void game_files(LauncherModel* m, const LauncherTheme& th);
+    // The file and preparing pages: one navy column under the purple ribbon.
+    float open_column(const char* title);
+    void close_column();
+    void runners(ImVec2 at, ImVec2 size, const LauncherTheme& navy, bool running);
+    // The end of a preparation: when the four reach the middle (ImGui's clock),
+    // negative while none is under way.
+    double party_at = -1.0;
     // Option B: the launcher-only program makes the game on the player's PC.
-    bool prepare_mode() const { return !setup.prepare_root.empty(); }
+    bool prepare_mode() const { return !setup.prepare_root.empty() && !made; }
     bool preparing() const { return job && job->running(); }
     // Asked at every frame of the file pages. is_ready() reads the whole program to check its
     // digest, so the answer is kept while the marker and the program keep the same time and size.
@@ -326,7 +336,6 @@ struct Launcher::Impl {
     mutable bool ready_value = false;
     mutable std::string ready_key;
     void enter_prepare(LauncherModel* m);
-    bool handoff(LauncherModel* m);
     void start_prepare(LauncherModel* m);
     void prepare_page(LauncherModel* m, const LauncherTheme& th);
     void stock_page(LauncherModel* m, const LauncherTheme& th, const char* title,
@@ -350,7 +359,6 @@ Launcher::Impl::Impl(Setup s) : setup(std::move(s)) {
     discord::enable(prefs.discord);
     if (prefs.check_updates) update::start_check(setup.version);
     result.local = setup.local;
-    open_local_pending = setup.open_local;
     // The main action starts with the focus.
     restore = play_focus();
 
@@ -599,7 +607,9 @@ void Launcher::Impl::load_sprites(const std::string& rom) {
 // Behind every one of these pages: the stage areas and, over them, the four Links.
 // The pages that take the original game's look: choosing a player, and the files.
 bool Launcher::Impl::crystal_page(const LauncherModel* m) const {
-    return m->view == LNG_VIEW_DASHBOARD && (section == Section::Local || section == Section::Files);
+    return m->view == LNG_VIEW_DASHBOARD &&
+           (section == Section::Local || section == Section::Files ||
+            section == Section::GameFiles || section == Section::Prepare);
 }
 
 void Launcher::Impl::backdrop_draw(const LauncherModel* m, const LauncherTheme& th) {
@@ -666,12 +676,11 @@ void Launcher::Impl::need_game_files(LauncherModel* m) {
 // then on the plan is as it was left.
 void Launcher::Impl::show_local(LauncherModel* m, const char* focus) {
     if (prepare_mode()) {
-        if (prepared()) {   // made meanwhile (by another window): go on in the game
-            if (!handoff(m)) need_game_files(m);
-        } else {
+        if (!prepared()) {
             enter_prepare(m);   // the game is made first
+            return;
         }
-        return;
+        make_ready();   // made meanwhile (by another window)
     }
     go(m, Tab::Play);
     SlotPanel& local = files(m);
@@ -686,8 +695,6 @@ void Launcher::Impl::enter_prepare(LauncherModel* m) {
     if (!preparing()) {
         job.reset();
         cancel_asked = false;
-        handoff_failed = false;
-        result.handoff = false;
     }
     const bool from_settings = files_from_settings;
     go(m, Tab::GameFiles);
@@ -697,16 +704,33 @@ void Launcher::Impl::enter_prepare(LauncherModel* m) {
     restore = "prepare.start";
 }
 
-// The prepared game takes over: the launcher's own PLAY ends this run and main starts it.
-bool Launcher::Impl::handoff(LauncherModel* m) {
-    result.handoff = true;
-    const int played = launcher_backend_request_play(m);
-    std::fprintf(stderr, "[fsr] prepared: asking the launcher to hand over (%d)\n", played);
-    if (!played) {
-        result.handoff = false;
-        handoff_failed = true;
+// The game is made: from here the pages are those of the full program.
+void Launcher::Impl::make_ready() {
+    if (made) return;
+    adopted = setup.adopt && setup.adopt();
+    made = true;
+}
+
+// From the finished preparation to the menu: dark, the menu, light again.
+void Launcher::Impl::continue_to_menu(LauncherModel* m) {
+    if (continue_at < 0.0) return;
+    constexpr double kEach = 0.35;
+    const double since = ImGui::GetTime() - continue_at;
+    if (since >= kEach && section == Section::Prepare) {
+        make_ready();
+        job.reset();
+        go(m, Tab::Play);
+        restore = "menu.play";
     }
-    return played != 0;
+    const double dark = since < kEach ? since / kEach : 2.0 - since / kEach;
+    if (dark <= 0.0) {
+        continue_at = -1.0;
+        return;
+    }
+    ImGui::GetForegroundDrawList()->AddRectFilled(
+        ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize,
+        IM_COL32(0, 0, 0, static_cast<int>(255.0 * std::min(dark, 1.0) + 0.5)));
+    motion::wake_loop();
 }
 
 void Launcher::Impl::start_prepare(LauncherModel* m) {
@@ -718,8 +742,7 @@ void Launcher::Impl::start_prepare(LauncherModel* m) {
     request.build = setup.build;
     job = std::make_unique<prepare::Job>(request);
     cancel_asked = false;
-    handoff_failed = false;
-    result.handoff = false;
+    continue_offered = false;
     seen_stage = prepare::Stage::Idle;
     job->start();
     restore = "prepare.cancel";
@@ -961,6 +984,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     last_view = m->view;
     window::pace_frame(SDL_GL_GetCurrentWindow());   // every page's frames pass here
     opening_fade();
+    continue_to_menu(m);
     if (netplay_view(m->view)) {
         // The stock pages keep their own header and Back.
         section = Section::Home;
@@ -975,7 +999,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
         menu_sounds.source(setup.install_root.empty() ? std::filesystem::path()
                                                       : setup.install_root / "sounds",
                            rom && launcher_model_rom_verified(m) ? rom : "",
-                           prefs.sounds && !prepare::launcher_only());
+                           prefs.sounds && (!prepare::launcher_only() || adopted));
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsAnyItemHovered();
         menu_sounds.frame(prefs.sounds, clicked, m->s.volume);
     }
@@ -1108,17 +1132,6 @@ int Launcher::Impl::body(LauncherModel* m, const LauncherTheme& th) {
     moves.page(static_cast<int>(m->view) * 16 + static_cast<int>(section));
     const bool ours = m->view == LNG_VIEW_DASHBOARD || m->view == LNG_VIEW_SETTINGS;
     if (!ours) return 0;   // Controller and Mods: the stock pages
-
-    // --open-local: the game was just prepared; go on to Local play with the ROM
-    // the launcher remembered (it is accepted a few frames after the start).
-    if (open_local_pending && section == Section::Home && m->view == LNG_VIEW_DASHBOARD) {
-        if (playable(m)) {
-            open_local_pending = false;
-            show_local(m, "local.files");
-        } else if (++open_local_frames > 300) {
-            open_local_pending = false;   // no ROM to go on with: stay on Home
-        }
-    }
 
     // Another window is preparing in this folder: say so, on the Prepare page.
     if (setup.busy && !busy_asked) {
@@ -1574,6 +1587,24 @@ LngColor seat_colour(int seat, bool light) {
     return (light ? kLight : kDark)[seat & 3];
 }
 
+// The cards of the original-looking pages are navy in either theme, like its
+// file bars (fs_crystal.h).
+LauncherTheme navy_theme(const LauncherTheme& th) {
+    LauncherTheme navy = th;
+    navy.panel = rgb(24, 40, 150);
+    navy.background = rgb(10, 22, 95);
+    navy.text = rgb(255, 255, 255);
+    navy.text_muted = rgb(184, 204, 255);
+    navy.control = rgb(40, 62, 180);
+    navy.control_hovered = rgb(56, 84, 205);
+    navy.border = rgb(130, 160, 255);
+    navy.accent = rgb(214, 88, 58);
+    navy.accent_text = rgb(255, 255, 255);
+    navy.good = rgb(127, 224, 176);   // the dark theme's, for the light theme too
+    navy.warn = rgb(242, 192, 96);
+    return navy;
+}
+
 // The character-select page: a column for each of the four players.
 void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
     SlotPanel& panel = files(m);
@@ -1666,19 +1697,7 @@ void Launcher::Impl::local_page(LauncherModel* m, const LauncherTheme& th) {
         }
     }
 
-    // The cards are navy in either theme, like the original's file bars (fs_crystal.h).
-    LauncherTheme navy = th;
-    navy.panel = rgb(24, 40, 150);
-    navy.background = rgb(10, 22, 95);
-    navy.text = rgb(255, 255, 255);
-    navy.text_muted = rgb(184, 204, 255);
-    navy.control = rgb(40, 62, 180);
-    navy.control_hovered = rgb(56, 84, 205);
-    navy.border = rgb(130, 160, 255);
-    navy.accent = rgb(214, 88, 58);
-    navy.accent_text = rgb(255, 255, 255);
-    navy.good = rgb(127, 224, 176);   // the dark theme's, for the light theme too
-    navy.warn = rgb(242, 192, 96);
+    const LauncherTheme navy = navy_theme(th);
     const ImVec2 cards = ImGui::GetCursorScreenPos();
     const select::Look look{navy, card_font ? card_font : ImGui::GetFont(), strong, small,
                             plan.keyboard < 0, panel_open};
@@ -2007,6 +2026,78 @@ void Launcher::Impl::stock_page(LauncherModel* m, const LauncherTheme& th, const
 
 // The ROM the game needs, what became of the one chosen, and the way on to
 // local play.
+// A column in the middle of the page, under the ribbon. Returns its width.
+float Launcher::Impl::open_column(const char* title) {
+    const float room = ImGui::GetContentRegionAvail().x;
+    const float width = std::min(room, 940.0f);
+    ImGui::Indent(std::max(std::floor((room - width) * 0.5f), 1.0f));
+    ImFont* face = title_font ? title_font : ImGui::GetFont();
+    const ImVec2 head = ImGui::GetCursorScreenPos();
+    crystal::ribbon(ImGui::GetWindowDrawList(), head, face, title);
+    ImGui::Dummy(ImVec2(width, crystal::ribbon_size(face, title).y + 6.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
+    return width;
+}
+
+void Launcher::Impl::close_column() {
+    ImGui::PopStyleVar();
+    ImGui::Unindent();
+}
+
+// The four Links on their road: running to the right while the game is made,
+// else waiting. The road's marks go back under them.
+void Launcher::Impl::runners(ImVec2 at, ImVec2 size, const LauncherTheme& navy, bool running) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 end(at.x + size.x, at.y + size.y);
+    // The road is the top of its card, and takes its round corners.
+    draw->AddRectFilled(at, end, u32(navy.background), 16.0f, ImDrawFlags_RoundCornersTop);
+    const float ground = end.y - 22.0f;
+    const double now = ImGui::GetTime();
+    draw->PushClipRect(at, end, true);
+    draw->AddRectFilled(ImVec2(at.x, ground), end, IM_COL32(8, 14, 62, 255));
+    draw->AddLine(ImVec2(at.x, ground), ImVec2(end.x, ground), u32(navy.border), 2.0f);
+    const float shift = running ? static_cast<float>(std::fmod(now * 190.0, 64.0)) : 0.0f;
+    for (float x = at.x - shift; x < end.x; x += 64.0f) {
+        draw->AddRectFilled(ImVec2(x, ground + 9.0f), ImVec2(x + 26.0f, ground + 12.0f),
+                            IM_COL32(130, 160, 255, 90), 1.5f);
+    }
+    constexpr float kDot = 3.0f, kApart = 96.0f, kPace = 150.0f;
+    const float wide = sprites.runner_width(kDot);
+    if (wide > 0.0f) {
+        const std::uint64_t ms = SDL_GetTicks64();
+        const float loop = size.x + kApart * 3.0f + wide;
+        // How far along the first stretch the four stand evenly about the middle.
+        const float middle = size.x * 0.5f + wide * 0.5f - kApart * 1.5f;
+        if (party_at == -2.0) {   // asked for: the moment their run brings them there
+            float ahead = std::fmod(middle - static_cast<float>(std::fmod(now * kPace, loop)), loop);
+            if (ahead < 0.0f) ahead += loop;
+            party_at = now + ahead / kPace;
+        }
+        const bool arrived = party_at >= 0.0 && now >= party_at;
+        for (int seat = 0; seat < 4; ++seat) {
+            const float back = kApart * static_cast<float>(seat);
+            float x = at.x + size.x * 0.5f + kApart * 1.5f - back - wide * 0.5f;
+            if (arrived) {
+                x = at.x - wide + middle + static_cast<float>(3 - seat) * kApart;
+            } else if (running) {
+                x = at.x - wide +
+                    static_cast<float>(std::fmod(now * kPace + (3 - seat) * kApart, loop));
+            }
+            draw->AddEllipseFilled(ImVec2(x + wide * 0.5f, ground + 1.0f), ImVec2(wide * 0.34f, 4.0f),
+                                   IM_COL32(0, 0, 0, 90));
+            if (arrived) {
+                sprites.draw_hero(draw, seat, sprites.runner_origin(std::floor(x), ground, kDot), kDot,
+                                  now - party_at);
+            } else {
+                sprites.draw_runner(draw, seat, std::floor(x), ground, kDot, running ? ms : 0);
+            }
+        }
+    }
+    draw->PopClipRect();
+    SDL_Window* window = SDL_GL_GetCurrentWindow();
+    if (running && window && !(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) motion::wake_loop();
+}
+
 void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
     const std::string rom = m->rom_present ? m->rom_full : "";
     const bool accepted = launcher_model_rom_verified(m);
@@ -2026,64 +2117,35 @@ void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
         return;
     }
 
-    heading(th, tr("Game files", "Archivos del juego"));
-    text(nullptr, th.text_muted,
-         m->has_bios
-             ? tr("You need the game ROM and your GBA BIOS.",
-                  "Hacen falta la ROM del juego y tu BIOS de GBA.")
-             : tr("All you need is the game ROM. No BIOS file is asked for.",
-                  "Solo hace falta la ROM del juego. No se pide ningún archivo de BIOS."));
-
+    const LauncherTheme navy = navy_theme(th);
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
     ImFont* small = small_font ? small_font : ImGui::GetFont();
     ImFont* plain = ImGui::GetFont();
+    const float width = open_column(tr("Game files", "Archivos del juego"));
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float width = ImGui::GetContentRegionAvail().x;
-    constexpr float kPad = 16.0f, kLine = 5.0f, kButton = 38.0f;
+    constexpr float kPad = 24.0f, kButton = 44.0f;
     const float wrap = width - kPad * 2.0f;
-    const auto tall = [&](ImFont* font, const char* s) {
-        return font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, s).y;
+    // A line of text centred in the card, wrapped where it must be.
+    const auto centred = [&](ImFont* font, float x, float& y, const LngColor& c, const char* words) {
+        const ImVec2 sz = font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words);
+        draw->AddText(font, font->FontSize, ImVec2(std::floor(x + (width - sz.x) * 0.5f), y), u32(c),
+                      words, nullptr, wrap);
+        y += sz.y + 6.0f;
     };
-    // One wrapped paragraph at `at`, which moves below it.
-    const auto write = [&](ImFont* font, ImVec2& at, const LngColor& c, const char* s) {
-        draw->AddText(font, font->FontSize, at, u32(c), s, nullptr, wrap);
-        at.y += tall(font, s) + kLine;
+    const auto height_of = [&](ImFont* font, const char* words) {
+        return font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words).y + 6.0f;
     };
-    const auto box = [&](ImVec2 at, float height, const LngColor& edge) {
-        const ImVec2 end(at.x + width, at.y + height);
-        draw->AddRectFilled(at, end, u32(th.panel), th.radius_sm);
-        draw->AddRect(at, end, u32(edge), th.radius_sm, 0, 1.5f);
-    };
-
-    // ---- what is needed ------------------------------------------------------
-    {
-        const char* name = "The Legend of Zelda: A Link to the Past & Four Swords";
-        const char* kind =
-            tr("Game Boy Advance, USA version (code AZLE), as an unzipped .gba file.",
-               "Game Boy Advance, versión de EE. UU. (código AZLE), en un .gba sin comprimir.");
-        std::string check = tr("Use a copy of your own cartridge.  SHA-1 ",
-                               "Usa una copia de tu propio cartucho.  SHA-1 ");
-        check += setup.rom_sha1;
-        const float height = tall(strong, name) + tall(plain, kind) +
-                             tall(small, check.c_str()) + kLine * 2.0f + kPad * 1.5f;
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        box(at, height, th.border);
-        ImVec2 pen(at.x + kPad, at.y + kPad * 0.75f);
-        write(strong, pen, th.text, name);
-        write(plain, pen, th.text, kind);
-        write(small, pen, th.text_muted, check.c_str());
-        ImGui::Dummy(ImVec2(width, height));
-    }
 
     // ---- the chosen file -----------------------------------------------------
     bool browse = false;
+    const bool rejected = m->rom_present && !accepted;
     {
         const char* title = nullptr;
         std::string detail;
-        const bool rejected = m->rom_present && !accepted;
         if (!m->rom_present) {
-            title = tr("No ROM chosen yet", "Todavía no has elegido la ROM");
-            detail = tr("Choose the .gba file on this PC.", "Elige el archivo .gba en este PC.");
+            title = tr("Choose your game ROM", "Elige la ROM de tu juego");
+            detail = tr("The .gba file of A Link to the Past & Four Swords, USA version.",
+                        "El archivo .gba de A Link to the Past & Four Swords, versión de EE. UU.");
         } else if (accepted) {
             title = tr("ROM accepted", "ROM aceptada");
             detail = m->rom_file;
@@ -2108,57 +2170,75 @@ void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
                              "revisión, una versión modificada o traducida, o una mala copia.");
             }
         }
-        const LngColor& state = accepted ? th.good : rejected ? th.warn : th.text_muted;
-        constexpr float kMark = 30.0f;
-        const float height = std::max(tall(strong, title), 22.0f) + tall(plain, detail.c_str()) +
-                             kLine * 2.0f + kButton + kPad * 1.5f;
+        const LngColor& state = accepted ? navy.good : rejected ? navy.warn : navy.border;
+        const char* yours = tr("Use a copy of your own cartridge. It is read where it is, never copied.",
+                               "Usa una copia de tu propio cartucho. Se lee donde está; no se copia.");
+        constexpr float kIcon = 96.0f;
+        const float height = kPad + kIcon + 14.0f + height_of(strong, title) +
+                             height_of(plain, detail.c_str()) + kButton + 14.0f +
+                             height_of(small, yours) + kPad * 0.5f;
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        box(at, height, accepted || rejected ? state : th.border);
-        // A tick, an exclamation mark or an empty ring: not the colour alone.
-        ImVec2 pen(at.x + kPad, at.y + kPad * 0.75f);
-        const ImVec2 c(pen.x + 10.0f, pen.y + 10.0f);
+        const ImVec2 end(at.x + width, at.y + height);
+        draw->AddRectFilled(at, end, u32(navy.panel), 16.0f);
+        draw->AddRect(at, end, u32(state), 16.0f, 0, 2.0f);
+        // A file with its corner folded, and on it an arrow, a tick or a mark.
+        const float cx = at.x + width * 0.5f, top = at.y + kPad;
+        const ImVec2 page_at(cx - 34.0f, top), page_end(cx + 34.0f, top + kIcon);
+        constexpr float kFold = 20.0f;
+        const ImVec2 outline[5] = {page_at, ImVec2(page_end.x - kFold, page_at.y),
+                                   ImVec2(page_end.x, page_at.y + kFold), page_end,
+                                   ImVec2(page_at.x, page_end.y)};
+        draw->AddConvexPolyFilled(outline, 5, u32(navy.control));
+        draw->AddPolyline(outline, 5, u32(state), ImDrawFlags_Closed, 2.5f);
+        draw->AddTriangleFilled(outline[1], ImVec2(outline[1].x, outline[2].y), outline[2], u32(state));
+        const ImVec2 c(cx, top + kIcon * 0.6f);
         if (accepted) {
-            draw->AddCircleFilled(c, 11.0f, u32(state));
-            const ImVec2 tick[3] = {ImVec2(c.x - 5.0f, c.y), ImVec2(c.x - 1.5f, c.y + 4.0f),
-                                    ImVec2(c.x + 5.5f, c.y - 4.0f)};
-            draw->AddPolyline(tick, 3, u32(th.panel), 0, 3.0f);
+            const ImVec2 tick[3] = {ImVec2(c.x - 16.0f, c.y), ImVec2(c.x - 5.0f, c.y + 12.0f),
+                                    ImVec2(c.x + 17.0f, c.y - 12.0f)};
+            draw->AddPolyline(tick, 3, u32(state), 0, 6.0f);
         } else if (rejected) {
-            draw->AddCircleFilled(c, 11.0f, u32(state));
-            draw->AddRectFilled(ImVec2(c.x - 1.5f, c.y - 6.5f), ImVec2(c.x + 1.5f, c.y + 1.5f),
-                                u32(th.panel));
-            draw->AddRectFilled(ImVec2(c.x - 1.5f, c.y + 3.5f), ImVec2(c.x + 1.5f, c.y + 6.5f),
-                                u32(th.panel));
+            draw->AddRectFilled(ImVec2(c.x - 3.5f, c.y - 18.0f), ImVec2(c.x + 3.5f, c.y + 4.0f), u32(state), 3.0f);
+            draw->AddCircleFilled(ImVec2(c.x, c.y + 14.0f), 4.5f, u32(state));
         } else {
-            draw->AddCircle(c, 10.0f, u32(state), 0, 2.0f);
+            draw->AddRectFilled(ImVec2(c.x - 3.5f, c.y - 4.0f), ImVec2(c.x + 3.5f, c.y + 18.0f), u32(navy.text), 3.0f);
+            draw->AddTriangleFilled(ImVec2(c.x - 14.0f, c.y - 2.0f), ImVec2(c.x, c.y - 18.0f),
+                                    ImVec2(c.x + 14.0f, c.y - 2.0f), u32(navy.text));
         }
-        draw->AddText(strong, strong->FontSize,
-                      ImVec2(pen.x + kMark, c.y - strong->FontSize * 0.5f),
-                      u32(accepted || rejected ? state : th.text), title);
-        pen.y += std::max(tall(strong, title), 22.0f) + kLine;
-        write(plain, pen, th.text, detail.c_str());
+        float y = top + kIcon + 14.0f;
+        centred(strong, at.x, y, accepted || rejected ? state : navy.text, title);
+        centred(plain, at.x, y, navy.text, detail.c_str());
 
-        ImGui::SetCursorScreenPos(ImVec2(pen.x, pen.y + kLine * 0.5f));
+        const float main_w = 260.0f, copy_w = rejected ? 200.0f : 0.0f;
+        const float row = main_w + (rejected ? copy_w + 10.0f : 0.0f);
+        ImGui::SetCursorScreenPos(ImVec2(std::floor(at.x + (width - row) * 0.5f), y + 4.0f));
+        const bool main_action = !accepted;
+        ImGui::PushStyleColor(ImGuiCol_Button, vec(main_action ? navy.accent : navy.control));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(main_action ? navy.accent : navy.control_hovered));
+        ImGui::PushStyleColor(ImGuiCol_Text, vec(navy.text));
         focus_before("files.browse");
         browse = ImGui::Button(m->rom_present
                                    ? tr("Choose another ROM...###browse", "Elegir otra ROM...###browse")
                                    : tr("Choose ROM...###browse", "Elegir ROM...###browse"),
-                               ImVec2(230.0f, kButton));
+                               ImVec2(main_w, kButton));
         if (rejected) {
             ImGui::SameLine(0.0f, 10.0f);
             if (ImGui::Button(details_copied ? tr("Details copied###copy", "Datos copiados###copy")
                                              : tr("Copy details###copy", "Copiar datos###copy"),
-                              ImVec2(190.0f, kButton))) {
+                              ImVec2(copy_w, kButton))) {
                 char report[2048];
                 launcher_model_rom_report(m, report, sizeof(report));
                 ImGui::SetClipboardText(report);
                 details_copied = true;
             }
         }
+        ImGui::PopStyleColor(3);
+        y += kButton + 14.0f;
+        centred(small, at.x, y, navy.text_muted, yours);
         ImGui::SetCursorScreenPos(at);
         ImGui::Dummy(ImVec2(width, height));
     }
     if (m->setup_error[0]) {
-        ImGui::PushTextWrapPos(0.0f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
         text(nullptr, th.warn, m->setup_error);
         ImGui::PopTextWrapPos();
     }
@@ -2171,29 +2251,27 @@ void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
     // ---- on to local play ----------------------------------------------------
     const bool local_offered = setup.fixed_slot < 0;   // --slot is one player
     const bool can_go_on = ready && local_offered;
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
     focus_before("files.continue");
     ImGui::BeginDisabled(!can_go_on);
-    ImGui::PushStyleColor(ImGuiCol_Button, vec(can_go_on ? th.accent : th.control));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(can_go_on ? th.accent : th.control));
-    ImGui::PushStyleColor(ImGuiCol_Text, vec(can_go_on ? th.accent_text : th.text_muted));
+    ImGui::PushStyleColor(ImGuiCol_Button, vec(can_go_on ? navy.accent : navy.control));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(can_go_on ? navy.accent : navy.control));
+    ImGui::PushStyleColor(ImGuiCol_Text, vec(can_go_on ? navy.accent_text : navy.text_muted));
     ImGui::PushFont(strong);
     const bool to_prepare = prepare_mode() && !prepared();
     const bool go_on = ImGui::Button(
         to_prepare ? tr("Prepare the game  >###continue", "Preparar el juego  >###continue")
                    : tr("Continue to local multiplayer  >###continue",
                         "Continuar a multijugador local  >###continue"),
-        ImVec2(width, 46.0f));
+        ImVec2(width, 50.0f));
     ImGui::PopFont();
     ImGui::PopStyleColor(3);
     ImGui::EndDisabled();
     if (!local_offered) {
         text(small, th.text_muted,
              tr("Not available with --slot", "No disponible con --slot"));
-    } else if (!ready) {
-        text(small, th.text_muted,
-             accepted ? tr("The GBA BIOS is still missing.", "Falta la BIOS de GBA.")
-                      : tr("Available once the ROM is accepted.",
-                           "Se activa cuando la ROM es aceptada."));
+    } else if (ready == false && accepted) {
+        text(small, th.text_muted, tr("The GBA BIOS is still missing.", "Falta la BIOS de GBA."));
     }
 
     // The stock save row names a fixed file: offered only where that is the one
@@ -2211,6 +2289,8 @@ void Launcher::Impl::game_files(LauncherModel* m, const LauncherTheme& th) {
                    "Importar o borrar la partida (panel original, en inglés)###original"));
         }
     }
+
+    close_column();
 
     if (browse) {
         details_copied = false;
@@ -2247,124 +2327,79 @@ void Launcher::Impl::prepare_page(LauncherModel* m, const LauncherTheme& th) {
         if (failed || cancelled) restore = "prepare.retry";
         seen_stage = p.stage;
     }
-    // Done: the launcher's own PLAY ends this run; main starts the prepared game.
-    if (finished && !result.handoff && !handoff_failed) {
-        handoff(m);
+    // Done: the four finish their run, turn and raise their swords.
+    if (finished) {
+        if (party_at == -1.0 && sprites.can_celebrate()) party_at = -2.0;
+        motion::wake_loop();
+    } else {
+        party_at = -1.0;
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
-    heading(th, tr("Prepare the game", "Preparar el juego"));
+    const LauncherTheme navy = navy_theme(th);
     ImFont* strong = strong_font ? strong_font : ImGui::GetFont();
     ImFont* small = small_font ? small_font : ImGui::GetFont();
-    if (busy_other) {
-        ImGui::PushTextWrapPos(0.0f);
-        text(nullptr, th.warn,
-             tr("A preparation is already running in this folder (another Pedestal window). Wait "
-                "for it to finish, or close that window, then press Check again.",
-                "Ya hay una preparación en curso en esta carpeta (otra ventana de Pedestal). "
-                "Espera a que termine, o cierra esa ventana, y pulsa Comprobar de nuevo."));
-        ImGui::PopTextWrapPos();
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
-        focus_before("prepare.again");
-        if (ImGui::Button(tr("Check again###prepare.again", "Comprobar de nuevo###prepare.again"),
-                          ImVec2(260.0f, 46.0f))) {
-            busy_other = prepare::busy(setup.prepare_root);
-            if (!busy_other) {
-                if (prepared()) handoff(m);
-                else restore = "prepare.start";
-            }
-        }
-        return;
-    }
+    ImFont* plain = ImGui::GetFont();
+    ImFont* big = title_font ? title_font : strong;
+    const float width = open_column(tr("Prepare the game", "Preparar el juego"));
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float width = ImGui::GetContentRegionAvail().x;
-    constexpr float kPad = 16.0f, kButton = 42.0f;
-
-    ImGui::PushTextWrapPos(0.0f);
-    if (!job) {
-        text(nullptr, th.text,
-             tr("Your ROM was accepted. This program does not contain the game: it is made on "
-                "this PC, once, from your own ROM.",
-                "Tu ROM fue aceptada. Este programa no contiene el juego: se crea en este PC, "
-                "una sola vez, a partir de tu propia ROM."));
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
-        text(nullptr, th.text_muted,
-             tr("The first time can take several minutes (about 2 to 6, depending on the PC) "
-                "and the PC will be busy meanwhile. It needs about 1 GB of free disk space "
-                "while it works and keeps about 200 MB afterwards. Your saves are not touched. "
-                "Next time this step is skipped.",
-                "La primera vez puede tardar varios minutos (de 2 a 6 aproximadamente, según el "
-                "PC) y el PC estará ocupado. Necesita cerca de 1 GB libre mientras trabaja y "
-                "conserva unos 200 MB después. No se tocan tus partidas. La próxima vez se "
-                "omite este paso."));
-        if (!setup.prepare_note.empty()) {
-            ImGui::Dummy(ImVec2(0.0f, 4.0f));
-            text(nullptr, th.warn,
-                 tr("The game prepared earlier cannot be used: it was damaged or does not match this "
-                    "program. It will be made again.",
-                    "El juego preparado antes no se puede usar: estaba dañado o no coincide con este "
-                    "programa. Se creará de nuevo."));
-            text(small, th.text_muted, setup.prepare_note.c_str());
-        }
-    } else if (finished) {
-        text(nullptr, th.good,
-             handoff_failed
-                 ? tr("The game is ready, but it could not be started from here. Close this "
-                      "program and open it again.",
-                      "El juego está listo, pero no pudo iniciarse desde aquí. Cierra este "
-                      "programa y ábrelo de nuevo.")
-                 : tr("The game is ready. Opening local multiplayer...",
-                      "El juego está listo. Abriendo multijugador local..."));
-    } else if (failed) {
-        text(nullptr, th.warn,
-             tr("The preparation stopped. Your saves were not touched. You can try again; what "
-                "was already done is kept.",
-                "La preparación se detuvo. No se tocaron tus partidas. Puedes reintentar; lo "
-                "que ya estaba hecho se conserva."));
-    } else if (cancelled) {
-        text(nullptr, th.text,
-             tr("Preparation cancelled. Your saves were not touched. Trying again continues "
-                "where it left off.",
-                "Preparación cancelada. No se tocaron tus partidas. Al reintentar continúa donde "
-                "se quedó."));
-    } else {
-        text(nullptr, th.text_muted,
-             cancel_asked
-                 ? tr("Cancelling...", "Cancelando...")
-                 : tr("This can take several minutes. Keep this window open and the PC on; the "
-                      "game opens by itself when it is done.",
-                      "Puede tardar varios minutos. Deja esta ventana abierta y el PC encendido; "
-                      "el juego se abre solo al terminar."));
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
-
-    const auto primary = [&](const char* name, const char* label, bool enabled) {
-        focus_before(name);
+    constexpr float kPad = 24.0f, kButton = 46.0f, kRoad = 148.0f;
+    const float wrap = width - kPad * 2.0f;
+    const auto centred = [&](ImFont* font, float x, float& y, const LngColor& c, const char* words) {
+        const ImVec2 sz = font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words);
+        draw->AddText(font, font->FontSize, ImVec2(std::floor(x + (width - sz.x) * 0.5f), y), u32(c),
+                      words, nullptr, wrap);
+        y += sz.y + 6.0f;
+    };
+    const auto tall = [&](ImFont* font, const char* words) {
+        return font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words).y + 6.0f;
+    };
+    // A button of the column, centred on a row of `row` in all.
+    const auto place = [&](float row) {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::floor((width - row) * 0.5f));
+    };
+    const auto button = [&](const char* name, const char* label, float wide, bool main_one, bool enabled) {
+        if (name) focus_before(name);
         ImGui::BeginDisabled(!enabled);
-        ImGui::PushStyleColor(ImGuiCol_Button, vec(th.accent));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(th.accent));
-        ImGui::PushStyleColor(ImGuiCol_Text, vec(th.accent_text));
+        ImGui::PushStyleColor(ImGuiCol_Button, vec(main_one ? navy.accent : navy.control));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec(main_one ? navy.accent : navy.control_hovered));
+        ImGui::PushStyleColor(ImGuiCol_Text, vec(navy.text));
         ImGui::PushFont(strong);
-        const bool hit = ImGui::Button(label, ImVec2(width * 0.62f, 46.0f));
+        const bool hit = ImGui::Button(label, ImVec2(wide, kButton));
         ImGui::PopFont();
         ImGui::PopStyleColor(3);
         ImGui::EndDisabled();
         return hit;
     };
-    if (!job) {
-        if (primary("prepare.start", tr("Prepare the game###prepare.start", "Preparar el juego###prepare.start"),
-                    true)) {
-            start_prepare(m);
-        }
-    }
-    if (!job) ImGui::Dummy(ImVec2(0.0f, 10.0f));
 
-    // ---- the four steps ----
-    const char* labels[4] = {tr("Checking the files", "Comprobando los archivos"),
-                             tr("Translating the ROM", "Traduciendo la ROM"),
-                             tr("Compiling the game", "Compilando el juego"),
-                             tr("Linking and finishing", "Enlazando y terminando")};
+    if (busy_other) {
+        const char* words = tr(
+            "A preparation is already running in this folder (another Pedestal window). Wait for "
+            "it to finish, or close that window, then press Check again.",
+            "Ya hay una preparación en curso en esta carpeta (otra ventana de Pedestal). Espera a "
+            "que termine, o cierra esa ventana, y pulsa Comprobar de nuevo.");
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float height = kRoad + kPad * 2.0f + tall(plain, words);
+        draw->AddRectFilled(at, ImVec2(at.x + width, at.y + height), u32(navy.panel), 16.0f);
+        runners(at, ImVec2(width, kRoad), navy, false);
+        draw->AddRect(at, ImVec2(at.x + width, at.y + height), u32(navy.warn), 16.0f, 0, 2.0f);
+        float y = at.y + kRoad + kPad;
+        centred(plain, at.x, y, navy.warn, words);
+        ImGui::Dummy(ImVec2(width, height + 8.0f));
+        place(280.0f);
+        if (button("prepare.again", tr("Check again###prepare.again", "Comprobar de nuevo###prepare.again"),
+                   280.0f, true, true)) {
+            busy_other = prepare::busy(setup.prepare_root);
+            if (!busy_other) {
+                if (prepared()) continue_at = ImGui::GetTime();
+                else restore = "prepare.start";
+            }
+        }
+        close_column();
+        return;
+    }
+
+    const char* labels[4] = {tr("Checking", "Comprobar"), tr("Translating", "Traducir"),
+                             tr("Compiling", "Compilar"), tr("Finishing", "Terminar")};
     const auto index_of = [](Stage s) {
         switch (s) {
             case Stage::Check: return 0;
@@ -2376,55 +2411,76 @@ void Launcher::Impl::prepare_page(LauncherModel* m, const LauncherTheme& th) {
             default: return -1;
         }
     };
-    int current = index_of(p.stage);
-    if (failed) current = index_of(p.failed_in);
-    if (cancelled || (!job)) current = job ? current : -1;
+    const int current = index_of(failed ? p.failed_in : p.stage);
     const bool compiling_known = p.total > 0;
-    constexpr float kRow = 34.0f;
-    const float box_h = kRow * 4.0f + kPad * 2.0f + 22.0f + (job ? 4.0f : 0.0f);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImVec2 end(at.x + width, at.y + box_h);
-    draw->AddRectFilled(at, end, u32(th.panel), th.radius_sm);
-    draw->AddRect(at, end, u32(failed ? th.warn : th.border), th.radius_sm, 0, 1.5f);
-    for (int i = 0; i < 4; ++i) {
-        const float y = at.y + kPad + kRow * static_cast<float>(i);
-        const ImVec2 c(at.x + kPad + 11.0f, y + kRow * 0.5f);
-        const bool done_i = finished || (current > i);
-        const bool active_i = !done_i && current == i && !cancelled;
-        const bool bad_i = failed && current == i;
-        if (done_i) {
-            draw->AddCircleFilled(c, 11.0f, u32(th.good));
-            const ImVec2 tick[3] = {ImVec2(c.x - 5.0f, c.y), ImVec2(c.x - 1.5f, c.y + 4.0f),
-                                    ImVec2(c.x + 5.5f, c.y - 4.0f)};
-            draw->AddPolyline(tick, 3, u32(th.panel), 0, 3.0f);
-        } else if (bad_i) {
-            draw->AddCircleFilled(c, 11.0f, u32(th.warn));
-            draw->AddRectFilled(ImVec2(c.x - 1.5f, c.y - 6.5f), ImVec2(c.x + 1.5f, c.y + 1.5f),
-                                u32(th.panel));
-            draw->AddRectFilled(ImVec2(c.x - 1.5f, c.y + 3.5f), ImVec2(c.x + 1.5f, c.y + 6.5f),
-                                u32(th.panel));
-        } else if (active_i) {
-            draw->AddCircle(c, 10.0f, u32(th.accent), 0, 3.0f);
-            draw->AddCircleFilled(c, 4.0f, u32(th.accent));
+
+    // What the card says.
+    const char* title = tr("Ready to prepare your game", "Todo listo para preparar tu juego");
+    std::string words = tr(
+        "Your ROM was accepted. The game is made on this PC, once, from your own ROM.",
+        "Tu ROM fue aceptada. El juego se crea en este PC, una sola vez, a partir de tu propia ROM.");
+    std::string note = tr(
+        "It takes about 2 to 6 minutes and about 1 GB of free space. Your saves are not touched.",
+        "Tarda de 2 a 6 minutos y necesita cerca de 1 GB libre. No se tocan tus partidas.");
+    LngColor tint = navy.text;
+    if (finished) {
+        title = tr("Your game is ready!", "¡Tu juego está listo!");
+        tint = navy.good;
+        words = tr("All set. Your game is in this folder now.", "Todo listo. Tu juego ya está en esta carpeta.");
+        note.clear();
+    } else if (failed) {
+        title = tr("The preparation stopped", "La preparación se detuvo");
+        tint = navy.warn;
+        words = tr("Your saves were not touched. You can try again; what was already done is kept.",
+                   "No se tocaron tus partidas. Puedes reintentar; lo que ya estaba hecho se conserva.");
+        note = p.error.size() > 260 ? p.error.substr(0, 260) + "..." : p.error;
+        note += tr("\nDetails: prepare.log next to the program.",
+                   "\nDetalles: prepare.log junto al programa.");
+    } else if (cancelled) {
+        title = tr("Preparation cancelled", "Preparación cancelada");
+        words = tr("Your saves were not touched. Trying again continues where it left off.",
+                   "No se tocaron tus partidas. Al reintentar continúa donde se quedó.");
+        note.clear();
+    } else if (job) {
+        static const char* const english[5] = {"Checking the files", "Translating the ROM",
+                                               "Compiling the game", "Linking and finishing", ""};
+        static const char* const spanish[5] = {"Comprobando los archivos", "Traduciendo la ROM",
+                                               "Compilando el juego", "Terminando", ""};
+        const int step = std::clamp(current, 0, 3);
+        title = cancel_asked ? tr("Cancelling...", "Cancelando...") : tr(english[step], spanish[step]);
+        words = tr("Keep this window open until it is done.",
+                   "Deja esta ventana abierta hasta que termine.");
+        char line[128];
+        const int sec = static_cast<int>(p.seconds);
+        if (step == 2 && compiling_known) {
+            std::snprintf(line, sizeof(line), tr("%d of %d files  ·  %d:%02d", "%d de %d archivos  ·  %d:%02d"),
+                          p.done, p.total, sec / 60, sec % 60);
         } else {
-            draw->AddCircle(c, 10.0f, u32(th.border), 0, 2.0f);
+            std::snprintf(line, sizeof(line), "%d:%02d", sec / 60, sec % 60);
         }
-        ImFont* font = active_i || bad_i ? strong : ImGui::GetFont();
-        const LngColor& tint = bad_i ? th.warn : (done_i || active_i) ? th.text : th.text_muted;
-        draw->AddText(font, font->FontSize, ImVec2(at.x + kPad + 34.0f, c.y - font->FontSize * 0.5f),
-                      u32(tint), labels[i]);
-        if (i == 2 && (active_i || done_i || (bad_i && compiling_known))) {
-            char count[64];
-            std::snprintf(count, sizeof(count),
-                          compiling_known ? tr("%d of %d files", "%d de %d archivos")
-                                          : tr("%d files", "%d archivos"),
-                          done_i && compiling_known ? p.total : p.done, p.total);
-            const ImVec2 size = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, count);
-            draw->AddText(strong, strong->FontSize,
-                          ImVec2(end.x - kPad - size.x, c.y - strong->FontSize * 0.5f),
-                          u32(th.text), count);
-        }
+        note = line;
+    } else if (!setup.prepare_note.empty()) {
+        words = tr("The game prepared earlier cannot be used: it was damaged or does not match this "
+                   "program. It will be made again.",
+                   "El juego preparado antes no se puede usar: estaba dañado o no coincide con este "
+                   "programa. Se creará de nuevo.");
+        note = setup.prepare_note;
     }
+
+    const bool steps = job != nullptr;
+    constexpr float kSteps = 62.0f, kBar = 16.0f;
+    const float height = kRoad + kPad + tall(big, title) + tall(plain, words.c_str()) +
+                         (steps ? kBar + 18.0f + kSteps : 0.0f) +
+                         (note.empty() ? 0.0f : tall(small, note.c_str())) + kPad * 0.6f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 end(at.x + width, at.y + height);
+    draw->AddRectFilled(at, end, u32(navy.panel), 16.0f);
+    runners(at, ImVec2(width, kRoad), navy, running || finished);
+    draw->AddRect(at, end, u32(failed ? navy.warn : navy.border), 16.0f, 0, 2.0f);
+    float y = at.y + kRoad + kPad * 0.75f;
+    centred(big, at.x, y, tint, title);
+    centred(plain, at.x, y, navy.text, words.c_str());
+
     // The bar: a share of the whole job, the compiling step being nearly all of it.
     float fraction = 0.0f;
     switch (p.stage) {
@@ -2440,59 +2496,102 @@ void Launcher::Impl::prepare_page(LauncherModel* m, const LauncherTheme& th) {
                 fraction = 0.08f + 0.84f * static_cast<float>(p.done) / p.total;
             break;
     }
-    {
-        const float y = end.y - kPad - 8.0f;
-        const ImVec2 a(at.x + kPad, y), b(end.x - kPad, y + 10.0f);
-        draw->AddRectFilled(a, b, u32(th.control), 5.0f);
-        if (fraction > 0.0f) {
-            draw->AddRectFilled(a, ImVec2(a.x + (b.x - a.x) * std::min(fraction, 1.0f), b.y),
-                                u32(failed ? th.warn : th.accent), 5.0f);
+    if (steps) {
+        y += 6.0f;
+        const float shown = std::clamp(fraction, 0.0f, 1.0f);
+        char percent[16];
+        std::snprintf(percent, sizeof(percent), "%d%%", static_cast<int>(shown * 100.0f + 0.5f));
+        const ImVec2 size = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, percent);
+        const ImVec2 a(at.x + kPad, y), b(end.x - kPad - 62.0f, y + kBar);
+        draw->AddRectFilled(a, b, u32(navy.background), kBar * 0.5f);
+        if (shown > 0.0f) {
+            const ImVec2 full(a.x + std::max((b.x - a.x) * shown, kBar), b.y);
+            draw->AddRectFilled(a, full, u32(failed ? navy.warn : navy.accent), kBar * 0.5f);
+            draw->AddRectFilled(ImVec2(a.x + 6.0f, a.y + 3.0f), ImVec2(full.x - 6.0f, a.y + 6.0f),
+                                IM_COL32(255, 255, 255, 70), 1.5f);
         }
-    }
-    ImGui::Dummy(ImVec2(width, box_h));
+        draw->AddText(strong, strong->FontSize,
+                      ImVec2(end.x - kPad - size.x, y + (kBar - strong->FontSize) * 0.5f),
+                      u32(navy.text), percent);
+        y += kBar + 12.0f;
 
-    if (job && (running || finished)) {
-        const int sec = static_cast<int>(p.seconds);
-        char elapsed[64];
-        std::snprintf(elapsed, sizeof(elapsed), tr("Time elapsed: %d:%02d", "Tiempo transcurrido: %d:%02d"),
-                      sec / 60, sec % 60);
-        text(small, th.text_muted, elapsed);
+        // Four steps in a row, joined by a line.
+        const float cell = (width - kPad * 2.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            const ImVec2 c(std::floor(at.x + kPad + cell * (static_cast<float>(i) + 0.5f)), y + 14.0f);
+            const bool done_i = finished || current > i;
+            const bool active_i = !done_i && current == i && !cancelled;
+            const bool bad_i = failed && current == i;
+            if (i < 3) {
+                draw->AddLine(ImVec2(c.x + 20.0f, c.y), ImVec2(c.x + cell - 20.0f, c.y),
+                              u32(done_i ? navy.good : navy.control_hovered), 3.0f);
+            }
+            if (done_i) {
+                draw->AddCircleFilled(c, 13.0f, u32(navy.good));
+                const ImVec2 tick[3] = {ImVec2(c.x - 6.0f, c.y), ImVec2(c.x - 2.0f, c.y + 5.0f),
+                                        ImVec2(c.x + 6.5f, c.y - 5.0f)};
+                draw->AddPolyline(tick, 3, u32(navy.panel), 0, 3.0f);
+            } else {
+                const LngColor& ring = bad_i ? navy.warn : active_i ? navy.text : navy.control_hovered;
+                draw->AddCircleFilled(c, 13.0f, u32(active_i ? navy.accent : navy.background));
+                draw->AddCircle(c, 13.0f, u32(ring), 0, 2.5f);
+                char number[2] = {static_cast<char>('1' + i), 0};
+                const ImVec2 n = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, number);
+                draw->AddText(small, small->FontSize, ImVec2(c.x - n.x * 0.5f, c.y - n.y * 0.5f),
+                              u32(active_i ? navy.text : navy.text_muted), number);
+            }
+            const ImVec2 n = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, labels[i]);
+            draw->AddText(small, small->FontSize, ImVec2(std::floor(c.x - n.x * 0.5f), c.y + 20.0f),
+                          u32(active_i || done_i ? navy.text : navy.text_muted), labels[i]);
+        }
+        y += kSteps;
     }
-    if (failed) {
-        // The tool's own words (English) in the log and in "Copy details"; the page
-        // shows the first lines.
-        std::string shown = p.error;
-        if (shown.size() > 420) shown = shown.substr(0, 420) + "...";
-        ImGui::PushTextWrapPos(0.0f);
-        text(small, th.warn, shown.c_str());
-        text(small, th.text_muted,
-             tr("Details: prepare.log next to the program.",
-                "Detalles: prepare.log junto al programa."));
-        ImGui::PopTextWrapPos();
-    }
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    if (!note.empty()) centred(small, at.x, y, failed ? navy.warn : navy.text_muted, note.c_str());
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(width, height));
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
     // ---- the buttons ----
-    if (running) {
-        focus_before("prepare.cancel");
-        ImGui::BeginDisabled(cancel_asked);
-        if (ImGui::Button(tr("Cancel###prepare.cancel", "Cancelar###prepare.cancel"), ImVec2(190.0f, kButton))) {
+    if (!job) {
+        place(360.0f);
+        if (button("prepare.start", tr("Prepare the game###prepare.start", "Preparar el juego###prepare.start"),
+                   360.0f, true, true)) {
+            start_prepare(m);
+        }
+    } else if (finished) {
+        // Offered once the four stand with their swords up.
+        const bool up = !sprites.can_celebrate() || (party_at >= 0.0 && ImGui::GetTime() >= party_at + 1.5);
+        if (up) {
+            if (!continue_offered) restore = "prepare.continue";
+            continue_offered = true;
+            place(260.0f);
+            if (button("prepare.continue", tr("Continue###prepare.continue", "Continuar###prepare.continue"),
+                       260.0f, true, continue_at < 0.0)) {
+                continue_at = ImGui::GetTime();
+            }
+        }
+    } else if (running) {
+        place(200.0f);
+        if (button("prepare.cancel", tr("Cancel###prepare.cancel", "Cancelar###prepare.cancel"), 200.0f,
+                   false, !cancel_asked)) {
             cancel_asked = true;
             job->cancel();
         }
-        ImGui::EndDisabled();
     } else if (failed || cancelled) {
-        if (primary("prepare.retry", tr("Try again###prepare.retry", "Reintentar###prepare.retry"), true)) {
+        place(failed ? 470.0f : 260.0f);
+        if (button("prepare.retry", tr("Try again###prepare.retry", "Reintentar###prepare.retry"), 260.0f,
+                   true, true)) {
             start_prepare(m);
         }
         if (failed) {
             ImGui::SameLine(0.0f, 10.0f);
-            if (ImGui::Button(tr("Copy details###prepare.copy", "Copiar datos###prepare.copy"),
-                              ImVec2(190.0f, 46.0f))) {
+            if (button(nullptr, tr("Copy details###prepare.copy", "Copiar datos###prepare.copy"), 200.0f,
+                       false, true)) {
                 ImGui::SetClipboardText(p.error.c_str());
             }
         }
     }
+    close_column();
 }
 
 // A choice among a few, drawn as buttons side by side.
@@ -3145,6 +3244,20 @@ void Launcher::Impl::opening_fade() {
     constexpr float kSeconds = 0.9f;
     static bool shown = false;
     if (shown) return;
+    // Taking over from the program that prepared the game: it keeps its last,
+    // black, frame on screen until this window has drawn its own.
+    static int waiting = -1;
+    if (waiting < 0) waiting = SDL_getenv("FSR_HANDOFF") ? 3 : 0;
+    if (waiting > 0) {
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize,
+                                                      IM_COL32(0, 0, 0, 255));
+        if (--waiting == 0) {
+            if (SDL_Window* window = SDL_GL_GetCurrentWindow()) SDL_RaiseWindow(window);
+            prepare::signal_ready();
+        }
+        motion::wake_loop();
+        return;
+    }
     // A slow first frame (fonts, pictures) does not eat the transition.
     opening += std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f);
     if (opening >= kSeconds) {

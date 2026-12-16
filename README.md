@@ -47,7 +47,7 @@ Details and what has not been verified: [PROGRESS.md](PROGRESS.md).
 flowchart LR
     ZIP["Download<br/>(no game inside)"] --> APP["Pedestal.exe"]
     ROM["Your own ROM"] --> APP
-    APP -->|"prepares once, on your PC"| GAME["FourSwordsRecomp.exe<br/>the game"]
+    APP -->|"prepares once, on your PC"| GAME["Pedestal.exe<br/>the game"]
     GAME --> PLAY["2 to 4 players"]
 ```
 

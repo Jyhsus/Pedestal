@@ -40,6 +40,8 @@ void pace_frame(SDL_Window* window);
 // Creates the window in the mode kept in `ui_file` (fs_ui_prefs.h). False, with
 // nothing created, when SDL cannot.
 bool open(const std::filesystem::path& ui_file);
+// Keeps the windowed place now, for a window that another program will open.
+void remember();
 void close();   // keeps the windowed place; does nothing without a window
 
 SDL_Window* handle();   // nullptr without a window

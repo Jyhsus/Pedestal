@@ -60,6 +60,12 @@ bool store_picture(const std::filesystem::path& file, const LocalPlan& plan,
 bool store_view(const std::filesystem::path& file, const LocalPlan& plan,
                 std::string* error = nullptr);
 
+// The choices of one start of Local play, handed to the program that has the
+// game: files, controllers and who joined with what, which the settings file
+// does not keep. load_session() gives false when the file is not one.
+bool save_session(const std::filesystem::path& file, const LocalPlan& plan);
+bool load_session(const std::filesystem::path& file, LocalPlan& plan);
+
 // Sets only the fields whose flag was given, so they win over the file.
 void apply_flags(const LocalFlags& flags, LocalPlan& plan);
 

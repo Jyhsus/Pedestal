@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "fsr_revision.h"
@@ -221,6 +222,37 @@ std::string find_rom(const char* argv0) {
 #endif
 }  // namespace
 
+#if defined(GBAGAME_RECOMP_UI)
+std::filesystem::path program_file(const std::string& argv0) {
+#if defined(_WIN32)
+    wchar_t buffer[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, 32768);
+    if (length > 0 && length < 32768) return std::filesystem::path(buffer);
+#endif
+    std::error_code ec;
+    return std::filesystem::absolute(argv0, ec);
+}
+
+// After a preparation the game takes this program's name, so that the folder
+// holds one program (docs/DESIGN.md, option B). Where it cannot, the game is
+// started under its own name, as before.
+bool hand_over(const std::filesystem::path& root, const std::string& argv0,
+               const std::vector<std::string>& arguments, std::string* error) {
+    const std::filesystem::path self = program_file(argv0);
+    std::string why;
+    fsr::prepare::expect_ready();
+    bool started;
+    if (fsr::prepare::become_program(root, self, &why)) {
+        started = fsr::prepare::start_program_at(self, arguments, error);
+    } else {
+        std::fprintf(stderr, "[fsr] the game keeps its own name: %s\n", why.c_str());
+        started = fsr::prepare::start_prepared(root, arguments, error);
+    }
+    if (started) fsr::prepare::wait_ready();
+    return started;
+}
+#endif
+
 int main(int argc, char** argv) {
     // Read the recompiled code from disk now, in the background, rather than
     // piece by piece the first time each part runs during play: on a hard
@@ -266,7 +298,19 @@ int main(int argc, char** argv) {
     // Option B (docs/DESIGN.md section 12): "Pedestal.exe" holds the launcher only. A
     // game already prepared for this build starts at once; otherwise the launcher's
     // Prepare page makes it from the player's ROM.
-    const bool open_local = take_flag(args, "--open-local");
+    // Started by the program that prepared the game, to play what was chosen there.
+    // What follows the flag is that program's run arguments, with the launcher's
+    // settings (volume, screen): they apply to this first game only.
+    bool resume_local = false;
+    std::vector<std::string> resume_options;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        if (args[i] != "--resume-local") continue;
+        resume_local = true;
+        resume_options.assign(args.begin() + static_cast<std::ptrdiff_t>(i) + 1, args.end());
+        args.erase(args.begin() + static_cast<std::ptrdiff_t>(i), args.end());
+        break;
+    }
+    bool adopted = false;
     const std::filesystem::path root = program_folder(argv[0]);
     // An update cut short is undone before anything else, and what a finished one left is cleared.
     // The files just put back may not be the ones this program was loaded from.
@@ -274,6 +318,7 @@ int main(int argc, char** argv) {
     if (rip == fsr::sounds::Rip::No && fsr::update::tidy(root) && fsr::update::start_program(root)) return 0;
     bool marker_failed = false;
     bool other_running = false;
+    if (rip == fsr::sounds::Rip::No) std::thread(fsr::prepare::forget_old, program_file(argv[0])).detach();
     std::string marker_note;
     if (fsr::prepare::launcher_only()) {
         std::string why;
@@ -289,7 +334,7 @@ int main(int argc, char** argv) {
         if (interactive(args) && fsr::prepare::is_ready(root, kRomSha1, build, &why)) {
             std::vector<std::string> rest(args.begin() + 1, args.end());
             std::string error;
-            if (fsr::prepare::start_prepared(root, rest, &error)) return 0;
+            if (hand_over(root, argv[0], rest, &error)) return 0;
             std::fprintf(stderr, "[fsr] the prepared game did not start: %s\n", error.c_str());
             marker_failed = true;
         } else if (!interactive(args)) {
@@ -419,6 +464,13 @@ int main(int argc, char** argv) {
     fsr::padbind::load();
     fsr::LocalPlan last_local;
     if (from_launcher) fsr::prefs::load(prefs_file, last_local);
+    if (resume_local) {
+        const std::filesystem::path session = root / "resume.ini";
+        resume_local = from_launcher && !fsr::prepare::launcher_only() &&
+                       fsr::prefs::load_session(session, last_local);
+        std::error_code ignored;
+        std::filesystem::remove(session, ignored);
+    }
     // The game volume (config.ini, shared with the pause menu): a new installation
     // starts at 50%, not at full volume; a stored one, 0% included, is left alone.
     if (from_launcher) {
@@ -444,7 +496,7 @@ int main(int argc, char** argv) {
         std::vector<std::string> run_args = args;
         // "Skip the launcher" would lead straight to single player: while that
         // mode is closed the launcher is shown anyway, and the saved choice kept.
-        if (reopen_launcher || (from_launcher && !fsr::kSinglePlayerOffered)) {
+        if (!resume_local && (reopen_launcher || (from_launcher && !fsr::kSinglePlayerOffered))) {
             run_args.push_back("--launcher");
         }
         // Section 12: Home, Settings and the file screen are pages of the
@@ -452,7 +504,7 @@ int main(int argc, char** argv) {
         fsr::sala::Result chosen;
         {
             std::optional<fsr::sala::Launcher> pages;
-            if (interactive(args)) {
+            if (interactive(args) && !resume_local) {
                 fsr::sala::Setup setup;
                 setup.ui_file = ui_file;
                 setup.local = last_local;
@@ -460,7 +512,6 @@ int main(int argc, char** argv) {
                 setup.fixed_slot = slot;
                 setup.version = FSR_VERSION;
                 setup.rom_sha1 = kRomSha1;
-                setup.open_local = open_local;
                 setup.install_root = root;
                 setup.ignore_marker = marker_failed;
                 setup.busy = other_running;
@@ -468,6 +519,12 @@ int main(int argc, char** argv) {
                 if (fsr::prepare::launcher_only()) {
                     setup.prepare_root = root;
                     setup.build = build_id();
+                    setup.adopt = [&] {
+                        std::string why;
+                        adopted = fsr::prepare::become_program(root, program_file(argv[0]), &why);
+                        if (!adopted) std::fprintf(stderr, "[fsr] the game keeps its own name: %s\n", why.c_str());
+                        return adopted;
+                    };
                 }
                 setup.save_path = [run_args](const std::string& rom) {
                     std::vector<std::string> with_rom = run_args;
@@ -476,7 +533,15 @@ int main(int argc, char** argv) {
                 };
                 pages.emplace(std::move(setup));
             }
-            if (game_launcher_preboot(run_args, opts)) {
+            if (resume_local) {
+                resume_local = false;
+                run_args.insert(run_args.end(), resume_options.begin(), resume_options.end());
+                chosen.pick = fsr::sala::Pick::Local;
+                chosen.local = last_local;
+                chosen.shown = true;
+                // The program that was on screen may close: this window is here.
+                fsr::prepare::signal_ready();
+            } else if (game_launcher_preboot(run_args, opts)) {
                 // The player quit, or the launcher could not start OpenGL (it showed the notice).
                 return fsr::sala::opengl_failed() ? fsr::kExitNoOpenGL : 0;
             }
@@ -496,17 +561,47 @@ int main(int argc, char** argv) {
             }
         }
         if (fsr::prepare::launcher_only()) {
-            // The launcher-only program has no game to run: after a preparation it
-            // starts the one it made, on Local, with the ROM the launcher remembered.
-            std::string error;
-            if (chosen.handoff &&
-                fsr::prepare::start_prepared(root, {"--open-local"}, &error)) {
-                std::fprintf(stderr, "[fsr] prepared game started with --open-local\n");
-                return 0;
+            // The launcher-only program has no game to run: what was chosen on
+            // its pages is played by the program it prepared, under the same
+            // dark picture and in the same place.
+            if (chosen.pick != fsr::sala::Pick::Local) {
+                std::fprintf(stderr, "[fsr] no game to start in this program\n");
+                return 2;
             }
-            std::fprintf(stderr, "[fsr] %s\n", chosen.handoff ? error.c_str()
-                                                              : "no game to start in this program");
-            return 2;
+            std::string error;
+            if (!fsr::prefs::save(prefs_file, chosen.local, &error)) {
+                std::fprintf(stderr, "[fsr] local settings not saved: %s\n", error.c_str());
+            }
+            fsr::prefs::save_session(root / "resume.ini", chosen.local);
+            fsr::window::remember();
+            fsr::prepare::expect_ready();
+            // What the player started this program with, then what the pages
+            // added. Not the ROM, which the game finds by itself (rom.cfg), nor
+            // the request for the launcher.
+            std::vector<std::string> resume(args.begin() + 1, args.end());
+            resume.push_back("--resume-local");
+            for (std::size_t i = 1; i < run_args.size(); ++i) {
+                if (run_args[i] == "--rom") {
+                    ++i;
+                } else if (run_args[i] != "--launcher") {
+                    resume.push_back(run_args[i]);
+                }
+            }
+            const bool started =
+                adopted ? fsr::prepare::start_program_at(program_file(argv[0]), resume, &error)
+                        : fsr::prepare::start_prepared(root, resume, &error);
+            if (!started) {
+                std::fprintf(stderr, "[fsr] %s\n", error.c_str());
+#if defined(_WIN32)
+                MessageBoxW(nullptr,
+                            L"The game could not be started. Open Pedestal again.\n\n"
+                            L"No se pudo iniciar el juego. Vuelve a abrir Pedestal.",
+                            L"Pedestal", MB_OK | MB_ICONWARNING);
+#endif
+                return 2;
+            }
+            fsr::prepare::wait_ready();
+            return 0;
         }
         if (from_launcher && !(opts.netplay && opts.netplay->enabled)) {
             fsr::SlotScreen screen;

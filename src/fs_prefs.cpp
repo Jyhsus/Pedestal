@@ -165,6 +165,40 @@ bool store_view(const std::filesystem::path& file, const LocalPlan& plan, std::s
     }, error);
 }
 
+bool save_session(const std::filesystem::path& file, const LocalPlan& plan) {
+    std::ofstream out(file, std::ios::trunc | std::ios::binary);
+    out << plan.players << ' ' << plan.keyboard << ' ' << plan.by_join << ' ' << plan.integer_scale << ' '
+        << plan.wide << ' ' << plan.soft_pixels << ' ' << plan.fps << ' ' << plan.smooth << ' '
+        << plan.smooth_hz << ' ' << plan.tick60 << '\n';
+    for (int p = 0; p < kLocalMaxPlayers; ++p) {
+        const Joined& joined = plan.joined[p];
+        out << plan.file[p] << ' ' << plan.pad[p] << ' ' << static_cast<int>(joined.device) << ' '
+            << joined.pad.light << '\n' << joined.pad.path << '\n' << joined.pad.guid << '\n';
+    }
+    out.close();
+    return static_cast<bool>(out);
+}
+
+bool load_session(const std::filesystem::path& file, LocalPlan& plan) {
+    std::ifstream in(file, std::ios::binary);
+    LocalPlan read = plan;
+    in >> read.players >> read.keyboard >> read.by_join >> read.integer_scale >> read.wide >>
+        read.soft_pixels >> read.fps >> read.smooth >> read.smooth_hz >> read.tick60;
+    for (int p = 0; p < kLocalMaxPlayers; ++p) {
+        Joined& joined = read.joined[p];
+        int device = -1;
+        in >> read.file[p] >> read.pad[p] >> device >> joined.pad.light;
+        if (!in || device < 0 || device > static_cast<int>(Device::Keyboard)) return false;
+        joined.device = static_cast<Device>(device);
+        in.ignore(1);
+        std::getline(in, joined.pad.path);
+        std::getline(in, joined.pad.guid);
+    }
+    if (!in || read.players < 2 || read.players > kLocalMaxPlayers) return false;
+    plan = read;
+    return true;
+}
+
 void apply_flags(const LocalFlags& flags, LocalPlan& plan) {
     if (!flags.scale.empty()) plan.integer_scale = flags.scale == "integer";
     if (!flags.view.empty()) plan.wide = flags.view == "16:9";

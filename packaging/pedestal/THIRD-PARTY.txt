@@ -25,8 +25,8 @@ tools\mingw64\...        a trimmed GCC 16.2.0 / binutils 2.47 / MinGW-w64 14.0.0
   - SOURCE-OFFER.txt            where the corresponding source, patches and build recipes are
                                 (published in the same release: Pedestal-sources-win64.zip).
 
-Compiled into FourSwordsRecomp.exe
-----------------------------------
+Compiled into the game made on your PC (it takes the name Pedestal.exe)
+-----------------------------------------------------------------------
 FourSwordsRecomp                PolyForm Noncommercial 1.0.0       FourSwordsRecomp-PolyForm-Noncommercial-1.0.0.txt
 gbarecomp (recompiler runtime)  PolyForm Noncommercial 1.0.0       gbarecomp-PolyForm-Noncommercial-1.0.0.txt
 recomp-ui (launcher UI)         MIT                                recomp-ui-MIT.txt
@@ -43,5 +43,5 @@ gl_core_3_1                     a generated OpenGL function loader; its files ca
                                 separate licence text.
 
 Not included: the ROM and the Nintendo BIOS. The pictures of the players are read from your own
-ROM while the program runs and are not saved. (FourSwordsRecomp.exe is produced from your kind of
+ROM while the program runs and are not saved. (The game is produced from your kind of
 cartridge by recompilation: see docs\README.md.)

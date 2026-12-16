@@ -46,8 +46,10 @@ constexpr int kSizes[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}},
                                  {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
 
 // The opaque pixels of one frame, around the character's own position, from the
-// piece on top to the one at the bottom.
-bool compose(Rom& rom, std::uint32_t frame, std::vector<Dot>& dots, std::string& why) {
+// piece on top to the one at the bottom. With `body_only`, pieces drawn with
+// other colours than the player's are left out instead of refused.
+bool compose(Rom& rom, std::uint32_t frame, std::vector<Dot>& dots, std::string& why,
+             bool body_only) {
     const std::uint64_t entry = static_cast<std::uint64_t>(rom.u32(kFrameTables + 0x10)) + frame * 4;
     const unsigned count = rom.u16(entry);
     const unsigned first = rom.u16(entry + 2);
@@ -72,6 +74,7 @@ bool compose(Rom& rom, std::uint32_t frame, std::vector<Dot>& dots, std::string&
         const unsigned colours = rom.u8(at + 4);
         const unsigned shape = bits >> 6, size = (bits >> 4) & 3u;
         // A piece with a palette of its own would not be in the player's colours.
+        if (body_only && rom.ok && (colours & 0x80u)) continue;
         if (!rom.ok || shape > 2 || (colours & 0x80u)) {
             why = "unexpected piece";
             return false;
@@ -103,70 +106,20 @@ std::uint32_t rgb(std::uint16_t colour) {
            wide((colour >> 10) & 31u);
 }
 
-}  // namespace
-
-unsigned Walk::length() const {
-    unsigned total = 0;
-    for (const Step& step : steps) total += step.frames;
-    return total;
-}
-
-std::size_t Walk::step_at(std::uint64_t frame, unsigned* left) const {
-    const unsigned total = length();
-    unsigned at = total ? static_cast<unsigned>(frame % total) : 0;
-    for (std::size_t i = 0; i < steps.size(); ++i) {
-        if (at < steps[i].frames) {
-            if (left) *left = steps[i].frames - at;
-            return i;
-        }
-        at -= steps[i].frames;
-    }
-    if (left) *left = 0;
-    return 0;
-}
-
-std::optional<Walk> decode(const std::uint8_t* bytes, std::size_t size, std::string* why) {
-    Rom rom{bytes, size};
+// The frames of `wanted`, the last being the standing one, on one canvas.
+std::optional<Walk> canvas(Rom& rom, const std::vector<unsigned>& wanted,
+                           const std::vector<unsigned>& times, std::string* why,
+                           bool body_only = false) {
     std::string reason;
     const auto fail = [&](const std::string& text) -> std::optional<Walk> {
         if (why) *why = text;
         return std::nullopt;
     };
-
-    // The animation: four bytes a step (frame, time, settings, flags). The flag
-    // 0x80 ends it, and the two bytes after it say how far back it goes on.
-    const std::uint32_t list = rom.u32(kAnimations + kLinkSprite * 4);
-    const std::uint32_t first = rom.u32(static_cast<std::uint64_t>(list) + kWalkDown * 4);
-    std::vector<std::array<unsigned, 2>> animation;   // frame, time
-    std::size_t repeats_from = 0;
-    bool ended = false;
-    for (unsigned i = 0; i < kMostSteps && rom.ok && !ended; ++i) {
-        const std::uint64_t at = static_cast<std::uint64_t>(first) + i * 4ull;
-        animation.push_back({rom.u8(at), rom.u8(at + 1)});
-        if (animation.back()[1] == 0) return fail("animation step without a time");
-        if (!(rom.u8(at + 3) & 0x80u)) continue;
-        const int back = static_cast<std::int16_t>(rom.u16(at + 4));
-        const int length = static_cast<int>(animation.size()) * 4;
-        if (back <= 0 || back > length || back % 4) return fail("unexpected end of the animation");
-        repeats_from = static_cast<std::size_t>((length - back) / 4);
-        ended = true;
-    }
-    if (!rom.ok || !ended) return fail("animation not found");
-    const std::uint32_t stand = rom.u32(static_cast<std::uint64_t>(list) + kStandDown * 4);
-    const unsigned standing_frame = rom.u8(stand);
-    if (!rom.ok) return fail("standing animation not found");
-
-    // The walk's pictures and, last, the standing one, on one canvas.
-    std::vector<unsigned> wanted;
-    for (std::size_t i = repeats_from; i < animation.size(); ++i) {
-        wanted.push_back(animation[i][0]);
-    }
-    wanted.push_back(standing_frame);
     std::vector<std::vector<Dot>> pictures;
     int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
     for (const unsigned frame : wanted) {
         pictures.emplace_back();
-        if (!compose(rom, frame, pictures.back(), reason)) return fail(reason);
+        if (!compose(rom, frame, pictures.back(), reason, body_only)) return fail(reason);
         for (const Dot& dot : pictures.back()) {
             left = std::min(left, dot.x);
             top = std::min(top, dot.y);
@@ -192,8 +145,10 @@ std::optional<Walk> decode(const std::uint8_t* bytes, std::size_t size, std::str
         return pixels;
     };
     for (std::size_t n = 0; n + 1 < pictures.size(); ++n) {
-        walk.steps.push_back({paint(pictures[n]), animation[repeats_from + n][1]});
+        walk.steps.push_back({paint(pictures[n]), times[n]});
     }
+    walk.origin_x = -left;
+    walk.origin_y = -top;
     walk.standing = paint(pictures.back());
     for (int seat = 0; seat < kSeats; ++seat) {
         for (int i = 0; i < 16; ++i) {
@@ -202,6 +157,79 @@ std::optional<Walk> decode(const std::uint8_t* bytes, std::size_t size, std::str
     }
     if (!rom.ok) return fail("colours outside the image");
     return walk;
+}
+
+}  // namespace
+
+unsigned Walk::length() const {
+    unsigned total = 0;
+    for (const Step& step : steps) total += step.frames;
+    return total;
+}
+
+std::size_t Walk::step_at(std::uint64_t frame, unsigned* left) const {
+    const unsigned total = length();
+    unsigned at = total ? static_cast<unsigned>(frame % total) : 0;
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+        if (at < steps[i].frames) {
+            if (left) *left = steps[i].frames - at;
+            return i;
+        }
+        at -= steps[i].frames;
+    }
+    if (left) *left = 0;
+    return 0;
+}
+
+std::optional<Walk> decode(const std::uint8_t* bytes, std::size_t size, std::string* why,
+                           std::uint32_t walking) {
+    Rom rom{bytes, size};
+    const auto fail = [&](const std::string& text) -> std::optional<Walk> {
+        if (why) *why = text;
+        return std::nullopt;
+    };
+
+    // The animation: four bytes a step (frame, time, settings, flags). The flag
+    // 0x80 ends it, and the two bytes after it say how far back it goes on.
+    const std::uint32_t list = rom.u32(kAnimations + kLinkSprite * 4);
+    const std::uint32_t first = rom.u32(static_cast<std::uint64_t>(list) + walking * 4);
+    std::vector<std::array<unsigned, 2>> animation;   // frame, time
+    std::size_t repeats_from = 0;
+    bool ended = false;
+    for (unsigned i = 0; i < kMostSteps && rom.ok && !ended; ++i) {
+        const std::uint64_t at = static_cast<std::uint64_t>(first) + i * 4ull;
+        animation.push_back({rom.u8(at), rom.u8(at + 1)});
+        if (animation.back()[1] == 0) return fail("animation step without a time");
+        if (!(rom.u8(at + 3) & 0x80u)) continue;
+        const int back = static_cast<std::int16_t>(rom.u16(at + 4));
+        const int length = static_cast<int>(animation.size()) * 4;
+        if (back <= 0 || back > length || back % 4) return fail("unexpected end of the animation");
+        repeats_from = static_cast<std::size_t>((length - back) / 4);
+        ended = true;
+    }
+    if (!rom.ok || !ended) return fail("animation not found");
+    const std::uint32_t stand = rom.u32(static_cast<std::uint64_t>(list) + kStandDown * 4);
+    const unsigned standing_frame = rom.u8(stand);
+    if (!rom.ok) return fail("standing animation not found");
+
+    // The walk's pictures and, last, the standing one, on one canvas.
+    std::vector<unsigned> wanted;
+    for (std::size_t i = repeats_from; i < animation.size(); ++i) {
+        wanted.push_back(animation[i][0]);
+    }
+    wanted.push_back(standing_frame);
+    std::vector<unsigned> times;
+    for (std::size_t i = repeats_from; i < animation.size(); ++i) times.push_back(animation[i][1]);
+    return canvas(rom, wanted, times, why);
+}
+
+std::optional<Walk> poses(const std::uint8_t* bytes, std::size_t size,
+                          const std::vector<unsigned>& frames, std::string* why) {
+    if (frames.empty()) return std::nullopt;
+    Rom rom{bytes, size};
+    std::vector<unsigned> wanted = frames;
+    wanted.push_back(frames.front());   // the standing picture
+    return canvas(rom, wanted, std::vector<unsigned>(frames.size(), 1), why, true);
 }
 
 std::vector<std::uint32_t> picture(const Walk& walk, int seat, int scale, int& width,

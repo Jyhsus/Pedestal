@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FourSwordsRecomp VERSION 0.0.3 LANGUAGES C CXX)
+project(FourSwordsRecomp VERSION 0.0.4 LANGUAGES C CXX)
 
 # FourSwordsRecomp — native recompilation of The Legend of Zelda: Four Swords
 # (from the USA "A Link to the Past & Four Swords" cartridge, AZLE), built on
@@ -220,6 +220,17 @@ if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/pedestal.ico")
     configure_file("${FSR_ICON_RC}.in" "${FSR_ICON_RC}" COPYONLY)
     target_sources(FourSwordsRecomp PRIVATE "${FSR_ICON_RC}")
     set_property(SOURCE "${FSR_ICON_RC}" PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/pedestal.ico")
+endif()
+
+# Name, version and author in the executable's properties (packaging/pedestal/version.rc.in).
+if(WIN32)
+    if(NOT MSVC)
+        enable_language(RC)
+    endif()
+    set(VERSION "${PROJECT_VERSION}")
+    string(REPLACE "." "," VERSION_COMMAS "${PROJECT_VERSION},0")
+    configure_file(packaging/pedestal/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/fsr_version.rc" @ONLY)
+    target_sources(FourSwordsRecomp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fsr_version.rc")
 endif()
 
 if(MSVC)

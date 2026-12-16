@@ -2539,6 +2539,50 @@ no espera mandos ni repara actualizaciones, y no guarda un archivo mudo.
 Comprobado: el paquete se construye, el juego preparado desde él enlaza (100 s) y
 graba los tres sonidos. Siguen sin oírse.
 
+**Un solo programa en la carpeta (15 dic 2026, después de 0.0.3; decisión del
+responsable).** Dos programas confundían: tras preparar, el juego toma ahora el
+nombre del launcher (`prepare::become_program`: el `Pedestal.exe` en marcha se
+aparta con otro nombre, oculto, y se borra al siguiente arranque; el juego se
+renombra a él; `prepared.txt` desaparece). Si no se pueden mover los archivos, el
+juego arranca con su nombre, como antes. Una actualización vuelve a poner un
+`Pedestal.exe` solo launcher y el juego se prepara otra vez. **Se pierde:** un
+juego dañado ya no se detecta ni se rehace (hay que extraer el ZIP de nuevo). Un
+antivirus puede desconfiar de un programa que se sustituye a sí mismo; no se ha
+probado. Comprobado con un paquete completo: tras preparar hay un solo `.exe`,
+graba los sonidos del menú y abre directo la siguiente vez; `ctest` (25). Sin
+comprobar: actualizar una carpeta preparada con 0.0.3.
+
+**Páginas de archivos y preparación redibujadas (15 dic 2026, pedido por el
+responsable).** Las dos toman el aspecto del juego original que usa la selección
+de personaje (cinta morada, tarjeta azul, fondo de cristal). Mientras se crea el
+juego, los cuatro Links corren hacia la derecha por un camino, con la caminata
+lateral leída de la ROM del jugador (animación 7, que mira a la izquierda y se
+voltea, como hace el juego); una barra con porcentaje y los cuatro pasos en fila
+sustituyen a la lista. Comprobado con capturas desde un paquete: sin ROM, lista y
+compilando. Sin capturar: ROM rechazada, fallo, cancelación, ocupada, terminada;
+ventanas pequeñas.
+
+**Final de la preparación (15 dic 2026, pedidos por el responsable).** Los cuatro
+siguen corriendo hasta que su propio paso los deja repartidos en el centro, se
+detienen ahí, giran y miran al frente alzando una espada (la pose se lee de la
+ROM del jugador; la espada es propia del programa). Después un botón
+**Continuar** funde al menú **en el mismo programa**: no se vuelve a abrir nada.
+El juego preparado toma en ese momento el nombre del launcher en el disco
+(`become_program`). Solo al empezar una partida se ejecuta el programa del juego,
+con lo elegido (`resume.ini`, `--resume-local`), en la
+misma posición de ventana; la ventana anterior sigue oscura hasta que existe la
+nueva, que puede verse vacía mientras carga el juego. Comprobado con capturas desde un paquete: la pantalla
+terminada, el menú tras Continuar y la selección de jugador. El arranque desde
+`resume.ini` se comprobó con dos invitados y el teclado, con la compilación de
+CMake. **Sin comprobar**: el relevo completo al empezar una partida real, ni cómo
+se ve en pantalla.
+
+**Avisos de Windows.** El programa lleva ahora su nombre, versión y autor en las
+propiedades del archivo. Defender en el PC del responsable (definiciones
+1.467.11.0) no encontró amenazas en el programa preparado. Sigue sin firmar, así
+que SmartScreen puede avisar en una copia descargada; solo un certificado de firma
+de código cambia eso, y no se ha enviado nada a Microsoft.
+
 ### Apertura y salida (15 dic 2026)
 
 Pedido por el responsable. Los diálogos de salida del launcher y del menú de pausa

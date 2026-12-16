@@ -2367,6 +2367,46 @@ folder), ends itself after two minutes, does not wait for controllers or repair
 updates, and keeps no silent file. Checked: the package builds, the game prepared
 from it links (100 s) and records the three sounds. Still not heard by ear.
 
+**One program in the folder (15 Dec 2026, after 0.0.3; maintainer's decision).**
+Two programs confused: after preparing, the game now takes the launcher's name
+(`prepare::become_program`: the running `Pedestal.exe` is renamed aside, hidden,
+and removed at the next start; the game is renamed to it; `prepared.txt` goes).
+Where the files cannot be moved, the game starts under its own name as before.
+An update puts a launcher-only `Pedestal.exe` back and the game is prepared
+again. **Given up:** a damaged game is no longer noticed and remade (extract the
+ZIP again). An antivirus may mistrust a program that replaces itself; not tried.
+Checked with a full package: after preparing there is one `.exe`, it records the
+menu sounds and opens straight on the next start; `ctest` (25). Not checked:
+updating a folder prepared by 0.0.3.
+
+**File and preparing pages redrawn (15 Dec 2026, maintainer's request).** Both
+take the original game's look of the character select (purple ribbon, navy card,
+crystal backdrop). While the game is made the four Links run to the right on a
+road, their side walk read from the player's ROM (animation 7, which faces left
+and is mirrored, as the game does); a percentage bar and the four steps in a row
+replace the list. Checked by capture from a package: no ROM, ready, compiling.
+Not captured: rejected ROM, failed, cancelled, busy, done; small windows.
+
+**End of the preparation (15 Dec 2026, maintainer's requests).** The four keep
+running until their own pace puts them evenly about the middle, stop there, turn
+on the spot, and face the player raising a sword (the pose is read from the
+player's ROM; the sword is this program's own). A **Continue** button then fades
+to the menu **in the same program**: nothing is opened again. The prepared game
+takes the launcher's name on disk at that moment (`become_program`). Only when a
+match starts is the game's program run, with what was chosen (`resume.ini`,
+`--resume-local`), in the same window place; the old window stays dark until the
+new one exists, which may be empty while the game loads. Checked
+by capture from a package: the finished page, the menu after Continue, the player
+page. A start from `resume.ini` was checked with two guests and the keyboard,
+with the CMake build. **Not checked**: the whole swap from a real match start,
+and how it looks on screen.
+
+**Windows warnings.** The program now carries its name, version and author in the
+file properties. Defender on the maintainer's PC (definitions 1.467.11.0) found
+no threat in the prepared program. It is still unsigned, so SmartScreen can warn
+on a downloaded copy; only a code-signing certificate changes that, and nothing
+here was submitted to Microsoft.
+
 ### Opening and quitting (15 Dec 2026)
 
 Asked by the maintainer. The quit dialogs of the launcher and the pause menu now

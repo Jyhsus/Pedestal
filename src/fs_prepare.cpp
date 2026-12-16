@@ -741,15 +741,101 @@ void Job::run() {
 
 // ---- hand-off ---------------------------------------------------------------------
 
-bool start_prepared(const fs::path& root, const std::vector<std::string>& arguments, std::string* error) {
+bool become_program(const fs::path& root, const fs::path& self, std::string* error) {
+    const fs::path game = root / kProgramName;
+    fs::path old = self;
+    old += ".old";
+    std::error_code ec;
+    if (!fs::is_regular_file(game, ec)) {
+        if (error) *error = "the prepared program is not there";
+        return false;
+    }
+    fs::remove(old, ec);
+    // Windows lets a running program be renamed, not removed.
+    fs::rename(self, old, ec);
+    if (ec) {
+        if (error) *error = "cannot set the launcher aside: " + ec.message();
+        return false;
+    }
+    fs::rename(game, self, ec);
+    if (ec) {
+        if (error) *error = "cannot put the game in its place: " + ec.message();
+        std::error_code back;
+        fs::rename(old, self, back);
+        return false;
+    }
 #if defined(_WIN32)
-    const fs::path exe = root / kProgramName;
+    SetFileAttributesW(old.c_str(), FILE_ATTRIBUTE_HIDDEN);
+#endif
+    fs::remove(root / kMarkerName, ec);
+    return true;
+}
+
+void forget_old(const fs::path& self) {
+    fs::path old = self;
+    old += ".old";
+    std::error_code ec;
+    for (int tries = 0; tries < 300 && fs::exists(old, ec); ++tries) {
+        if (fs::remove(old, ec)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
+
+namespace {
+#if defined(_WIN32)
+HANDLE g_ready = nullptr;
+#endif
+}  // namespace
+
+void expect_ready() {
+#if defined(_WIN32)
+    const std::wstring name = L"Local\\PedestalReady-" + std::to_wstring(GetCurrentProcessId());
+    g_ready = CreateEventW(nullptr, TRUE, FALSE, name.c_str());
+    if (!g_ready) return;
+    SetEnvironmentVariableW(L"FSR_HANDOFF", name.c_str());
+    AllowSetForegroundWindow(ASFW_ANY);   // the next window may come to the front
+#endif
+}
+
+void wait_ready() {
+#if defined(_WIN32)
+    if (!g_ready) return;
+    const ULONGLONG until = GetTickCount64() + 15000;
+    while (GetTickCount64() < until && WaitForSingleObject(g_ready, 20) == WAIT_TIMEOUT) {
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+    }
+    CloseHandle(g_ready);
+    g_ready = nullptr;
+    SetEnvironmentVariableW(L"FSR_HANDOFF", nullptr);
+#endif
+}
+
+void signal_ready() {
+#if defined(_WIN32)
+    wchar_t name[128] = {};
+    const DWORD length = GetEnvironmentVariableW(L"FSR_HANDOFF", name, 128);
+    if (length == 0 || length >= 128) return;
+    if (HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, name)) {
+        SetEvent(event);
+        CloseHandle(event);
+    }
+    SetEnvironmentVariableW(L"FSR_HANDOFF", nullptr);
+#endif
+}
+
+bool start_prepared(const fs::path& root, const std::vector<std::string>& arguments, std::string* error) {
+    return start_program_at(root / kProgramName, arguments, error);
+}
+
+bool start_program_at(const fs::path& exe, const std::vector<std::string>& arguments, std::string* error) {
+#if defined(_WIN32)
     std::wstring command = quoted(exe.wstring());
     for (const std::string& a : arguments) command += L" " + quoted(widen(a));
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    const std::wstring cwd = root.wstring();
+    const std::wstring cwd = exe.parent_path().wstring();
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT,
                         nullptr, cwd.c_str(), &si, &pi)) {
         if (error) *error = "cannot start " + exe.string() + " (error " + std::to_string(GetLastError()) + ")";
@@ -759,7 +845,7 @@ bool start_prepared(const fs::path& root, const std::vector<std::string>& argume
     CloseHandle(pi.hProcess);
     return true;
 #else
-    (void)root; (void)arguments;
+    (void)exe; (void)arguments;
     if (error) *error = "not available on this system";
     return false;
 #endif

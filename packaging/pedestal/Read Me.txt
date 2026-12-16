@@ -1,4 +1,4 @@
-﻿Pedestal 0.0.3 (alpha) - Windows
+﻿Pedestal 0.0.4 (alpha) - Windows
 English first. Español más abajo.
 
 
@@ -53,6 +53,8 @@ folder and copy your old "saves" folder into it.
 IF SOMETHING GOES WRONG
 - Preparing failed: press "Try again".
 - It does not find your game: choose the .gba file again.
+- The game no longer opens: extract the ZIP into a new folder
+  and copy your "saves" folder into it.
 - To report a problem: https://github.com/Jyhsus/Pedestal
   The .log files may show folder names from your PC. Check
   them before sending them.
@@ -116,6 +118,8 @@ carpeta nueva y copia en ella tu carpeta "saves".
 SI ALGO FALLA
 - Falló la preparación: pulsa "Reintentar".
 - No encuentra tu juego: vuelve a elegir el archivo .gba.
+- El juego ya no abre: extrae el ZIP en una carpeta nueva y
+  copia en ella tu carpeta "saves".
 - Para informar de un problema: https://github.com/Jyhsus/Pedestal
   Los archivos .log pueden mostrar nombres de carpetas de tu PC.
   Revísalos antes de enviarlos.
