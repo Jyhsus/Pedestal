@@ -1010,7 +1010,7 @@ struct PauseMenu::Impl {
         if (shown) {
             if (close_dialog) ImGui::CloseCurrentPopup();
             line(title, th.text,
-                 asking_quit   ? tr("Quit Pedestal?", "¿Salir de Pedestal?")
+                 asking_quit   ? tr("Are you sure?", "¿Estás seguro?")
                  : to_launcher ? tr("Back to the menu?", "¿Volver al menú?")
                              : tr("Quit the game?", "¿Cerrar el juego?"));
             line(body, th.text_muted,

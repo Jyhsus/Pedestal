@@ -2531,6 +2531,15 @@ deja sus registros junto a lo grabado y no toca Discord. Solo Windows.
 mando físico, el programa empaquetado tras una preparación, una pulsación que no
 cambia nada (suena igual).
 
+### Apertura y salida (15 dic 2026)
+
+Pedido por el responsable. Los diálogos de salida del launcher y del menú de pausa
+preguntan ahora primero «¿Estás seguro?». El launcher se abre desde negro en
+0,9 s, una vez por ejecución (no al volver de una partida a los menús); la entrada
+no se retiene. Comprobado con capturas: un frame a mitad de la transición y el
+diálogo del launcher. Sin comprobar: la transición a la vista, el diálogo del menú
+de pausa en pantalla.
+
 ### Controles, revisión visual (28 nov 2026)
 
 **Valoración de diseño del responsable** sobre la página anterior: conservar el

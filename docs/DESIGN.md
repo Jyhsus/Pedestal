@@ -2359,6 +2359,14 @@ in the background) and the leftovers are removed on the next start; `ctest -R
 launcher), a physical controller, the packaged program after a preparation, a
 press that changes nothing (it sounds anyway).
 
+### Opening and quitting (15 Dec 2026)
+
+Asked by the maintainer. The quit dialogs of the launcher and the pause menu now
+ask "Are you sure?" first. The launcher opens out of black in 0.9 s, once per run
+(not when a game returns to the menus); input is not held. Checked by capture:
+a mid-fade frame and the launcher's dialog. Not checked: the fade by eye, the
+pause menu's dialog on screen.
+
 ### Controls, visual revision (28 Nov 2026)
 
 **Maintainer's design assessment** of the page above: keep the Sala style and the

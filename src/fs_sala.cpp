@@ -24,6 +24,7 @@
 #include "fs_activity.h"
 #include "fs_controls.h"
 #include "fs_sounds.h"
+#include "fs_tween.h"
 #include "fs_gl_notice.h"
 #include "fs_backdrop.h"
 #include "fs_logo_data.h"
@@ -200,6 +201,8 @@ struct Launcher::Impl {
     int pad_capture = -1;       // the input waiting for a controller button, or -1
     bool pad_armed = false;     // what started it was let go: the next press is the answer
     sounds::MenuSounds menu_sounds;
+    float opening = 0.0f;   // seconds of the fade from black shown so far
+    void opening_fade();
     bool controls_seen = false; // the Controls page was drawn this frame
     std::string notice;         // shown on the page it was raised for
     float column_x = 0.0f;
@@ -957,6 +960,7 @@ int Launcher::Impl::header(LauncherModel* m, const LauncherTheme& th) {
     const LngView previous = last_view;
     last_view = m->view;
     window::pace_frame(SDL_GL_GetCurrentWindow());   // every page's frames pass here
+    opening_fade();
     if (netplay_view(m->view)) {
         // The stock pages keep their own header and Back.
         section = Section::Home;
@@ -3134,6 +3138,25 @@ void Launcher::Impl::settings(LauncherModel* m, const LauncherTheme& th) {
     }
 }
 
+// The program opens out of black: once for each run, not when a game gives the
+// menus back. Nothing waits for it.
+void Launcher::Impl::opening_fade() {
+    constexpr float kSeconds = 0.9f;
+    static bool shown = false;
+    if (shown) return;
+    // A slow first frame (fonts, pictures) does not eat the transition.
+    opening += std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f);
+    if (opening >= kSeconds) {
+        shown = true;
+        return;
+    }
+    const float left = 1.0f - tween::ease_out(opening / kSeconds);
+    ImGui::GetForegroundDrawList()->AddRectFilled(
+        ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize,
+        IM_COL32(0, 0, 0, static_cast<int>(255.0f * left + 0.5f)));
+    motion::wake_loop();
+}
+
 void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     if (confirm == Confirm::None) return;
     const bool skip = confirm == Confirm::SkipLauncher;
@@ -3145,7 +3168,7 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
     const char* title =
-        quit ? tr("Quit Pedestal?###confirm", "¿Salir de Pedestal?###confirm")
+        quit ? tr("Are you sure?###confirm", "¿Estás seguro?###confirm")
         : skip ? tr("Skip the launcher?###confirm", "¿Saltar el launcher?###confirm")
              : tr("Restore default settings?###confirm", "¿Restablecer los ajustes?###confirm");
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 20.0f));
@@ -3158,7 +3181,7 @@ void Launcher::Impl::confirm_dialog(LauncherModel* m, const LauncherTheme& th) {
     }
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 440.0f);
     text(nullptr, th.text,
-         quit ? tr("The program closes.", "El programa se cierra.")
+         quit ? tr("You are about to quit Pedestal.", "Vas a salir de Pedestal.")
          : skip ? tr("The game will open at the file screen. Go back from it to see the "
                    "launcher again.",
                    "El juego se abrirá en la pantalla de archivos. Vuelve atrás desde ella "
